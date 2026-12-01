@@ -1,7 +1,7 @@
 {
   "entry": "index.html",
   "gameVersion": "3.6.6-beta.73",
-  "line": "alpha",
+  "line": "beta",
   "css": [
     "src/css/01-base.css",
     "src/css/02-shell.css",
@@ -10,9 +10,7 @@
     "src/css/05-wiki.css",
     "src/css/06-tree.css",
     "src/css/07-primal.css",
-    "src/css/08-overlays.css",
-    "src/css/09-alpha-warning.css",
-    "src/css/10-alpha-cheat.css"
+    "src/css/08-overlays.css"
   ],
   "js": [
     "src/js/00-line-header.js",
@@ -55,9 +53,7 @@
     "src/js/37-debug-snapshot.js",
     "src/js/38-debug-cost.js",
     "src/js/39-init.js",
-    "src/js/40-main-loop.js",
-    "src/js/41-alpha-warning.js",
-    "src/js/42-alpha-cheat.js"
+    "src/js/40-main-loop.js"
   ],
   "resources": [
     "Resource/muse.webp",

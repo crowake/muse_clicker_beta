@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" href="data:,">
 <!-- LINE-TITLE:BEGIN -->
-<title>森のミューズ クリッカー α</title>
+<title>森のミューズ クリッカー</title>
 <!-- LINE-TITLE:END -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -34,16 +34,10 @@
 <link rel="stylesheet" href="src/css/06-tree.css">
 <link rel="stylesheet" href="src/css/07-primal.css">
 <link rel="stylesheet" href="src/css/08-overlays.css">
-<link rel="stylesheet" href="src/css/09-alpha-warning.css">
-<link rel="stylesheet" href="src/css/10-alpha-cheat.css">
 </head>
 <body>
 <div class="wrap">
 <!-- ALPHA-WARNING:BEGIN -->
-  <div class="alpha-warning" id="alphaWarning" role="alert">
-    <span class="alpha-warning-text">⚠ α版（開発中）— 未公開の内容（ネタバレ）を含みます。セーブデータの互換性は保証されません</span>
-    <button type="button" class="alpha-warning-close" id="alphaWarningClose" aria-label="警告を閉じる">×</button>
-  </div>
 <!-- ALPHA-WARNING:END -->
   <!-- beta.64: standing save warning (shared by all lines — NOT
        part of the alpha-only zones). Shown by renderSaveWarn()
@@ -89,13 +83,10 @@
     </div>
   </nav>
 <!-- LINE-BANNER:BEGIN -->
-    <div class="line-banner" role="note">
-    <span class="line-tag">α アルファ版</span>開発中の最新版を検証するスペースです。新しい仕組みや調整はまずここに入り、確かめたものが β → 本番へ進みます。<b>セーブは本番と分離</b>されています（αで何をしても本番の森には触れません）。本番セーブを試したい時は、設定の「読み込んで復元」で書き出しファイルを読み込めます。
-  </div>
 <!-- LINE-BANNER:END -->
   <header class="top">
 <!-- LINE-H1:BEGIN -->
-    <h1>森のミューズ クリッカー <span class="line-mark">α</span></h1>
+    <h1>森のミューズ クリッカー</h1>
 <!-- LINE-H1:END -->
     <p>水晶玉に触れるたび、蔦が伸びて花が咲く。あなたの指先で森を育てるゲーム。</p>
   </header>
@@ -1111,78 +1102,9 @@
           </div>
         </div>
 <!-- ALPHA-CHEAT:BEGIN -->
-<div class="card cheat-card" id="betaCheatCard">
-          <h2>🧪 αチートツール（検証専用）</h2>
-          <p class="note">このパネルは<b>α版だけ</b>の検証機能です。本体セーブとは別の専用領域にだけ記録され、本番版には存在しません。到達対数のジャンプと森の核の付与は、このαのゲーム状態そのものを書き換えます（検証用）。</p>
-          <div class="cheat-grid">
-            <div>
-              <div class="cheat-row"><span class="cheat-label">到達対数ジャンプ</span>
-                <input class="cheat-input" type="number" id="cheatLogInput" value="250" min="0" max="999" step="1" aria-label="目標の対数（log10）">
-                <button class="btn primary" type="button" id="cheatJumpBtn">この対数までジャンプ</button>
-                <button class="btn" type="button" id="cheatJump50">e50</button>
-                <button class="btn" type="button" id="cheatJump125">e125</button>
-                <button class="btn" type="button" id="cheatJump250">e250</button>
-              </div>
-              <p class="note">現在の到達対数（この周回）: <span class="cheat-val" id="cheatCurLog">—</span> ／ 最高到達対数: <span class="cheat-val" id="cheatMaxLog">—</span></p>
-            </div>
-            <div class="cheat-row"><span class="cheat-label">森の核を付与</span>
-              <button class="btn" type="button" id="cheatCore10">+10</button>
-              <button class="btn" type="button" id="cheatCore100">+100</button>
-              <span class="note">所持: <span class="cheat-val" id="cheatCoreNow">—</span></span>
-            </div>
-            <div class="cheat-row"><span class="cheat-label">根の力（検証用）</span>
-              <button class="btn" type="button" id="cheatTreeAllBtn">全ノード解放（コンプ）</button>
-              <span class="note">原初の恵みの購入条件（根の力コンプ）の検証用。本体セーブのツリーを直接書き換えます。</span>
-            </div>
-            <div class="cheat-row"><span class="cheat-label">蔦の成長（α検証）</span>
-              <button class="btn" type="button" id="cheatVine2Btn">蔦の成長 +1000m</button>
-              <span class="note">新システムの成長（vine2.growth）へ直接加算します。マイルストーンのスキル選択も進みます。</span>
-            </div>
-            <div class="cheat-row"><span class="cheat-label">原初の核を付与</span>
-              <button class="btn" type="button" id="cheatPrim1">+1</button>
-              <button class="btn" type="button" id="cheatPrim10">+10</button>
-              <span class="note">原初の核（α検証用ストック）: <span class="cheat-val" id="cheatPrimNow">0</span> 個</span>
-            </div>
-            <div>
-              <div class="cheat-row"><span class="cheat-label">異変タイマー（原初）</span>
-                <span class="cheat-val" id="cheatTimerNow">未発見</span>
-                <button class="btn primary" type="button" id="cheatDiscoverBtn">原初を発見する</button>
-              </div>
-              <div class="cheat-row" style="margin-top:8px;">
-                <button class="btn" type="button" id="cheatAdv30m">+30分</button>
-                <button class="btn" type="button" id="cheatAdv6h">+6時間</button>
-                <button class="btn" type="button" id="cheatAdv24h">+24時間</button>
-                <button class="btn" type="button" id="cheatMasterBtn">掌握する（オフラインでも進行）</button>
-              </div>
-              <div class="cheat-layers" id="cheatLayers"></div>
-            </div>
-            <div>
-              <div class="cheat-row"><span class="cheat-label">時間加速</span>
-                <span class="seg cheat-speed" id="cheatSpeedSeg">
-                  <button type="button" data-speed="1">×1</button>
-                  <button type="button" data-speed="10">×10</button>
-                  <button type="button" data-speed="60">×60</button>
-                  <button type="button" data-speed="600">×600</button>
-                </span>
-              </div>
-              <p class="note">加速は<b>ゲーム全体の時間の流れ</b>に効きます。生産の蓄積、土壌の掘削、作物の成熟・実り、蜂や鳥の仕事、ランダムイベントの間隔、効果の残り時間、異変タイマーまで、時間に依存する処理すべてが選んだ倍速で進みます。ページを開いている間だけ有効で、閉じている間の進行（オフライン精算）には掛かりません。</p>
-            </div>
-            <div>
-              <div class="cheat-row"><span class="cheat-label">まとめ買い解放</span>
-                <button class="btn" type="button" id="cheatUnlockOnceBulk">恵み一括購入：OFF</button>
-                <button class="btn" type="button" id="cheatUnlockHiveBulk">巣箱のまとめ買い：OFF</button>
-                <button class="btn" type="button" id="cheatUnlockUpgradeBulk">通常強化の纏め買い：OFF</button>
-              </div>
-              <p class="note">実績「森の輪廻」（自然転輪5回）と「千匹の羽音」（蜂1,000匹）を達成せずに、まとめ買いだけを解放状態にできます。通常強化の纏め買いは実績ではなく初回の自然転輪が解放条件ですが、そちらも同じ仕組みで解放できます（転輪回数は付きません）。実績そのものは付かず、実績ボーナスも付きません。解放状態はチート専用領域にだけ記録されます。</p>
-            </div>
-            <div class="cheat-row">
-              <button class="btn danger" type="button" id="cheatResetBtn">チート状態をリセット（核ストック・タイマー・解放状態のみ）</button>
-            </div>
-          </div>
-        </div>
 <!-- ALPHA-CHEAT:END -->
 <!-- LINE-BUILDVER:BEGIN -->
-                <p class="build-ver" id="buildVer">森のミューズ クリッカー α v3.6.6-beta.73</p>
+        <p class="build-ver" id="buildVer">森のミューズ クリッカー v3.6.6-beta.73</p>
 <!-- LINE-BUILDVER:END -->
       </div>
     </section>
@@ -1435,7 +1357,5 @@
 <script src="src/js/38-debug-cost.js"></script>
 <script src="src/js/39-init.js"></script>
 <script src="src/js/40-main-loop.js"></script>
-<script src="src/js/41-alpha-warning.js"></script>
-<script src="src/js/42-alpha-cheat.js"></script>
 </body>
 </html>

@@ -5,4 +5,4 @@
      ラインの切り替えは set-line.py が headers/<line>/line.js で
      このファイルごと差し替える（ファイル自体は全ライン共通で存在し、
      中身の印だけがラインごとに違う）。 */
-  var LINE_MARK = 'α';
+  var LINE_MARK = '';
