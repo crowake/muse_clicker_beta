@@ -11,7 +11,7 @@
 | 区間マーカー | 中身 | 部品ファイル |
 |---|---|---|
 | `LINE-TITLE` | `<title>` 行（ライン印つき） | `title.txt` |
-| `PWA-TAGS` | PWA 参照タグ一式（本番のみ。α／βは空） | `pwa.html` |
+| `PWA-TAGS` | PWA 参照タグ一式（全ライン共通の相対パス参照。静的ファイル側がライン別） | `pwa.html` |
 | `ALPHA-WARNING` | 警告帯（αのみ。βは空） | `warning.html` |
 | `LINE-BANNER` | 注意書きボックス（αのみ。βは無し） | `banner.html` |
 | `LINE-H1` | `<h1>` 行（ライン印つき） | `h1.txt` |
@@ -113,8 +113,15 @@
   theme-color・apple-touch-icon・web-app-capable・Service Worker
   登録スニペットが入る。静的ファイル本体（manifest.webmanifest／
   sw.js／icons）はリポジトリ直下の `pwa/` に正を置き、本番リポジトリ
-  へコピーして置く（α／βスペースは単一ファイル配信で静的ファイルを
-  置けないため、両ラインの `pwa.html` は空）。
+  へコピーして置く。
+- **alpha／beta の PWA**（2026-12-02、α／βが GitHub Pages 配信になった
+  ため追加）: `PWA-TAGS` のタグ自体は全ライン同一バイト（相対パス参照）
+  で、ライン差は静的ファイル側にある。正は `pwa/alpha/` と `pwa/beta/`
+  （manifest の名前が「…クリッカー α／β」、アイコンはライン色の枠＋
+  グリフバッジつき、sw.js は本番と同一の素通し）。各ラインのリポジトリ
+  直下には、そのラインの `manifest.webmanifest`／`sw.js`／`icons/` を
+  コピーして置く。**β昇格の際はルートの静的ファイルも β のものへ
+  差し替えること**（αリポジトリのルートには α の静的ファイルが置かれる）。
   - 本番リリースは、次回から beta ラインではなく prod ラインで
     ビルドする（`set-line.py prod` → 版数の3点同期 → `export.py
     --prod`）。`buildver.txt` の版数部分は部品作成時点の本番現行値
