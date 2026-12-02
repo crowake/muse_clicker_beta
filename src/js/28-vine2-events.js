@@ -205,9 +205,18 @@
       }else{
         var effStrands = vine2QuestStrands(q.id);
         /* beta.58: main quests convert received strands into
-           progress at VINE2_MAIN_PROG_MULT (see 27-vine2.js) */
-        if(effStrands > 0) s.prog = (s.prog || 0) + effStrands * dt * qm * (q.kind === 'main' ? VINE2_MAIN_PROG_MULT : 1);
-        if(s.prog >= vine2ReqOf(q)){
+           progress at VINE2_MAIN_PROG_MULT (see 27-vine2.js).
+           alpha.91: strands and progress are BN now — the
+           increment composes in log space (bnMulNum), so a
+           strand total past the double ceiling advances the
+           quest instead of overflowing into the old
+           Infinity >= requirement accident. A progress that
+           still holds a plain number (a state materialised
+           this session, a pre-alpha.91 save mid-flight) is
+           lifted through toBN first; sanitize converts on
+           load. */
+        if(bnCmp(effStrands, BN_ZERO) > 0) s.prog = bnAdd(toBN(s.prog), bnMulNum(effStrands, dt * qm * (q.kind === 'main' ? VINE2_MAIN_PROG_MULT : 1)));
+        if(bnCmp(toBN(s.prog), bnFromNumber(vine2ReqOf(q))) >= 0){
           /* At most ONE completion per quest per tick, for every
              quest kind. Any overflow past the requirement is
              discarded (vine2CompleteQuest resets a repeatable's
@@ -277,6 +286,46 @@
      rounding of state, or behaviour changes — display only. */
   function v2Num(x){ x = Number(x) || 0; return Math.abs(x) >= 10000 ? fmt(x) : String(Math.floor(x * 10) / 10); }
   function v2Int(x){ x = Number(x) || 0; return Math.abs(x) >= 10000 ? fmt(x) : String(Math.floor(x)); }
+  /* alpha.91: the BN-fed siblings of v2Num / v2Int, for the
+     quantities that arrive as BigNumbers now (total length,
+     strand count, quest progress). Below 10000 the value reads
+     back as the exact double the historical rendering used, so
+     the string is byte-identical; at and past it the BN goes
+     straight through fmt, which renders finite at any magnitude
+     (和風 units, then exponent form) instead of the Infinity
+     the old Number() coercion produced past the double
+     ceiling. */
+  function v2NumBN(b){
+    b = toBN(b);
+    if(bnCmp(b, bnFromNumber(10000)) < 0) return v2Num(bnNumCapped(b, 1e15));
+    return fmt(b);
+  }
+  function v2IntBN(b){
+    b = toBN(b);
+    if(bnCmp(b, bnFromNumber(10000)) < 0) return v2Int(bnNumCapped(b, 1e15));
+    return fmt(b);
+  }
+  /* alpha.91: min(progress, requirement) as a BN, for the
+     progress readouts — the requirement itself stays a plain
+     number (quest requirements are bounded design values). */
+  function v2CurBN(cur, rq){
+    cur = toBN(cur);
+    var rqBN = bnFromNumber(rq || 0);
+    return bnCmp(cur, rqBN) < 0 ? cur : rqBN;
+  }
+  /* alpha.91: a progress bar's fill for a BN progress against a
+     plain-number requirement. In the historical range the ratio
+     is the old double division exactly; past it the ratio is
+     read in log space (the digProgPct pattern), so a progress
+     beyond the double ceiling still draws a true fill. */
+  function v2PctBN(cur, rq){
+    if(!(rq > 0)) return 0;
+    cur = toBN(cur);
+    if(!cur.m) return 0;
+    if(bnCmp(cur, bnFromNumber(1e15)) <= 0) return Math.max(0, Math.min(100, bnNumCapped(cur, 1e15) / rq * 100));
+    var p = Math.pow(10, bnLog10(cur) - Math.log10(rq)) * 100;
+    return Math.max(0, Math.min(100, p));
+  }
   /* beta.37: the quest card's reward line is GENERATED from the
      quest's reward data (the definition values, before any
      repeat-reward multiplier — the same convention the old card
@@ -357,16 +406,22 @@
     var rq = vine2ReqOf(q);
     if(!(rq > 0)) return false;
     if(vine2TierLocked(q) || !vine2QuestActive(q)) return false;
-    return vine2QuestStrands(q.id) * vine2QuestMult() * 0.25 >= rq;
+    /* alpha.91: the per-tick inflow is a BN now — the judgement
+       is the same >= the old double comparison made, in BN */
+    return bnCmp(bnMulNum(vine2QuestStrands(q.id), vine2QuestMult() * 0.25), bnFromNumber(rq)) >= 0;
   }
   function vine2QuestRow(q){
     var s = vine2QuestState(q.id);
     var total = vine2Total();
     /* beta.51: the requirement is read through the resolver, so
-       a dynamic quest's progress and bar track its live cost */
+       a dynamic quest's progress and bar track its live cost.
+       alpha.91: total and progress are BN — the readout clamp
+       and the bar ratio are computed on the BN (v2CurBN /
+       v2PctBN), the same values the old double arithmetic
+       produced in the historical range. */
     var rq = vine2ReqOf(q);
-    var cur = q.reqType === 'grow' ? Math.min(total, rq) : Math.min(s.prog || 0, rq);
-    var pct = rq > 0 ? Math.max(0, Math.min(100, cur / rq * 100)) : 0;
+    var cur = v2CurBN(q.reqType === 'grow' ? total : s.prog, rq);
+    var pct = v2PctBN(cur, rq);
     /* beta.11 tier gate: a locked repeat tier renders greyed,
        with its unlock condition and no controls at all */
     var tierGate = vine2TierGateQuest(q);
@@ -409,7 +464,7 @@
          participates; while paused there is no side column at
          all (the paused label sits in the body text above) */
       h += '<div style="flex:0 0 auto;display:flex;flex-direction:column;gap:6px;align-items:center;">'
-        + '<div style="font-size:12.5px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums;">重み <span>' + Math.max(1, Math.round(s.w || 1)) + '</span>（約 ' + v2Int(vine2QuestStrands(q.id)) + ' 本）</div>'
+        + '<div style="font-size:12.5px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums;">重み <span>' + Math.max(1, Math.round(s.w || 1)) + '</span>（約 ' + v2IntBN(vine2QuestStrands(q.id)) + ' 本）</div>'
         + '<div style="display:flex;gap:4px;">'
         + '<button type="button" data-v2act="alloc" data-v2id="' + q.id + '" data-v2d="-10" style="font-family:inherit;font-weight:700;border:1px solid var(--card-line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;cursor:pointer;">-10</button>'
         + '<button type="button" data-v2act="alloc" data-v2id="' + q.id + '" data-v2d="-1" style="font-family:inherit;font-weight:700;border:1px solid var(--card-line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;cursor:pointer;">-1</button>'
@@ -421,7 +476,7 @@
     h += '</div>'
       + (perTick
         ? '<div class="sdesc v2prog">毎tick達成中</div>'
-        : '<div class="sdesc v2prog">進み：' + (q.reqType === 'grow' ? v2Num(total) + ' m / ' + v2Num(rq) + ' m（総延長）' : v2Num(s.prog || 0) + ' / ' + v2Num(rq)) + '</div>')
+        : '<div class="sdesc v2prog">進み：' + (q.reqType === 'grow' ? v2NumBN(total) + ' m / ' + v2Num(rq) + ' m（総延長）' : v2NumBN(s.prog) + ' / ' + v2Num(rq)) + '</div>')
       + '<div class="sdesc v2reward">報酬：' + vine2RewardText(q) + '</div>'
       + (perTick
         ? '<div class="bee-bar" style="margin-top:6px;"><div style="width:100%;background:var(--emerald);"></div></div>'
@@ -451,8 +506,10 @@
     var open = !vine2Collapsed(fkey);
     var tierGate = vine2TierGateQuest(q);
     var tierLocked = !!tierGate && vine2QuestState(tierGate).st !== 'done';
-    var cur = Math.min(s.prog || 0, vine2ReqOf(q));
-    var pct = vine2ReqOf(q) > 0 ? Math.max(0, Math.min(100, cur / vine2ReqOf(q) * 100)) : 0;
+    /* alpha.91: progress is a BN — clamp and ratio on the BN
+       (v2CurBN / v2PctBN), as in vine2QuestRow */
+    var cur = v2CurBN(s.prog, vine2ReqOf(q));
+    var pct = v2PctBN(cur, vine2ReqOf(q));
     /* beta.25: dedicated rendering while the selected load
        completes on every tick (see vine2PerTickDone) */
     var perTick = !tierLocked && vine2PerTickDone(q);
@@ -470,7 +527,7 @@
         + (tierLocked ? '<div class="sdesc">メインクエスト『' + (VINE_QUEST_BY_ID[tierGate] ? VINE_QUEST_BY_ID[tierGate].name : tierGate) + '』達成で解放</div>' : '')
         + (perTick
           ? '<div class="sdesc v2prog">毎tick達成中</div>'
-          : '<div class="sdesc v2prog">進み：' + v2Num(s.prog || 0) + ' / ' + v2Num(vine2ReqOf(q)) + '</div>')
+          : '<div class="sdesc v2prog">進み：' + v2NumBN(s.prog) + ' / ' + v2Num(vine2ReqOf(q)) + '</div>')
         + '<div class="sdesc v2reward">報酬：' + vine2RewardText(q) + '</div>'
         + (perTick
           ? '<div class="bee-bar" style="margin-top:6px;"><div style="width:100%;background:var(--emerald);"></div></div>'
@@ -497,7 +554,7 @@
       h += '</div>';
       if(fr.on && !tierLocked){
         h += '<div style="flex:0 0 auto;display:flex;flex-direction:column;gap:6px;align-items:center;">'
-          + '<div style="font-size:12.5px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums;">重み <span>' + fr.w + '</span>（約 ' + v2Int(vine2QuestStrands(q.id)) + ' 本）</div>'
+          + '<div style="font-size:12.5px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums;">重み <span>' + fr.w + '</span>（約 ' + v2IntBN(vine2QuestStrands(q.id)) + ' 本）</div>'
           + '<div style="display:flex;gap:4px;">'
           + '<button type="button" data-v2act="falloc" data-v2fam="' + famDef.fam + '" data-v2d="-10" style="font-family:inherit;font-weight:700;border:1px solid var(--card-line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;cursor:pointer;">-10</button>'
           + '<button type="button" data-v2act="falloc" data-v2fam="' + famDef.fam + '" data-v2d="-1" style="font-family:inherit;font-weight:700;border:1px solid var(--card-line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;cursor:pointer;">-1</button>'
@@ -569,7 +626,14 @@
     vine2TapSync();
     var total = vine2Total(), strands = vine2Strands(), wT = vine2WeightTotal();
     var main = vine2CurrentMain();
-    var sigParts = [Math.floor(total * 20), strands, wT, v2.eventPower || 0, Math.round((v2.rewardPow || 0) * 1e6), bnFloorNumCapped(bnMulNum(v2.growth || BN_ZERO, 20), 1e15),
+    /* alpha.91: total / strands / growth are BN now, so the
+       signature terms are their rendered strings (v2NumBN /
+       v2IntBN) instead of double arithmetic on the values —
+       the signature changes exactly when a displayed string
+       changes, at any magnitude, where the old
+       Math.floor(total x 20) and the 1e15-capped growth term
+       both froze past the old boundary. */
+    var sigParts = [v2NumBN(bnMulNum(total, 20)), v2IntBN(strands), wT, v2.eventPower || 0, Math.round((v2.rewardPow || 0) * 1e6), v2NumBN(bnMulNum(v2.growth || BN_ZERO, 20)),
       Math.round((v2.cycleLog || 0) * 100), v2.cycleTurns || 0,
       v2.milestonesHit || 0, (v2.pendingSkill || []).join(','), (v2.bonusSkill || []).join(','), vine2ProgCount(), vine2ParallelMax(),
       main ? main.id : 'none', vine2SideUnlocked() ? 1 : 0, Math.round((v2.questPow || 0) * 1000),
@@ -577,7 +641,7 @@
       (v2.evtHistory || []).map(function(hx){ return hx.text; }).join('~'), Math.floor(v2.evtTimer || 0), Math.floor(v2.evtNext || 0)];
     VINE_QUESTS.forEach(function(q){
       var s = v2.quests && v2.quests[q.id];
-      if(s) sigParts.push(q.id + ':' + s.st + ':' + Math.floor((s.prog || 0)) + ':' + (s.w || 1) + ':' + (s.on ? 1 : 0) + ':' + (s.count || 0) + ':' + Math.ceil(s.cd || 0));
+      if(s) sigParts.push(q.id + ':' + s.st + ':' + v2NumBN(s.prog) + ':' + (s.w || 1) + ':' + (s.on ? 1 : 0) + ':' + (s.count || 0) + ':' + Math.ceil(s.cd || 0));
     });
     var sk = v2.skills || {};
     VINE_SKILLS.forEach(function(s2){ if(sk[s2.id]) sigParts.push(s2.id); });
@@ -597,7 +661,7 @@
     var h = '';
     h += '<div style="border-top:1px dashed var(--card-line);margin-top:12px;padding-top:12px;">'
       + '<h3 style="font-family:\'Kaisei Decol\',serif;font-size:16px;margin:0 0 6px;color:var(--emerald-deep);">蔦の巡り（重みの割り振りとクエスト）</h3>'
-      + '<p class="note v2sum" style="margin-bottom:8px;">総延長 <b>' + v2Num(total) + ' m</b>（本数 <b>' + v2Int(strands) + ' 本</b>／配分中 ' + v2Int(wT > 0 ? strands : 0) + ' 本・未配分 ' + v2Int(wT > 0 ? 0 : strands) + ' 本）・成長速度 ' + (Math.round(vine2GrowthRate(false) * 1000) / 1000) + ' m/秒・兆しの力 ' + (v2.eventPower || 0) + ((v2.rewardPow || 0) > 0 ? '・繰り返し報酬 ×' + (Math.round(vine2RewardMult() * 100) / 100) : '') + '・並列枠 ' + vine2ProgCount() + ' / ' + vine2ParallelMax() + '</p>'
+      + '<p class="note v2sum" style="margin-bottom:8px;">総延長 <b>' + v2NumBN(total) + ' m</b>（本数 <b>' + v2IntBN(strands) + ' 本</b>／配分中 ' + v2IntBN(wT > 0 ? strands : BN_ZERO) + ' 本・未配分 ' + v2IntBN(wT > 0 ? BN_ZERO : strands) + ' 本）・成長速度 ' + (Math.round(vine2GrowthRate(false) * 1000) / 1000) + ' m/秒・兆しの力 ' + (v2.eventPower || 0) + ((v2.rewardPow || 0) > 0 ? '・繰り返し報酬 ×' + (Math.round(vine2RewardMult() * 100) / 100) : '') + '・並列枠 ' + vine2ProgCount() + ' / ' + vine2ParallelMax() + '</p>'
       + '<p class="note" style="margin-bottom:8px;">チェックしたクエストだけが並列枠を使って本数を受け取るわ。詳しくはヘルプへ。</p>';
     h += vine2RunList();
     /* beta.20: the buff line keeps its slot even while no buff is
@@ -686,7 +750,7 @@
     }
     if(v2.oqFlags && v2.oqFlags.records){
       h += '<div style="font-weight:700;font-size:13px;color:var(--ink-soft);margin:12px 0 6px;">巡りの記録</div>'
-        + '<p class="note">総延長 ' + v2Num(total) + ' m ・ 総成長 ' + v2Num(bnNumCapped(v2.growth || BN_ZERO, 1e15)) + ' m ・ 達成クエスト数 ' + vine2DoneCount() + ' ・ 兆しの力 ' + (v2.eventPower || 0) + ' ・ 環境の積み上げ（生産対数）+' + (Math.round((v2.envLog || 0) * 10) / 10)
+        + '<p class="note">総延長 ' + v2NumBN(total) + ' m ・ 総成長 ' + v2NumBN(v2.growth || BN_ZERO) + ' m ・ 達成クエスト数 ' + vine2DoneCount() + ' ・ 兆しの力 ' + (v2.eventPower || 0) + ' ・ 環境の積み上げ（生産対数）+' + (Math.round((v2.envLog || 0) * 10) / 10)
         + ((vine2LayerLog('flower') + vine2LayerLog('bee') + vine2LayerLog('bird') + vine2LayerLog('seed') + vine2LayerLog('soil')) > 0 ? ' ・ 層別の積み上げ（生産対数）花 +' + (Math.round(vine2LayerLog('flower') * 1000) / 1000) + '／蜂 +' + (Math.round(vine2LayerLog('bee') * 1000) / 1000) + '／鳥 +' + (Math.round(vine2LayerLog('bird') * 1000) / 1000) + '／種 +' + (Math.round(vine2LayerLog('seed') * 1000) / 1000) + '／土壌 +' + (Math.round(vine2LayerLog('soil') * 1000) / 1000) : '')
         + ((v2.cycleTurns || 0) > 0 ? ' ・ 輪の恵み：輪は ' + v2.cycleTurns + ' 回まわり、生産対数 +' + (Math.round((v2.cycleLog || 0) * 10) / 10) : '') + '</p>';
     }
@@ -694,7 +758,11 @@
     box.innerHTML = h;
   }
   /* β verification hook (same pattern as window.__MUSE_COST__):
-     lets the headless harness drive and read the vine2 system. */
+     lets the headless harness drive and read the vine2 system.
+     alpha.91: total / strands / questStrands return BN { m, e }
+     objects now (they were capped doubles before); quest prog
+     in the state is a BN too. Harnesses read them through
+     bnLog10 / bnCmp accordingly. */
   window.__VINE2__ = {
     state: function(){ return state; },
     vine2: function(){ return vine2(); },

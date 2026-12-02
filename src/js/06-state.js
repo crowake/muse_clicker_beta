@@ -330,15 +330,16 @@
            the design names (env1 etc.), so migrate those keys and
            keep their completion counts. */
         var qid2 = qid.indexOf('rq_') === 0 ? qid.slice(3) : qid;
-        /* beta.52 (audit B1): prog / count take the same finite
+        /* beta.52 (audit B1): count takes the same finite
            guard as every other numeric field here — Number(x) || 0
-           lets Infinity through (JSON 1e999 parses to Infinity),
-           and an infinite prog made the dynamic roots1 requirement
-           resolve to Infinity, bricking that quest for the save. A
-           non-finite or negative value falls to 0. */
-        var progN = Number(qs.prog); if(!isFinite(progN) || progN < 0) progN = 0;
+           lets Infinity through (JSON 1e999 parses to Infinity).
+           alpha.91: prog rides the one-way BN conversion
+           (questProgBN) instead — a pre-alpha.91 plain number
+           converts at equal value, and the beta.52 hazard (a
+           non-finite prog resolving the roots1 requirement to
+           Infinity) lands on BN zero, the old fall-to-0. */
         var countN = Math.floor(Number(qs.count) || 0); if(!isFinite(countN) || countN < 0) countN = 0;
-        var entry = { st: st, prog: progN, w: 1, on: (typeof qs.on === 'boolean') ? qs.on : (st === 'prog'), count: countN, cd: 0, autoTried: (qs.autoTried === true) };
+        var entry = { st: st, prog: questProgBN(qs.prog), w: 1, on: (typeof qs.on === 'boolean') ? qs.on : (st === 'prog'), count: countN, cd: 0, autoTried: (qs.autoTried === true) };
         /* legacy repeat-cooldown value: beta.11 removed the
            cooldown, so any value stored by an older save is
            dropped here (entry.cd stays 0) and can never hold a
@@ -440,7 +441,10 @@
         var created = !wq;
         if(created){ wq = { st:'avail', prog:0, w:1, on:false, count:0, cd:0, autoTried:false }; v2.quests[wIds[qi]] = wq; }
         wq.count = (wq.count || 0) + (nq.count || 0);
-        if((nq.prog || 0) > (wq.prog || 0)) wq.prog = nq.prog;
+        /* alpha.91: prog is a BN — the larger-wins comparison
+           is a BN comparison now (a plain > on { m, e } objects
+           would silently never fire) */
+        if(bnCmp(toBN(nq.prog), toBN(wq.prog)) > 0) wq.prog = nq.prog;
         if(nq.st === 'prog' && wq.st === 'avail') wq.st = 'prog';
         /* a tier that was checked on either side stays checked
            (the frame normalisation below re-derives the final
@@ -501,7 +505,9 @@
         entries.forEach(function(e, i){
           if(!e) return;
           if(e.st === 'prog' && e.on) hiChecked = i + 1;
-          if((e.prog || 0) > 0 || (e.count || 0) > 0) hiProg = i + 1;
+          /* alpha.91: prog is a BN — "holds progress" is a BN
+             comparison now, not a plain > on an object */
+          if(bnCmp(toBN(e.prog), BN_ZERO) > 0 || (e.count || 0) > 0) hiProg = i + 1;
         });
         if(hiChecked > 0){
           fr = { on: true, tier: hiChecked, w: Math.max(1, Math.round(entries[hiChecked - 1].w || 1)) };
@@ -657,6 +663,26 @@
     if(isFinite(n) && n > 0) return bnFromNumber(n);
     return { m:0, e:0 };
   }
+  /* alpha.91: the same one-way BN conversion for vine2 quest
+     progress, which became a BN stock when the strand count was
+     uncapped (the work allocation distributes BN strands, so
+     the stock they accumulate into had to leave the double
+     domain with them). A stored { m, e } (alpha.91 and later)
+     is normalised through toBN; a plain number (every earlier
+     save) converts at equal value; null / missing / negative /
+     non-finite lands on BN zero — the beta.52 guard's landing,
+     kept: a JSON 1e999 prog parses to Infinity, and an infinite
+     progress once made the dynamic roots1 requirement resolve
+     to Infinity and bricked the quest for that save. */
+  function questProgBN(v){
+    if(v && typeof v === 'object'){
+      if(typeof v.m === 'number' && isFinite(v.m) && v.m > 0 && isFinite(Number(v.e))) return toBN(v);
+      return { m:0, e:0 };
+    }
+    var n = Number(v);
+    if(isFinite(n) && n > 0) return bnFromNumber(n);
+    return { m:0, e:0 };
+  }
   function sanitizeDig(src, host){
     var d = defaultDig();
     if(!src || typeof src !== 'object') return d;
@@ -670,14 +696,21 @@
        once the counter has absorbed them (or grown past them
        through depth rewards) they can never add themselves a
        second time, and the counter can never shrink below what
-       the flags prove was reached. The 100000 ceiling is a
-       corruption guard only — depth grows +1 per repeatable
-       completion priced from 1.35e9 work, so no real play comes
-       anywhere near it; it keeps a tampered value from making
-       the tier-button render loop unbounded. */
+       the flags prove was reached.
+       alpha.91: the ceiling moved from 100000 to 1e15. The old
+       ceiling had stopped being a pure corruption guard — a
+       real player's depth (102617) crossed it and was silently
+       rewritten to 100000 on every load. Depth grows +1 per
+       repeatable completion priced from 1.35e9 x (n + 1) work,
+       so 1e15 completions is not a reachable quantity; the
+       guard keeps only its corruption job (a tampered or
+       non-finite value still lands finite) and never touches a
+       value real play can produce. The tier UI is a stepper
+       plus a numeric input — nothing renders per-tier — so no
+       render loop depends on the bound. */
     var flagDepth = 1 + ((hv2 && hv2.oqFlags && hv2.oqFlags.depth2) ? 1 : 0) + ((hv2 && hv2.oqFlags && hv2.oqFlags.depth3) ? 1 : 0);
     var storedDepth = Math.floor(Number(src.depth) || 0);
-    d.depth = Math.min(100000, Math.max(flagDepth, storedDepth >= 1 ? storedDepth : 1));
+    d.depth = Math.min(1e15, Math.max(flagDepth, storedDepth >= 1 ? storedDepth : 1));
     var tierMax = d.depth;
     var t = Math.floor(Number(src.tier) || 0);
     d.tier = Math.min(Math.max(1, t || 1), tierMax);

@@ -568,17 +568,28 @@
   /* alpha.82 (numeric-core Phase 2, vine2 flight): growth is a BN
      now, so the total length is composed in BN space first
      (tapBank stays a plain double — it is outside this flight's
-     scope — and joins through bnFromNumber). vine2Total() keeps
-     its old double contract for the bounded consumers that only
-     display it or weigh it against a quest requirement (progress
-     bars, the cheat toast, the __VINE2__ hook): a readback capped
-     at 1e15, far above any finite-range total, so every such
-     consumer sees the same number it saw before. The exact
-     threshold checks (grow-quest completion) and the strand
-     count read the BN total directly. */
+     scope — and joins through bnFromNumber).
+     alpha.91 (Ake's ruling, 2026-12-02): the 1e15 saturation the
+     alpha.82 readbacks carried is REMOVED. It was an implementer's
+     materialisation boundary, never an approved balance decision,
+     and it silently capped the strand count (and, through it, the
+     excavation survey rate at 1e11 pt/s) while the BN total itself
+     was unbounded. vine2Total() and vine2Strands() now return the
+     BN itself — the total, and the strand count as its integer
+     part (the identity 本数 = floor(総延長) is unchanged) — and
+     every consumer was re-anchored to receive a BN: the survey
+     accrual composes its increment in log space past 1e15
+     strands, quest work allocation distributes BN strands into a
+     BN progress stock, and the displays render through fmt /
+     v2NumBN, which stay finite at any magnitude. Consumers that
+     still need a plain double below the old boundary (display
+     strings in the historical range) read one back locally with
+     bnNumCapped / bnFloorNumCapped at exactly the values the old
+     readbacks produced, so a total at or below 1e15 behaves —
+     and renders — exactly as it did before. */
   function vine2TotalBN(){ var v2 = vine2(); return bnAdd(bnFromNumber(v2.tapBank || 0), v2.growth || BN_ZERO); }
-  function vine2Total(){ return bnNumCapped(vine2TotalBN(), 1e15); }
-  function vine2Strands(){ return bnFloorNumCapped(vine2TotalBN(), 1e15); }
+  function vine2Total(){ return vine2TotalBN(); }
+  function vine2Strands(){ return bnFloor(vine2TotalBN()); }
   function vine2GrowthRate(offline){
     if(!vineUnlocked()) return 0;
     var v2 = vine2();
@@ -705,12 +716,24 @@
     });
     return n;
   }
+  /* alpha.91: the share is a BN now (see vine2Total above). The
+     weight ratio itself stays a plain double — it is a small
+     bounded share — and only the strand amount it scales goes
+     BN. While the strand total fits the old double range the
+     share is composed from the exact double product the
+     pre-alpha.91 code computed (strands x weight / total weight,
+     in that order) and lifted through bnFromNumber, so progress
+     accumulation in the historical range is the same arithmetic
+     it always was; past it, the share is composed in log space
+     (bnMulNum) and stays finite at any magnitude. */
   function vine2QuestStrands(id){
     var q = VINE_QUEST_BY_ID[id];
-    if(!q || !vine2QuestActive(q)) return 0;
+    if(!q || !vine2QuestActive(q)) return { m:0, e:0 };
     var tot = vine2WeightTotal();
-    if(!(tot > 0)) return 0;
-    return vine2Strands() * vine2QuestWeight(q) / tot;
+    if(!(tot > 0)) return { m:0, e:0 };
+    var strands = vine2Strands();
+    if(bnCmp(strands, bnFromNumber(1e15)) <= 0) return bnFromNumber(bnFloorNumCapped(strands, 1e15) * vine2QuestWeight(q) / tot);
+    return bnMulNum(strands, vine2QuestWeight(q) / tot);
   }
   function vine2CurrentMain(){
     for(var i = 0; i < VINE_QUESTS.length; i++){
@@ -1091,7 +1114,9 @@
     if(r.flag){ if(!v2.oqFlags) v2.oqFlags = {}; v2.oqFlags[r.flag] = true; }
     if(q.kind === 'repeat'){
       s.count = (s.count || 0) + 1;
-      s.prog = 0;
+      /* alpha.91: quest progress is a BN stock now (see
+         vine2QuestStrands) — the reset lands on BN zero */
+      s.prog = { m:0, e:0 };
       /* a repeatable quest stays in progress and starts its next
          round at once; its requirement and reward never change.
          No rest is imposed (the beta.10 cooldown was removed in
@@ -1102,7 +1127,7 @@
       /* the weight (s.w) is left untouched: it is the quest's
          own persistent value, never reset by completion */
       s.on = false;
-      s.prog = vine2ReqOf(q);
+      s.prog = bnFromNumber(vine2ReqOf(q));
     }
     vine2CheckMilestones();
     /* beta.51: roots1's toast reports its effective rewards (the

@@ -425,14 +425,40 @@
   function digSurveyAccrue(sec){
     if(!digUnlocked() || !(sec > 0)) return;
     var d = dig();
-    /* alpha.90: the accrual increment is the same double the
-       old code added (strand count x DIG_RATE x seconds — the
-       strand readback is capped at 1e15, so the increment is
-       always a safe finite double); the stock it lands on is
-       BN now, so the progress itself can grow past the old
-       double ceiling instead of overflowing into Infinity. */
-    d.prog = bnAdd(toBN(d.prog), bnFromNumber(vine2Strands() * DIG_RATE * sec));
+    /* alpha.90: the progress stock is BN, so it grows past the
+       old double ceiling instead of overflowing into Infinity.
+       alpha.91: the strand count is a BN now too (the 1e15
+       readback saturation is gone), so the increment is
+       composed in two ranges. While the strand count fits the
+       old double range the increment is the same double the
+       old code added (strand count x DIG_RATE x seconds, read
+       back through bnFloorNumCapped at exactly the value the
+       saturated readback produced); past it, the increment is
+       composed in log space (bnMulNum), so the survey rate —
+       strands x 0.0001 pt/s — keeps scaling with the true
+       strand count instead of pinning at 1e11 pt/s, and no
+       double materialisation can overflow on the way. The
+       rate formula itself is unchanged. */
+    var strands = vine2Strands();
+    var inc = bnCmp(strands, bnFromNumber(1e15)) <= 0
+      ? bnFromNumber(bnFloorNumCapped(strands, 1e15) * DIG_RATE * sec)
+      : bnMulNum(strands, DIG_RATE * sec);
+    d.prog = bnAdd(toBN(d.prog), inc);
     digProcessFinds();
+  }
+  /* alpha.91: the survey readouts' strand count and rate, as
+     text. In the old double range both are the exact strings
+     the pre-alpha.91 code produced (raw integer strands, the
+     rate rounded to 2 decimals); past it they render through
+     fmt / a BN rate, finite at any magnitude. */
+  function digStrandText(){
+    var s = vine2Strands();
+    return bnCmp(s, bnFromNumber(1e15)) <= 0 ? String(bnFloorNumCapped(s, 1e15)) : fmt(s);
+  }
+  function digRateText(){
+    var s = vine2Strands();
+    if(bnCmp(s, bnFromNumber(1e15)) <= 0) return String(Math.round(bnFloorNumCapped(s, 1e15) * DIG_RATE * 100) / 100);
+    return fmt(bnMulNum(s, DIG_RATE));
   }
   function digTick(dt){
     if(!digUnlocked() || !(dt > 0)) return;
@@ -816,8 +842,8 @@
   function digVolatileSync(d, tier, req){
     var el;
     el = $('digProgTxt'); if(el) setTxtIf(el, digNumText(d.prog) + ' / ' + digNumText(req) + ' pt');
-    el = $('digRateTxt'); if(el) setTxtIf(el, (Math.round(vine2Strands() * DIG_RATE * 100) / 100) + ' pt/秒');
-    el = $('digStrandTxt'); if(el) setTxtIf(el, String(vine2Strands()));
+    el = $('digRateTxt'); if(el) setTxtIf(el, digRateText() + ' pt/秒');
+    el = $('digStrandTxt'); if(el) setTxtIf(el, digStrandText());
     el = $('digSurveyFill');
     if(el){ var w = digProgPct(d.prog, req).toFixed(1) + '%'; if(el.style.width !== w) el.style.width = w; }
     el = $('digDugTxt'); if(el) setTxtIf(el, String(d.totalDug || 0));
@@ -1130,7 +1156,7 @@
     /* beta.60: the survey readouts carry stable ids and are
        refreshed by digVolatileSync on every pass — the values
        written here are only the first paint */
-    h += '<p class="note" style="margin-bottom:4px;">調査の進み <b id="digProgTxt">' + digNumText(d.prog) + ' / ' + digNumText(req) + ' pt</b>（深さ' + tier + '）・調査速度 <b id="digRateTxt">' + (Math.round(vine2Strands() * DIG_RATE * 100) / 100) + ' pt/秒</b>（蔦 <span id="digStrandTxt">' + vine2Strands() + '</span> 本 × ' + DIG_RATE + '）</p>';
+    h += '<p class="note" style="margin-bottom:4px;">調査の進み <b id="digProgTxt">' + digNumText(d.prog) + ' / ' + digNumText(req) + ' pt</b>（深さ' + tier + '）・調査速度 <b id="digRateTxt">' + digRateText() + ' pt/秒</b>（蔦 <span id="digStrandTxt">' + digStrandText() + '</span> 本 × ' + DIG_RATE + '）</p>';
     h += '<div class="bee-bar" aria-hidden="true"><div id="digSurveyFill" style="width:' + pct.toFixed(1) + '%;background:#6b8f4e;"></div></div>';
     h += '<p class="note" style="margin:6px 0 0;">調査回数 <b id="digDugTxt">' + (d.totalDug || 0) + '</b>・発掘数 <b id="digFoundTxt">' + (d.totalFound || 0) + '</b>（琥珀と化石の合計）</p>';
     h += '<div id="digRecentBox">' + digRecentHtml() + '</div>';

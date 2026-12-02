@@ -205,7 +205,11 @@
         vine2CheckMilestones();
         vine2Sig = '';
         refresh(); saveGame(true); render();
-        toast("🧪 αチート：蔦の成長 +1000m（総延長 " + (Math.floor(vine2Total() * 10) / 10) + " m）");
+        /* alpha.91: the total is a BN now — same hybrid readout
+           as the stats row (exact string in the old range, fmt
+           past it) */
+        var tot91 = vine2Total();
+        toast("🧪 αチート：蔦の成長 +1000m（総延長 " + (bnCmp(tot91, bnFromNumber(1e15)) <= 0 ? (Math.floor(bnNumCapped(tot91, 1e15) * 10) / 10) : fmt(tot91)) + " m）");
       });
       $("cheatPrim1").addEventListener("click", function(){ grantPrim(1); });
       $("cheatPrim10").addEventListener("click", function(){ grantPrim(10); });
