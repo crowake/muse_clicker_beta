@@ -235,7 +235,7 @@
      configured plots the stock could not cover. */
   var lastAutoPlantNote = '';
   function autoPlantConfigured(now){
-    if(!(state.mtree && state.mtree.m_replant)) return null;
+    if(!(state.primal && state.primal.m_replant)) return null;
     if(!fruitUnlocked()) return null;
     if(!state.fruit || !state.fruit.started) return null;
     if(!replantAnyOn()) return null;
@@ -298,7 +298,7 @@
     var stock = seedStockTotal();
     var tp = totalPlants(now), gv = activeGroves(now);
     var ripeN = ripePlantCount(now);
-    var info = '区画 ' + plants + ' / ' + fruitSlots() + (gv > 0 ? '＋遠方の株 ' + gv : '') + (ripeN > 0 ? '・収穫待ちの実 ' + ripeN + ' 個' : '') + '・種の在庫 ' + stock + ' 個・果樹園倍率 ×' + orchardG().toFixed(2) + (beeUnlocked() ? '・受粉した花 ' + fmt(Math.floor(state.bee.pollinated || 0)) + ' 輪' : '');
+    var info = '区画 ' + plants + ' / ' + fruitSlots() + (gv > 0 ? '＋遠方の株 ' + gv : '') + (ripeN > 0 ? '・収穫待ちの実 ' + ripeN + ' 個' : '') + '・種の在庫 ' + stock + ' 個・果樹園倍率 ×' + orchardG().toFixed(2) + (beeUnlocked() ? '・受粉した花 ' + fmt(bnFloor(state.bee.pollinated || BN_ZERO)) + ' 輪' : '');
     if(fruitReady()){
       var fbR = pollSeedBonus();
       var sbR = soilSeedBonus();
@@ -396,7 +396,7 @@
       groves.map(function(g){ return g.t + Math.floor(g.u / 60000); }).join(',') + '|' + fruitSlots() + '|' + orchardG() + '|' + plantMult() + '|' + lastPlantReturnNote + '|' +
       SEED_TYPE_IDS.map(function(id){ return Math.floor(passivePt(id) * 10); }).join(',') + '|' +
       SEED_TYPE_IDS.map(function(id){ return Math.floor(spPassivePt(id) * 10); }).join(',') + '|' +
-      (state.replantCfg || []).map(function(e){ return e ? (e.t || '-') + (e.sp ? 's' : '') + (e.on ? '1' : '0') : '.'; }).join(',') + '|' + replantEditIdx + '|' + lastAutoPlantNote + '|' + (state.mtree && state.mtree.m_replant ? 'R' : '') + '|' +
+      (state.replantCfg || []).map(function(e){ return e ? (e.t || '-') + (e.sp ? 's' : '') + (e.on ? '1' : '0') : '.'; }).join(',') + '|' + replantEditIdx + '|' + lastAutoPlantNote + '|' + (state.primal && state.primal.m_replant ? 'R' : '') + '|' +
       (birdUnlocked() ? 'B' : '') + (vineUnlocked() ? 'V' : '') + '|' +
       SEED_TYPE_IDS.map(function(id){ return spStockCount(id); }).join(',') + '|' +
       SEED_TYPE_IDS.map(function(id){ return varietyLevel(id); }).join(',') + '|' +
@@ -493,7 +493,7 @@
        picker inside the row. Every change saves at once and
        re-renders, the same manners as the old single pick. ---- */
     var rh = null, rIntro = null, rList = null;
-    if(state.mtree && state.mtree.m_replant){
+    if(state.primal && state.primal.m_replant){
       rh = document.createElement('h3');
       rh.textContent = '自動植え直し（植え継ぎの掌握）';
       box.appendChild(rh);
@@ -794,7 +794,7 @@
     if(lastPlantReturnNote) box.appendChild(prn);
     if(lastAutoPlantNote) box.appendChild(apn);
     box.appendChild(h1); box.appendChild(stockBox);
-    if(state.mtree && state.mtree.m_replant){ box.appendChild(rh); box.appendChild(rIntro); box.appendChild(rList); }
+    if(state.primal && state.primal.m_replant){ box.appendChild(rh); box.appendChild(rIntro); box.appendChild(rList); }
     if(llH){ box.appendChild(llH); box.appendChild(llLine); box.appendChild(llRow); }
     box.appendChild(gLine);
     box.appendChild(ph); box.appendChild(pIntro); box.appendChild(pBox);

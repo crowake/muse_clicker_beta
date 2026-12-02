@@ -63,7 +63,7 @@
       if(critActive()){
         critCharge += dt * (0.30 + critCharge * 0.10);
         critT += dt; /* the zone's single clock: drives the warning演出 only */
-        if(now - lastCritLineAt > 3500){ lastCritLineAt = now; say(critLine()); }
+        if(now - lastCritLineAt > 3500){ lastCritLineAt = now; say(critLine(), 'crit'); }
       }
       clampRunAtCeiling();
       if(state.stats && state.stats.primalBought && bnCmp(state.run.dew, CAP_BN) >= 0) doCap();

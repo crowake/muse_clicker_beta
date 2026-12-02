@@ -261,7 +261,13 @@
   var POLL_SEED_BONUS_CAP = 2;
   function pollSeedBonus(){
     if(!beeUnlocked()) return 0;
-    return Math.min(POLL_SEED_BONUS_CAP, Math.floor((state.bee.pollinated || 0) / POLL_FLOWERS_PER_SEED));
+    /* alpha.79: the pollinated stock is a BN — the bonus is the
+       same capped floor, read through bnCmp thresholds
+       (POLL_FLOWERS_PER_SEED per seed, capped at
+       POLL_SEED_BONUS_CAP) instead of a double division. */
+    if(bnCmp(state.bee.pollinated || BN_ZERO, bnFromNumber(POLL_FLOWERS_PER_SEED * POLL_SEED_BONUS_CAP)) >= 0) return POLL_SEED_BONUS_CAP;
+    if(bnCmp(state.bee.pollinated || BN_ZERO, bnFromNumber(POLL_FLOWERS_PER_SEED)) >= 0) return 1;
+    return 0;
   }
   function seedYieldMult(){
     var m = 1;
@@ -324,7 +330,7 @@
        pollinated flowers become one extra seed, up to +2. The
        stock spent is the pre-multiplier bonus count. */
     var fb = pollSeedBonus();
-    if(fb > 0) state.bee.pollinated -= fb * POLL_FLOWERS_PER_SEED;
+    if(fb > 0) state.bee.pollinated = bnSub(state.bee.pollinated, bnFromNumber(fb * POLL_FLOWERS_PER_SEED));
     var mult = seedYieldMult();
     var gain = seedGainBoosted(Math.max(1, Math.floor(seedYieldBase(fb) * mult)));
     /* Every seed's TYPE is drawn on its own: half 全増加， the rest
@@ -408,7 +414,7 @@
   }
   function replantAnyOn(){ return replantCfgHasOn(state.replantCfg); }
   function replantActive(){
-    return !!(state.mtree && state.mtree.m_replant && replantAnyOn());
+    return !!(state.primal && state.primal.m_replant && replantAnyOn());
   }
   function makePlant(typeId, startAt){
     /* the bees' time-reduction discount is fixed at this

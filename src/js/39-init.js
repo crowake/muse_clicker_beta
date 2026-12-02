@@ -33,7 +33,7 @@
   /* restore stage silently based on run flowers */
   (function(){
     var idx = 0;
-    for(var i = 0; i < stages.length; i++){ if(state.run.flowers >= stages[i].at) idx = i; }
+    for(var i = 0; i < stages.length; i++){ if(bnCmp(state.run.flowers || BN_ZERO, bnFromNumber(stages[i].at)) >= 0) idx = i; }
     lastStageIdx = idx;
     stageNameEl.textContent = stages[idx].name;
   })();

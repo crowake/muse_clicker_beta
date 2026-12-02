@@ -1,0 +1,1 @@
+        <p class="build-ver" id="buildVer">森のミューズ クリッカー v3.11.2</p>

@@ -308,7 +308,7 @@
      blessing has nothing left to unlock: it leaves the shop list
      for good and can no longer be bought. */
   function onceLayerPermanent(def){
-    if(def.bee) return !!(state.mtree && state.mtree.m_bee);
+    if(def.bee) return !!(state.primal && state.primal.m_bee);
     if(def.soil) return !!(state.tree && state.tree.so_home);
     if(def.fruit) return !!(state.tree && state.tree.fr_garden);
     if(def.bird) return !!(state.tree && state.tree.bd_home);

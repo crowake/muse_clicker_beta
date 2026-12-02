@@ -13,6 +13,7 @@ headers/<line>/ and are materialized into index.html inside marker
 zones:
 
   <!-- LINE-TITLE:BEGIN -->    ... <!-- LINE-TITLE:END -->
+  <!-- PWA-TAGS:BEGIN -->      ... <!-- PWA-TAGS:END -->
   <!-- ALPHA-WARNING:BEGIN --> ... <!-- ALPHA-WARNING:END -->
   <!-- LINE-BANNER:BEGIN -->   ... <!-- LINE-BANNER:END -->
   <!-- LINE-H1:BEGIN -->       ... <!-- LINE-H1:END -->
@@ -42,6 +43,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ZONES = [
     ("LINE-TITLE", "title.txt"),
+    ("PWA-TAGS", "pwa.html"),
     ("ALPHA-WARNING", "warning.html"),
     ("LINE-BANNER", "banner.html"),
     ("LINE-H1", "h1.txt"),

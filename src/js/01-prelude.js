@@ -52,7 +52,7 @@
      once — see migrateLegacyLineKeys in 07-save-load.js. */
   var LEGACY_KEY_PREFIX = "muse-clicker-beta-";
   var $ = function(id){ return document.getElementById(id); };
-  var frame = $('frame'), svg = $('vineSvg'), particles = $('particles');
+  var frame = $('frame'), vineCanvas = $('vineCanvas'), spriteLayer = $('spriteLayer'), particles = $('particles');
   var lineEl = $('museLine');
   /* The stage title used to sit in the header pill row; the header
      counters (stage title, core count, achievement progress) were

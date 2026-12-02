@@ -70,7 +70,7 @@
       ['生産指数ブースト（指数への加算）', expBoost() > 0 ? ('指数 + ' + expBoost().toFixed(3) + '（ツリー +' + treeExpBoost().toFixed(3) + ' ／ 恵み +' + onceExpBoost().toFixed(3) + ((state.stats && state.stats.primalDiscovered) ? ' ／ 第二層 +' + mtreeExpBoost().toFixed(3) : '') + '）— 生産量は 生産量^(1＋指数) で計算') : ('なし（ツリーの指数ノード／指数の恵み' + ((state.stats && state.stats.primalDiscovered) ? '／第二層' : '') + 'で増える）')],
       ['自然転輪必要量', 'この周回で1億しずく生産（毎回固定・割引なし）'],
       ['上限突破（到達実績の報酬）', capBreakTier() >= 3 ? '参まで獲得済み（上限は第3段・全生産 ×125）' : capBreakTier() >= 2 ? '弐まで獲得済み（上限は第2段・全生産 ×25／参は e125 到達実績の報酬）' : capBreakTier() >= 1 ? '獲得済み（上限は第1段・全生産 ×5／弐は e50 到達実績の報酬）' : '未獲得（e17 到達実績の報酬で解放）'],
-      ['この周回の最高到達（生産の指数）', 'e' + expStr(Math.floor(state.stats.maxRunLog || 0)) + (capRevealed() ? '（旧き天井は e308）' : '')],
+      ['この周回の最高到達（生産の指数）', 'e' + expStr(Math.floor(maxRunLogOf(state.stats))) + (capRevealed() ? '（旧き天井は e308）' : '')],
       ['ランダムイベント遭遇', fmt(state.stats.eventsSeen || 0) + ' 回（うちアルラウネ ' + fmt(state.stats.alrauneSeen || 0) + ' 回）'],
       ['収穫した果実', fmt(state.stats.fruits || 0) + ' 回（種の在庫 ' + seedStockTotal() + ' 個・区画 ' + activePlants(Date.now()) + ' / ' + fruitSlots() + '・全増加の株で全生産 ×' + seedMult('all').toFixed(2) + '）'],
       ['ツリー割引（通常強化の価格）', upgPriceMult() >= 1 ? 'なし' : '×' + upgPriceMult() + '（' + Math.round((1 - upgPriceMult()) * 100) + '%引き）'],
@@ -92,16 +92,16 @@
     }
     /* Bee records join once the garden has ever been opened or any
        honey has ever been offered (the permanent side). */
-    if(state.bee && (beeUnlocked() || (state.bee.offered || 0) > 0 || beeFieldCount() > 0)){
+    if(state.bee && (beeUnlocked() || bnCmp(state.bee.offered || BN_ZERO, BN_ZERO) > 0 || beeFieldCount() > 0)){
       syncBeeAlloc();
       var ba = state.bee.alloc || { gather:0, pollinate:0, auto:0 };
       var bp2 = beeAllocPct();
-      var oLog2 = (state.bee.offered || 0) > 0 ? 1.55 * Math.log10(1 + state.bee.offered) : 0;
+      var oLog2 = 1.55 * bnLog10p1(state.bee.offered || BN_ZERO);
       rows.push(
         ['ミツバチ（巣・蜂の数）', (state.bee.hives || 1) + ' 巣／' + fmt(Math.floor(state.bee.bees || 0)) + ' 匹（受け入れ容量 ' + fmt(beeEffCap()) + ' 匹）'],
         ['仕事の配分（割合）', '採蜜 ' + (bp2.gather || 0) + '%（' + fmt(ba.gather || 0) + ' 匹）・受粉 ' + (bp2.pollinate || 0) + '%（' + fmt(ba.pollinate || 0) + ' 匹）・オートクリック ' + (bp2.auto || 0) + '%（' + fmt(ba.auto || 0) + ' 匹）'],
-        ['受粉した花', fmt(Math.floor(state.bee.pollinated || 0)) + ' 輪（未受粉 ' + fmt(Math.floor(state.bee.unpollinated || 0)) + ' 輪）'],
-        ['蜂蜜／捧げた累計', fmt(Math.floor(state.bee.honey || 0)) + ' 個／' + fmt(Math.floor(state.bee.offered || 0)) + ' 個（常駐ブースト 全生産 ×' + fmt(bnFromLog10(oLog2)) + '）'],
+        ['受粉した花', fmt(bnFloor(state.bee.pollinated || BN_ZERO)) + ' 輪（未受粉 ' + fmt(bnFloor(state.bee.unpollinated || BN_ZERO)) + ' 輪）'],
+        ['蜂蜜／捧げた累計', fmt(bnFloor(state.bee.honey || BN_ZERO)) + ' 個／' + fmt(bnFloor(state.bee.offered || BN_ZERO)) + ' 個（常駐ブースト 全生産 ×' + fmt(bnFromLog10(oLog2)) + '）'],
         ['分蜂・分野', fmt(state.bee.swarms || 0) + ' 回／分野 ' + beeFieldCount() + ' / ' + BEE_FIELDS.length]
       );
     }
@@ -114,22 +114,22 @@
     }
     /* Bird records join once the flock has ever gathered or any
        seed has ever been carried (the permanent side). */
-    if(state.bird && (birdUnlocked() || (state.bird.carried || 0) > 0)){
-      var bgLog = (state.bird.song || 0) > 0 ? BIRD_SONG_LOG * Math.log10(1 + state.bird.song) * (state.tree.bd_song ? 1.5 : 1) : 0;
+    if(state.bird && (birdUnlocked() || bnCmp(state.bird.carried || BN_ZERO, BN_ZERO) > 0)){
+      var bgLog = bnCmp(state.bird.song || BN_ZERO, BN_ZERO) > 0 ? BIRD_SONG_LOG * bnLog10p1(state.bird.song || BN_ZERO) * (state.tree.bd_song ? 1.5 : 1) : 0;
       rows.push(
         ['鳥たち（群れ・遠方の株）', fmt(Math.floor(state.bird.birds || 0)) + ' 羽（受け入れ ' + fmt(birdCap()) + ' 羽）／遠方の株 ' + activeGroves(Date.now()) + ' / ' + groveCap()],
-        ['さえずりの蓄積', fmt(Math.floor(state.bird.song || 0)) + '（全生産 ×' + fmt(bnFromLog10(bgLog)) + '）'],
-        ['生涯で運んだ種', fmt(Math.floor(state.bird.carried || 0)) + ' 個（常駐ブースト 全生産 ×' + fmt(bnFromLog10((state.bird.carried || 0) > 0 ? BIRD_CARRIED_LOG * Math.log10(1 + state.bird.carried) : 0)) + '）']
+        ['さえずりの蓄積', fmt(bnFloor(state.bird.song || BN_ZERO)) + '（全生産 ×' + fmt(bnFromLog10(bgLog)) + '）'],
+        ['生涯で運んだ種', fmt(bnFloor(state.bird.carried || BN_ZERO)) + ' 個（常駐ブースト 全生産 ×' + fmt(bnFromLog10(bnCmp(state.bird.carried || BN_ZERO, BN_ZERO) > 0 ? BIRD_CARRIED_LOG * bnLog10p1(state.bird.carried || BN_ZERO) : 0)) + '）']
       );
     }
     /* Vine records join once the web has ever spread or any vine
        has ever been woven (the permanent side). */
-    if(state.vine && (vineUnlocked() || (state.vine.woven || 0) > 0)){
-      var vwLog = (state.vine.web || 0) > 0 ? VINE_WEB_LOG * Math.log10(1 + state.vine.web) : 0;
+    if(state.vine && (vineUnlocked() || bnCmp(state.vine.woven || BN_ZERO, BN_ZERO) > 0)){
+      var vwLog = bnCmp(state.vine.web || BN_ZERO, BN_ZERO) > 0 ? VINE_WEB_LOG * bnLog10p1(state.vine.web || BN_ZERO) : 0;
       rows.push(
-        ['蔦の巡り（この周回）', fmt(Math.floor(state.vine.web || 0)) + '（全生産 ×' + fmt(bnFromLog10(vwLog)) + '）'],
-        ['生涯で巡らせた蔦', fmt(Math.floor(state.vine.woven || 0)) + '（常駐ブースト 全生産 ×' + fmt(bnFromLog10((state.vine.woven || 0) > 0 ? VINE_WOVEN_LOG * Math.log10(1 + state.vine.woven) : 0)) + '）'],
-        ['蔦の総延長（新システム）', (Math.floor(vine2Total() * 10) / 10) + ' m（本数 ' + vine2Strands() + ' 本／成長 ' + (Math.floor((vine2().growth || 0) * 10) / 10) + ' m・兆しの力 ' + (vine2().eventPower || 0) + '）']
+        ['蔦の巡り（この周回）', fmt(bnFloor(state.vine.web || BN_ZERO)) + '（全生産 ×' + fmt(bnFromLog10(vwLog)) + '）'],
+        ['生涯で巡らせた蔦', fmt(bnFloor(state.vine.woven || BN_ZERO)) + '（常駐ブースト 全生産 ×' + fmt(bnFromLog10(bnCmp(state.vine.woven || BN_ZERO, BN_ZERO) > 0 ? VINE_WOVEN_LOG * bnLog10p1(state.vine.woven || BN_ZERO) : 0)) + '）'],
+        ['蔦の総延長（新システム）', (Math.floor(vine2Total() * 10) / 10) + ' m（本数 ' + vine2Strands() + ' 本／成長 ' + (bnFloorNumCapped(bnMulNum(vine2().growth || BN_ZERO, 10), 1e15) / 10) + ' m・兆しの力 ' + (vine2().eventPower || 0) + '）']
       );
     }
     var tb = $('statTable');
@@ -191,7 +191,7 @@
       body.setAttribute('data-filled', '1');
       body.innerHTML = named(
         '<div class="help-word"><button type="button" class="help-word-head" aria-expanded="false">臨界と強制自然転輪</button><div class="help-word-body"><p class="note">生産が <b>e250</b> を超えると臨界が始まって、森は止まらなくなるわ。生産が<b>旧き天井（約1.8e308）</b>に届いた周回は、無秩序の自然に呑まれて<b>強制自然転輪</b>になるの。核は通常の計算で得られるし、天井に届くたびに謎の通貨も手に入るわ。</p></div></div>' +
-        '<div class="help-word"><button type="button" class="help-word-head" aria-expanded="false">原初回帰（限界突破）</button><div class="help-word-body"><p class="note">謎の追加ツリーの最初の枝を開けた状態で天井に届くと<b>原初回帰（限界突破）</b>：謎の通貨の名は「原初の核」と判明し、原初掌握が開かれて、天井を超えてどこまでも生産を伸ばせるようになるわ。第二層は、天井の先の進行と、第一層への還元（核の増加など）を支えるの。</p></div></div>' +
+        '<div class="help-word"><button type="button" class="help-word-head" aria-expanded="false">原初回帰（限界突破）</button><div class="help-word-body"><p class="note">天井に届いたあと姿を見せる「謎の場所」で、入口の枝を謎の通貨10個で開けると<b>原初回帰（限界突破）</b>：謎の通貨の名は「原初の核」と判明し、原初掌握が開かれて、天井を超えてどこまでも生産を伸ばせるようになるわ。第二層は、天井の先の進行と、第一層への還元（核の増加など）を支えるの。</p></div></div>' +
         '<div class="help-word"><button type="button" class="help-word-head" aria-expanded="false">原初回帰後の原初の核</button><div class="help-word-body"><p class="note"><b>原初回帰後の原初の核</b>：供給は止まらないわ。突破後は強制自然転輪が起きない代わりに、旧き天井を超えた状態で自然転輪を行うと、その周回の実りとして原初の核が得られるの。得られる数は超えた分で増えて、ちょうど天井で 1 個、そこから天井を10桁超えるごとに +1。「混沌の実り」の +1 も、この獲得にそのまま乗るわ。</p></div></div>');
     }
   }

@@ -114,7 +114,7 @@
       if(!curLogEl) return;
       var rl = bnLog10(state.run.dew);
       curLogEl.textContent = (rl === -Infinity) ? "—" : ("e" + rl.toFixed(1));
-      maxLogEl.textContent = "e" + (Number(state.stats.maxRunLog || 0)).toFixed(1);
+      maxLogEl.textContent = "e" + maxRunLogOf(state.stats).toFixed(1);
       $("cheatCoreNow").textContent = String(state.cores || 0);
       $("cheatPrimNow").textContent = String(vault.primCores);
       var t = timerSec(now);
@@ -201,7 +201,7 @@
       var v2btn = $("cheatVine2Btn");
       if(v2btn) v2btn.addEventListener("click", function(){
         var v2 = vine2();
-        v2.growth = (v2.growth || 0) + 1000;
+        v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(1000));
         vine2CheckMilestones();
         vine2Sig = '';
         refresh(); saveGame(true); render();

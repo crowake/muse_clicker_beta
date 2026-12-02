@@ -1,8 +1,10 @@
 "use strict";
   /* ================= click action ================= */
   function doClick(clientX, clientY){
-    state.clicks++;
-    state.stats.totalClicks++;
+    /* alpha.83: the click counters are BNs now (numeric-core
+       Phase 2) — a manual tap is a BN +1. */
+    state.clicks = bnAdd(state.clicks || BN_ZERO, bnFromNumber(1));
+    state.stats.totalClicks = bnAdd(state.stats.totalClicks || BN_ZERO, bnFromNumber(1));
     /* taps shorten the garden fruit timer (1 tap = 1 second) and,
        by the very same rule, the maturation timer of every株
        still maturing AND the ripening timer of every株 already
@@ -24,11 +26,19 @@
     var cy = (clientY != null ? clientY - rect.top : rect.height/2);
     burst(cx, cy, 4, rect.width);
     floatPlus(cx, cy, '+' + fmt(clickGain()));
-    if(state.clicks % 25 === 0){
+    /* alpha.83: the % 25 / % 12 cadence reads the BN counter
+       back through bnFloorNumCapped at 1e15 — far below 2^53,
+       so the readback is the EXACT integer and the cadence
+       fires exactly as the old double counter did throughout
+       the finite range (past 1e15 the old double itself had
+       already lost unit precision at 2^53, so no behaviour
+       that ever existed is changed). */
+    var clicksNow = bnFloorNumCapped(state.clicks || BN_ZERO, 1e15);
+    if(clicksNow % 25 === 0){
       for(var i = 0; i < 3; i++) bloomAt(40 + Math.random()*(W-80), 90 + Math.random()*(H-160), true);
       burst(rect.width/2, rect.height/2, 16, rect.width);
       sayTap('大開花よ、{PlayerName}！ 見て、この花の雨……綺麗でしょ。');
-    }else if(state.clicks % 12 === 0){
+    }else if(clicksNow % 12 === 0){
       if(critActive()) sayTap(critLine());
       else if(state.limitBroken && Math.random() < 0.45) sayTap(pickLine(controlLines));
       else sayTap(randomLines[Math.floor(Math.random()*randomLines.length)]);

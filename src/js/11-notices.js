@@ -171,7 +171,7 @@
     { p: 'capbreak:', shop: true, seed: function(){ var ks = []; if(state.ach.reach_t17) ks.push('capbreak:1'); if(state.ach.reach_t50) ks.push('capbreak:2'); if(state.ach.reach_t125) ks.push('capbreak:3'); return ks; } },
     { p: 'bee', shop: true, clear: ['panel:bee', 'card:bee'], seed: function(){ var ks = []; if(state.bee && state.bee.fields) BEE_FIELDS.forEach(function(f){ if(state.bee.fields[f.id]) ks.push('bee:' + f.id); }); return ks; } },
     { p: 'soil', shop: true, clear: ['panel:soil', 'card:soil'], seed: function(){ return soilUnlocked() ? ['soil'] : []; } },
-    { p: 'bird', shop: true, clear: ['panel:bird', 'card:bird'], seed: function(){ var ks = []; if(birdUnlocked()) ks.push('bird'); if(state.bird && (state.bird.carried || 0) >= 1) ks.push('bird:grove'); return ks; } },
+    { p: 'bird', shop: true, clear: ['panel:bird', 'card:bird'], seed: function(){ var ks = []; if(birdUnlocked()) ks.push('bird'); if(state.bird && bnCmp(state.bird.carried || BN_ZERO, bnFromNumber(1)) >= 0) ks.push('bird:grove'); return ks; } },
     { p: 'vine', shop: true, clear: ['panel:vine', 'card:vine'], seed: function(){ return vineUnlocked() ? ['vine'] : []; } },
     { p: 'fruit', shop: true, clear: ['panel:fruit', 'fruitbox'], seed: function(){ return fruitUnlocked() ? ['fruit'] : []; } },
     { p: 'plot:', clear: ['panel:fruit', 'fruitbox'], seed: function(){ var ks = []; if(state.ach.reach_t125) ks.push('plot:reach_t125'); if(state.ach.reach_t175) ks.push('plot:reach_t175'); if(state.ach.reach_t225) ks.push('plot:reach_t225'); return ks; } },
@@ -296,11 +296,121 @@
      first greeting) picks up the player's name. */
   var lineRaw = '水晶玉に触れてごらん。{PlayerName}の指先で、森が目覚めるわ。';
   function renderLine(){ lineEl.textContent = named(lineRaw); }
-  function say(text){
+  /* alpha.85: category pacing for ordinary lines （カテゴリ別の
+     間引きとまとめ報告）. say() takes an optional category for
+     AUTOMATIC, recurring callers (vine2 events, omen spawns,
+     critical warnings, swarms). Manual action responses stay
+     untagged and therefore instant, exactly as before. Two stages:
+       Stage A (cooldown): a category may take the bubble at most
+         once per its cooldown (SAY_CATS[cat].cd). Lines inside
+         the cooldown are dropped, not queued — the same contract
+         as the tap gate below.
+       Stage D (digest): fires are COUNTED per category over a
+         real-time window of SAY_DIGEST_WINDOW_MS (10 minutes).
+         At the window's close — judged lazily on the next tagged
+         say() — a category whose count reached
+         SAY_DIGEST_THRESHOLD raises its digest flag, and one
+         digest line is shown for the hottest qualifying category
+         (its lines rotate, so the digest itself never freezes on
+         one sentence). While the flag stands, that category's
+         individual lines are not shown at all. A window closing
+         below the threshold lowers the flag and the category
+         returns to ordinary, cooldown-paced display.
+     Threshold rationale （仮置き）: 20 fires / 10 min is a
+     sustained average interval under 30 seconds. The fastest
+     NATURAL vine2 pace (eventPower 200, no dig gear) is ~4 fires
+     per window and the fastest omen pace ~19, so ordinary play
+     never digests; the dig-gear pathology (~0.5 s intervals)
+     runs ~1000 per window. The 10-minute window matches the
+     game's other slow rhythms (the 10-minute ascension interval,
+     15-minute fruit ripening, soil steps in minutes), so a digest
+     reads as a slow status report, not another fast ticker.
+     Categories with digestLines: null (crit, swarm) take the
+     cooldown only: crit lines escalate by stage, and muting the
+     climax into a digest would be wrong; swarms are finite (six
+     fields ever) and each one is a small milestone.
+     All of this state is session-only (plain vars, never saved):
+     a reload starts a fresh window, so there is nothing to
+     sanitize and no save-shape change. sayPriority, sayTap and
+     the cap silence are untouched; a digest is an ordinary line
+     and still yields to the priority hold. One side effect is
+     intended: suppressed fires no longer stamp lastSayAt, so in
+     a digested forest the ambient lines (22 s of quiet, main
+     loop) can surface again between digests. */
+  var SAY_DIGEST_WINDOW_MS = 600000;   /* 10 real minutes */
+  var SAY_DIGEST_THRESHOLD = 20;       /* fires per window */
+  var SAY_CATS = {
+    vine2evt: { cd: 30000, digestLines: [
+      '蔦の出来事が、ひっきりなしに起きているわ。森の巡りが速すぎて、一つひとつは追いきれないくらい。',
+      'また蔦がざわついたわ……出来事は絶え間なく続いているみたい。まとめて見守りましょ。',
+      '巡る蔦の恵みが、次々と届いているわ。森が大忙しね、{PlayerName}。',
+      '出来事の雨みたい……。蔦の巡りは、まだ勢いが落ちそうにないわ。'
+    ] },
+    event: { cd: 30000, digestLines: [
+      '森の兆しが、次々と現れているわ。森全体がそわそわしているみたい。',
+      'また兆しが瞬いたわ。このところ、森の出来事が絶えないわね。',
+      '兆しの光が、あちこちで瞬いているの。賑やかな森だわ。'
+    ] },
+    crit:  { cd: 10000, digestLines: null },
+    swarm: { cd: 30000, digestLines: null }
+  };
+  var sayCatState = {};
+  var sayDigestWindowStart = Date.now();
+  function sayCatOf(cat){
+    var cs = sayCatState[cat];
+    if(!cs){ cs = sayCatState[cat] = { count: 0, lastShownAt: 0, digest: false, digestIdx: 0 }; }
+    return cs;
+  }
+  /* Window close: re-judge every category's digest flag from the
+     closing window's counts, then show ONE digest line for the
+     hottest qualifying category. Returns true when a digest took
+     the bubble, so the caller drops its own line and the digest
+     is never overwritten in the same instant. A standing
+     priority hold suppresses the emission only — flags and
+     counts still settle, and the next hot window re-emits. */
+  function sayDigestRollover(now){
+    if(now - sayDigestWindowStart < SAY_DIGEST_WINDOW_MS) return false;
+    sayDigestWindowStart = now;
+    var best = null, bestCount = 0;
+    for(var cat in sayCatState){
+      var cs = sayCatState[cat], cfg = SAY_CATS[cat];
+      if(cfg && cfg.digestLines){
+        cs.digest = cs.count >= SAY_DIGEST_THRESHOLD;
+        if(cs.digest && cs.count > bestCount){ best = cat; bestCount = cs.count; }
+      }else{
+        cs.digest = false;
+      }
+      cs.count = 0;
+    }
+    if(!best || now < sayLockUntil) return false;
+    var bcs = sayCatState[best], lines = SAY_CATS[best].digestLines;
+    var text = lines[bcs.digestIdx % lines.length];
+    bcs.digestIdx++;
+    if(eggActive) text = pickLine(EGG_LINES);
+    lastSayAt = now;
+    bcs.lastShownAt = now;
+    lineRaw = String(text);
+    renderLine();
+    return true;
+  }
+  function say(text, cat){
     /* beta.69: ordinary lines are dropped outright while the cap
        presentation's silence stands (see capSilenceBegin) */
     if(capSilenceOn) return;
     var now = Date.now();
+    var cs = null;
+    if(cat && SAY_CATS[cat]){
+      /* alpha.85: close the digest window first, then count this
+         fire, then judge the line — a category whose pace just
+         fell returns to ordinary display with this very line,
+         and one that just crossed into digest hands the bubble
+         to its digest report instead (rollover returned true). */
+      if(sayDigestRollover(now)) return;
+      cs = sayCatOf(cat);
+      cs.count++;
+      if(cs.digest) return;
+      if(now - cs.lastShownAt < SAY_CATS[cat].cd) return;
+    }
     if(now < sayLockUntil) return;
     /* While the hidden tap-speed egg is active, every ordinary
        line is drawn from its pool instead. Priority lines never
@@ -309,6 +419,7 @@
        the next ordinary line is an egg line again. */
     if(eggActive) text = pickLine(EGG_LINES);
     lastSayAt = now;
+    if(cs) cs.lastShownAt = now;
     lineRaw = String(text);
     renderLine();
   }
@@ -339,6 +450,28 @@
     if(Date.now() - lastSayAt < SAY_TAP_MIN_MS) return;
     say(text);
   }
+  /* α verification hook (same pattern as window.__NOTIFY__):
+     lets the headless harness read the alpha.85 category pacing
+     state, fire lines through the real gates, and slide the
+     digest window so a 10-minute window can be exercised in
+     seconds of wall time. */
+  window.__SAY__ = {
+    say: say,
+    sayPriority: sayPriority,
+    line: function(){ return lineRaw; },
+    cfg: function(){
+      var o = { windowMs: SAY_DIGEST_WINDOW_MS, threshold: SAY_DIGEST_THRESHOLD, cats: {} };
+      for(var k in SAY_CATS) o.cats[k] = { cd: SAY_CATS[k].cd, digest: !!SAY_CATS[k].digestLines };
+      return o;
+    },
+    cats: function(){
+      var o = {};
+      for(var k in sayCatState){ var c = sayCatState[k]; o[k] = { count: c.count, digest: c.digest, lastShownAt: c.lastShownAt, digestIdx: c.digestIdx }; }
+      o.__windowAgeMs = Date.now() - sayDigestWindowStart;
+      return o;
+    },
+    backdateWindow: function(ms){ sayDigestWindowStart -= (Number(ms) || 0); }
+  };
 
   /* ---- hidden easter egg: superhuman manual tap speed ----
      Watches ONLY real manual taps: eggObserveTap() is called from

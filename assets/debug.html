@@ -240,6 +240,8 @@ function bnText(x){ var b=toBN(x); if(!b.m) return '0'; return (Math.round(b.m*1
 function logOf(x){ return x>0 ? Math.log10(x) : 0; }
 function fmtN(n){ return (Math.round(n*100)/100).toLocaleString('ja-JP'); }
 function fmtLog(L){ if(L===-Infinity||L==null||isNaN(L)) return '—'; return (Math.round(L*1000)/1000).toLocaleString('ja-JP',{minimumFractionDigits:0}); }
+/* alpha.84: the max-run record is stats.maxRunDew (a BN of the reached value); the log is derived. Old saves that still carry only the numeric maxRunLog read it as-is. */
+function maxRunLogOfStats(stats){ if(!stats) return 0; var b=stats.maxRunDew; if(b&&typeof b==='object'){ var L=bnLog10(b); return (isFinite(L)&&L>0)?L:0; } var n=Number(stats.maxRunLog); return isFinite(n)?n:0; }
 function fmtMs(ms){ return (Math.round(ms*100)/100) + ' ms'; }
 function jst(ts){ if(!ts) return '—'; try{ return new Date(ts).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',hour12:false}) + ' JST'; }catch(e){ return new Date(ts).toLocaleString('ja-JP'); } }
 function ageText(ts){ if(!ts) return '—'; var s=Math.max(0,Math.floor((Date.now()-ts)/1000)); if(s<60) return s+'秒前'; if(s<3600) return Math.floor(s/60)+'分'+(s%60)+'秒前'; if(s<86400) return Math.floor(s/3600)+'時間'+Math.floor(s%3600/60)+'分前'; return Math.floor(s/86400)+'日前'; }
@@ -307,7 +309,7 @@ var DEFS_KEY='muse-clicker-line-beta-defs-v1';
    GAME_VERSION と同じビルドで配布される前提の期待値で、スナップショット側の
    バージョンと食い違う場合は、古い定義でCSVを作る事故を防ぐためCSVを無効にする。
    本体のバージョンを上げたら、ここも同じ値に合わせること。 */
-var EXPECTED_VERSION='3.6.6-beta.73';
+var EXPECTED_VERSION='3.6.6-beta.90';
 var CSV_LOAD_INFO={ state:'loading', counts:null, detail:'', savedAt:null, snapVersion:null };
 var CSV_GATES=[
   {key:'upgrades', label:'通常強化', min:9},
@@ -392,6 +394,7 @@ function applySnapshot(snap){
   var treeFlat=Array.isArray(snap.treeFlat)?snap.treeFlat:[];
   var ceilTree=Array.isArray(snap.ceilTree)?snap.ceilTree:[];
   var mTree=Array.isArray(snap.mTree)?snap.mTree:[];
+  var primalTree=Array.isArray(snap.primal)?snap.primal:[];
   var achCatsIn=Array.isArray(snap.achCats)?snap.achCats:[];
   var milestones=[];
   msTable.forEach(function(tb){
@@ -414,14 +417,15 @@ function applySnapshot(snap){
   });
   CSV_LAST_COUNTS={ upgrades:upgrades.length, once:onceList.length, milestones:milestones.length, treeFlat:treeFlat.length, ceilTree:ceilTree.length, mTree:mTree.length, achs:achs.length };
   if(!(upgrades.length>=9 && onceList.length>=50 && milestones.length>=50 && treeFlat.length>=50 && ceilTree.length>=6 && mTree.length>=10 && achs.length>=200)) return false;
-  var upgById={}, treeById={}, ceilById={}, mById={};
+  var upgById={}, treeById={}, ceilById={}, mById={}, primalById={};
   upgrades.forEach(function(u){ upgById[u.id]=u; });
   treeFlat.forEach(function(n){ treeById[n.id]=n; });
   ceilTree.forEach(function(n){ ceilById[n.id]=n; });
   mTree.forEach(function(n){ mById[n.id]=n; });
+  primalTree.forEach(function(n){ primalById[n.id]=n; });
   CSV_DEFS={ upgrades:upgrades, upgById:upgById, once:onceList, msTable:msTable, milestones:milestones,
              treeFlat:treeFlat, treeById:treeById, ceilTree:ceilTree, ceilById:ceilById,
-             mTree:mTree, mById:mById, achCats:achCats, achs:achs };
+             mTree:mTree, mById:mById, primal:primalTree, primalById:primalById, achCats:achCats, achs:achs };
   /* 生産内訳用の DEFS も同じスナップショットから組み立てる */
   var onceMap={};
   onceList.forEach(function(d){
@@ -540,7 +544,7 @@ function csvWikiGrowthPoints(){
 function csvState(){
   var st=workState||S;
   if(st) return st;
-  return { lv:{}, once:{}, ms:{}, ach:{}, tree:{}, ceiltree:{}, mtree:{} };
+  return { lv:{}, once:{}, ms:{}, ach:{}, tree:{}, ceiltree:{}, mtree:{}, ptree:{}, primal:{}, primalLv:{} };
 }
 function csvCell(v){ return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }
 function downloadCsv(filename, rows){
@@ -583,9 +587,21 @@ function csvTrees(){
   D.ceilTree.forEach(function(n){
     rows.push(['天井ツリー', n.name, n.cost, '森の核', (n.req || []).map(function(r){ return D.ceilById[r] ? D.ceilById[r].name : r; }).join(' ／ '), n.revealText, n.desc, (st.ceiltree && st.ceiltree[n.id]) ? '解放済み' : '未解放']);
   });
-  D.mTree.forEach(function(n){
-    rows.push(['原初掌握', n.name, n.cost, '第二層の通貨', (n.req || []).map(function(r){ return D.mById[r] ? D.mById[r].name : r; }).join(' ／ '), '', n.desc, (st.mtree && st.mtree[n.id]) ? '解放済み' : '未解放']);
-  });
+  /* alpha.87: unified primal ownership — new saves carry
+     st.primal (+ st.primalLv); old saves carry st.mtree / st.ptree */
+  var primalOwn={};
+  [st.mtree, st.ptree, st.primal].forEach(function(s){ if(s) for(var k in s){ if(s[k]) primalOwn[k]=true; } });
+  if(D.primal && D.primal.length){
+    D.primal.forEach(function(n){
+      var ownP=!!primalOwn[n.id];
+      var stTxt=ownP ? ((st.primalLv && st.primalLv[n.id]) ? 'Lv.'+st.primalLv[n.id] : '解放済み') : '未解放';
+      rows.push(['原初掌握', n.name, n.cost, '第二層の通貨', (n.req || []).map(function(r){ return D.primalById[r] ? D.primalById[r].name : r; }).join(' ／ '), '', n.desc, stTxt]);
+    });
+  }else{
+    D.mTree.forEach(function(n){
+      rows.push(['原初掌握', n.name, n.cost, '第二層の通貨', (n.req || []).map(function(r){ return D.mById[r] ? D.mById[r].name : r; }).join(' ／ '), '', n.desc, primalOwn[n.id] ? '解放済み' : '未解放']);
+    });
+  }
   return rows;
 }
 function csvPrice(){
@@ -723,7 +739,12 @@ function fruitStockTotal(f){
 function calcProd(st){
   var now=Date.now();
   var lv=st.lv||{}, tree=st.tree||{}, once=st.once||{}, ms=st.ms||{}, ach=st.ach||{};
-  var ceiltree=st.ceiltree||{}, mtree=st.mtree||{};
+  var ceiltree=st.ceiltree||{};
+  /* alpha.87: the pipeline's second-layer ownership reads the
+     unified map — merged from whichever generation the loaded
+     save carries (st.primal, or legacy st.mtree + st.ptree) */
+  var mtree={};
+  [st.mtree, st.ptree, st.primal].forEach(function(s){ if(s) for(var k in s){ if(s[k]) mtree[k]=true; } });
   function msMult(upg){ var steps=DEFS.msSteps[upg]||[]; var n=0; steps.forEach(function(need){ if(ms['ms_'+upg+'_'+need]) n++; }); return Math.pow(2,n); }
   function onceMult(type){ var m=1; for(var id in DEFS.once){ if(!once[id]) continue; var f=DEFS.once[id]; if(f.all) m*=f.all; if(type&&type!=='all'&&f[type]) m*=f[type]; } return m; }
   function achMult(type){ var pct=0; DEFS.achCats.forEach(function(c){ if(c.type!==type&&c.type!=='all') return; c.steps.forEach(function(th){ if(ach[c.id+'_t'+th]) pct+=c.pct; }); }); return 1+pct/100; }
@@ -948,13 +969,13 @@ function renderSnap(st){
     cellHTML('手持ちしずく', esc(bnText(st.dew)), 'log '+fmtLog(bnLog10(st.dew))),
     cellHTML('この周回の生産', esc(bnText(st.run&&st.run.dew)), 'log '+fmtLog(bnLog10(st.run&&st.run.dew))),
     cellHTML('生涯累計生産', esc(bnText(stats.totalDew)), 'log '+fmtLog(bnLog10(stats.totalDew))),
-    cellHTML('周回最高記録 maxRunLog', fmtLog(stats.maxRunLog||0), '桁'),
+    cellHTML('周回最高記録 maxRunDew', fmtLog(maxRunLogOfStats(stats)), '桁'),
     cellHTML('ゾーン / 臨界', (bnLog10(st.run&&st.run.dew)>=CRIT_LOG?'<span class="bad">臨界中（e250〜）</span>':'通常')+' / 天井まで残り log '+fmtLog(CAP_LOG-bnLog10(st.run&&st.run.dew)), ''),
     cellHTML('森の核', fmtN(st.cores||0), '累計 '+fmtN(stats.totalCores||0)),
     cellHTML('自然転輪', fmtN(stats.ascensions||0)+' 回', '最終転輪 '+ageText(st.lastAscAt||0)),
     cellHTML('限界突破', st.limitBroken?'<span class="ok">済</span>':'未', 'カンスト回数 '+(stats.caps||0)),
     cellHTML('レベル', 'つる'+(st.lv.power||0)+' / 精霊'+(st.lv.spirit||0)+' / 花'+(st.lv.bloom||0)+' / 水晶'+(st.lv.crystal||0), '根'+(st.lv.roots||0)+' 壺'+(st.lv.dewpot||0)+' 星精'+(st.lv.starspirit||0)+' 菌糸'+(st.lv.mycelium||0)+' 太陽'+(st.lv.sunres||0)),
-    cellHTML('所有数', '恵み'+countTrue(st.once)+' / 節目'+countTrue(st.ms), 'ツリー'+(countTrue(st.tree)+countTrue(st.evtree))+' 天井'+countTrue(st.ceiltree)+' 原初'+countTrue(st.mtree)+' 実績'+countTrue(st.ach)),
+    cellHTML('所有数', '恵み'+countTrue(st.once)+' / 節目'+countTrue(st.ms), 'ツリー'+(countTrue(st.tree)+countTrue(st.evtree))+' 天井'+countTrue(st.ceiltree)+' 原初'+(st.primal ? countTrue(st.primal) : countTrue(st.mtree)+countTrue(st.ptree))+' 実績'+countTrue(st.ach)),
     cellHTML('花 / タップ（周回）', fmtN(st.flowers||0)+' 輪 / '+fmtN(st.clicks||0)+' 回', '生涯花 '+fmtN(stats.totalFlowers||0)),
     cellHTML('プレイ時間', fmtN(Math.floor((stats.playSeconds||0)/60))+' 分', '')
   ].join('');
@@ -1145,8 +1166,9 @@ document.querySelectorAll('[data-addlog]').forEach(function(btn){
 $('btnCopyMaxRun').addEventListener('click', function(){
   if(!workState) return;
   if(!workState.stats) workState.stats={};
-  workState.stats.maxRunLog=bnLog10(workState.run&&workState.run.dew);
-  copyDirty=true; renderAll(); obs('コピーを改変: maxRunLog を現在の周回生産に同期（本体は無変更）');
+  if(workState.run&&workState.run.dew&&typeof workState.run.dew==='object'){ workState.stats.maxRunDew={m:workState.run.dew.m, e:workState.run.dew.e}; } else { workState.stats.maxRunDew={m:0, e:0}; }
+  delete workState.stats.maxRunLog;
+  copyDirty=true; renderAll(); obs('コピーを改変: 周回最高記録（maxRunDew）を現在の周回生産に同期（本体は無変更）');
 });
 $('btnCopyReset').addEventListener('click', function(){ copyDirty=false; loadSave(); renderAll(); obs('コピーを破棄し、本体セーブを再読込しました。'); });
 $('btnCopyExport').addEventListener('click', function(){

@@ -25,7 +25,7 @@
     }
     state.lastAscAt = Date.now();
     /* prestige reset: run-scoped progress only */
-    state.dew = BN_ZERO; state.flowers = 0; state.clicks = 0; state.segments = 0;
+    state.dew = BN_ZERO; state.flowers = BN_ZERO; state.clicks = BN_ZERO; state.segments = 0;
     state.lv = { power:0, spirit:0, bloom:0, crystal:0, roots:0, dewpot:0, starspirit:0, mycelium:0, sunres:0 };
     /* 先駆けの精霊 line: a fresh run starts with 森の精霊 already
        levelled, so auto production (and offline gains) run from the
@@ -45,7 +45,7 @@
        needs no handling here at all: it lives in state.beeCfg,
        outside this reset target, so it is kept structurally. */
     if(state.bee){
-      var bOff = state.bee.offered || 0, bFld = state.bee.fields || {}, bSw = state.bee.swarms || 0, bLife = state.bee.lifePollinated || 0;
+      var bOff = state.bee.offered || BN_ZERO, bFld = state.bee.fields || {}, bSw = state.bee.swarms || 0, bLife = state.bee.lifePollinated || BN_ZERO;
       state.bee = defaultBee();
       state.bee.offered = bOff; state.bee.fields = bFld; state.bee.swarms = bSw; state.bee.lifePollinated = bLife;
     }
@@ -70,7 +70,7 @@
     /* birds: flock, song and groves return to the forest; the
        lifetime carried total persists (the permanent side) */
     if(state.bird){
-      var bdCarried = state.bird.carried || 0;
+      var bdCarried = state.bird.carried || BN_ZERO;
       state.bird = defaultBird();
       state.bird.carried = bdCarried;
     }
@@ -79,8 +79,8 @@
        reset, raised to the web's final reach if that was higher, so
        the return acceleration can pull the new run back up to it. */
     if(state.vine){
-      var vnWoven = state.vine.woven || 0;
-      var vnPeak = Math.max(state.vine.peak || 0, state.vine.web || 0);
+      var vnWoven = state.vine.woven || BN_ZERO;
+      var vnPeak = bnCmp(state.vine.peak || BN_ZERO, state.vine.web || BN_ZERO) >= 0 ? (state.vine.peak || BN_ZERO) : (state.vine.web || BN_ZERO);
       state.vine = defaultVine();
       state.vine.woven = vnWoven;
       state.vine.peak = vnPeak;
@@ -139,14 +139,14 @@
         state.fruit.plants = []; state.fruit.nextAt = Date.now() + beeTimerDurationMs(fruitCycleMs()); state.fruit.kind = null; state.fruit.clearedAt = Date.now(); state.fruit.started = false;
       }
     }
-    state.run = { dew: BN_ZERO, flowers: 0 };
+    state.run = { dew: BN_ZERO, flowers: BN_ZERO };
     critCharge = 0;
     critT = 0;
     runZone = 0;
     activeBuffs = [];
     showAlraunePortrait(false); /* buffs cleared: the portrait state flips back here */
     tendrils = []; sinceFlower = 0; lastStageIdx = 0;
-    svg.innerHTML = '';
+    resetVineVisuals(); /* beta.74: canvas + sprite wipe (was svg.innerHTML) */
     frame.classList.remove('grown');
     frame.classList.remove('critical'); frame.classList.remove('crit-warm'); frame.classList.remove('crit-hot');
     document.body.classList.remove('critical-mode'); document.body.classList.remove('crit-warm-mode'); document.body.classList.remove('crit-hot-mode');
@@ -208,7 +208,7 @@
      over-cap ascension grant in pendingMystery. */
   function mysteryBonusFlat(){
     var g = 0;
-    if(state.mtree && state.mtree.m_mys) g += 1;
+    if(state.primal && state.primal.m_mys) g += 1;
     return g;
   }
   function mysteryGainOnCap(){
@@ -269,7 +269,7 @@
       state.run.capGranted = true;
       saveGame(true);
     }
-    if(state.mtree && state.mtree.m_seed){
+    if(state.primal && state.primal.m_seed){
       checkAchievements();
       /* limit break — the second ascension */
       state.limitBroken = true;

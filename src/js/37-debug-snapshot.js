@@ -40,6 +40,10 @@
         ceilTree: CEILTREE.map(function(n){ return { id:n.id, name:n.name, cost:n.cost, req:(n.req||[]).slice(), desc:n.desc, revealText:n.revealText||'' }; }),
         mTree: MTREE.map(function(n){ return { id:n.id, name:n.name, cost:n.cost, req:(n.req||[]).slice(), desc:n.desc }; }),
         pTree: PTREE.map(function(n){ return { id:n.id, name:n.name, cost:n.cost, req:(n.req||[]).slice(), desc:n.desc }; }),
+        /* alpha.87: the unified primal tree (chain reqs, repeat
+           flag) — the debug page's catalog prefers this when the
+           snapshot carries it */
+        primal: PRIMAL.map(function(n){ return { id:n.id, name:n.name, cost:n.cost, req:(n.req||[]).slice(), desc:n.desc, repeat:n.repeat ? 1 : 0 }; }),
         achCats: ACH_CATS.map(function(c){ return { id:c.id, label:c.label, steps:c.steps.slice(), names:c.names.slice(), rewards:c.rewards ? c.rewards.slice() : null, bonus:{ type:c.bonus.type, pct:c.bonus.pct }, unit:c.unit, logBonus:c.logBonus ? 1 : 0 }; })
       };
       localStorage.setItem(DEFS_KEY, JSON.stringify(snap));

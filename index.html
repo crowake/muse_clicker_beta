@@ -7,6 +7,8 @@
 <!-- LINE-TITLE:BEGIN -->
 <title>森のミューズ クリッカー β</title>
 <!-- LINE-TITLE:END -->
+<!-- PWA-TAGS:BEGIN -->
+<!-- PWA-TAGS:END -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script>
@@ -103,7 +105,9 @@
           <div id="imgLoadingText" role="status">森を読み込んでいます…</div>
           <button class="retry-btn" id="imgRetry" type="button">もう一度読み込む</button>
         </div>
-        <svg class="vines" id="vineSvg" viewBox="0 0 400 520" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <canvas class="vines" id="vineCanvas" width="800" height="1040" aria-hidden="true"></canvas>
+        <canvas class="vines" id="flowerCanvas" width="800" height="1040" aria-hidden="true"></canvas>
+        <div class="sprites" id="spriteLayer" aria-hidden="true"></div>
         <div id="particles"></div>
         <button type="button" class="fruit-orb" id="fruitOrb" style="display:none;" aria-label="実った果実を収穫する"></button>
         <div class="spirit-badge" id="spiritBadge"><img src="Resource/spirit.gif" alt="踊る森の精霊"></div>
@@ -335,11 +339,6 @@
             <button class="btn primary" id="treeOpen" type="button">ツリーを全画面で開く</button>
           </div>
         </div>
-        <div class="card" id="mysteryCard" style="display:none;">
-          <h2><span id="mysteryTitle">謎の追加ツリー</span><button class="helpbtn" type="button" data-help="help-ceiling" aria-label="ヘルプ">？</button></h2>
-          <p class="note" id="mysteryNote"></p>
-          <div class="upgrades" id="mysteryList"></div>
-        </div>
         <div class="card" id="ptreeCard" style="display:none;">
           <h2><span id="ptreeTitle">？？？</span></h2>
           <p class="note" id="ptreeNote"></p>
@@ -545,7 +544,7 @@
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">前提込みのまとめ買い</button>
               <div class="help-word-body">
-                <p class="note"><b>前提込みのまとめ買い</b>：深いノードが欲しいときは、そのノードを選んで解放ボタンを押してちょうだい。前提がまだ残っている間は、解放ボタンそのものが「前提込みでここまで解放」に切り替わって、そのノードまでの前提を根元から順にまとめて解放できるわ。ただし、まとめ買いは前提込みの<b>合計に核が届いているときだけ</b>よ。届いていない間はボタンが「購入できない」表示になって押せず、アイコンもグレーアウトするわ（途中までだけ買う、ということはできないの）。ノードを選んでいる間、その前提ノードたちは一緒に点滅して道筋を示してくれるわ。今の手持ちでまとめて解放できる範囲のノードは、解放できるノードと同じ見た目になるの。まとめて解放するときは実行前に確認が出るけれど、設定の「まとめて解放の確認」で切ることもできるわ。<span class="gateCap">原初掌握のツリー（第二層）でも、前提が未解放の行は解放ボタンが「前提込みで解放」に切り替わって、同じことができるの（こちらも合計に届かない間は「購入できない」表示で、アイコンはグレーアウトするわ）。</span></p>
+                <p class="note"><b>前提込みのまとめ買い</b>：深いノードが欲しいときは、そのノードを選んで解放ボタンを押してちょうだい。前提がまだ残っている間は、解放ボタンそのものが「前提込みでここまで解放」に切り替わって、そのノードまでの前提を根元から順にまとめて解放できるわ。ただし、まとめ買いは前提込みの<b>合計に核が届いているときだけ</b>よ。届いていない間はボタンが「購入できない」表示になって押せず、アイコンもグレーアウトするわ（途中までだけ買う、ということはできないの）。ノードを選んでいる間、その前提ノードたちは一緒に点滅して道筋を示してくれるわ。今の手持ちでまとめて解放できる範囲のノードは、解放できるノードと同じ見た目になるの。まとめて解放するときは実行前に確認が出るけれど、設定の「まとめて解放の確認」で切ることもできるわ。<span class="gateCap">原初掌握のツリー（第二層）は地図のツリーで、靄の向こうのノードは姿だけが見えて情報が伏せられているから、まとめ買いはないの。前提の整ったノードから、ひとつずつ開いていってちょうだい。</span></p>
               </div>
             </div>
           </div>
@@ -1107,7 +1106,7 @@
 <!-- ALPHA-CHEAT:BEGIN -->
 <!-- ALPHA-CHEAT:END -->
 <!-- LINE-BUILDVER:BEGIN -->
-        <p class="build-ver" id="buildVer">森のミューズ クリッカー β v3.6.6-beta.73</p>
+        <p class="build-ver" id="buildVer">森のミューズ クリッカー β v3.6.6-beta.90</p>
 <!-- LINE-BUILDVER:END -->
       </div>
     </section>
@@ -1172,7 +1171,7 @@
   </div>
   <div class="tree-view" id="ptreeView">
     <div class="tree-world ptree-world" id="ptreeWorld">
-      <svg class="tlinks" id="ptreeLinks" viewBox="0 0 1200 1200" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <svg class="tlinks" id="ptreeLinks" viewBox="0 0 1200 2920" preserveAspectRatio="none" aria-hidden="true"></svg>
       <div class="ptree-fog" id="ptreeFog"></div>
       <div id="ptreeNodes"></div>
     </div>
@@ -1331,6 +1330,7 @@
 <script src="src/js/09-production.js"></script>
 <script src="src/js/10-presentation.js"></script>
 <script src="src/js/11-notices.js"></script>
+<script src="src/js/12a-render-framework.js"></script>
 <script src="src/js/12-classic-layer.js"></script>
 <script src="src/js/13-achievements.js"></script>
 <script src="src/js/14-shop.js"></script>

@@ -27,7 +27,7 @@
   footer{margin-top:28px;text-align:center;color:var(--ink-soft);font-size:12.5px;line-height:1.8;}
   .build-ver{margin:2px 0 0;padding:10px 4px 2px;text-align:right;font-size:11px;color:var(--ink-soft);opacity:.55;letter-spacing:.04em;user-select:none;-webkit-user-select:none;}
   @media (prefers-reduced-motion: reduce){
-    .bloom,.leafpop,.toast,.event-orb,.fruit-orb,.frame.critical,.frame.crit-warm,.frame.crit-hot,.tnode.preblink .tglyph::before,.tree-world svg.tlinks line.preblink{animation:none;}
+    .fsprite img.dancing,.fsprite img.sprite-in,.fog-tile,.toast,.event-orb,.fruit-orb,.frame.critical,.frame.crit-warm,.frame.crit-hot,.tnode.preblink .tglyph::before,.tree-world svg.tlinks line.preblink{animation:none;}
     .frame img.portrait{transition:none;}
     .frame .loading{transition:none;}
     .frame .loading .seed{animation:none;}

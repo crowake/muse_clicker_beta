@@ -37,6 +37,53 @@
      (depth 4: 10/43/47, depth 5+: 10/45/45). PROVISIONAL. */
   function digTierN(tier){ var t = Math.floor(Number(tier) || 1); return t < 1 ? 1 : t; }
   function digReqFor(tier){ return 100 * Math.pow(3, digTierN(tier) - 1); }
+  /* alpha.90: the survey cost in the BN domain. digReqFor is
+     the double form, kept for the verification hook: it stays
+     finite through tier 642 (100 x 3^641 ~ 6.8e307) and is
+     Infinity from tier 643 on, where the old loop compared
+     progress >= Infinity and no survey could ever complete
+     again (in production the stall was masked by an accident:
+     the strand count itself was infinite there, Infinity >=
+     Infinity granted one find per pass, and Infinity -
+     Infinity = NaN reset the progress each pass — see the
+     audit in the alpha.90 report). digReqBN is what the game
+     itself now uses: on the whole finite range the BN is built
+     FROM the double, so the requirement is the old value at BN
+     precision; past the ceiling the cost is composed in log
+     space from the same formula (log10(100 x 3^(n-1)) = 2 +
+     (n-1) x log10 3) and never materialises as a double. The
+     formula itself — 100 x 3^(n-1), and the accrual rate —
+     is unchanged; only the representation moved. */
+  function digReqBN(tier){
+    var dbl = digReqFor(tier);
+    if(isFinite(dbl)) return bnFromNumber(dbl);
+    var n = digTierN(tier);
+    return bnFromLog10(2 + (n - 1) * Math.log10(3));
+  }
+  /* alpha.90: the survey readouts' number rendering. Below
+     1e21 the old raw-digit form is kept exactly (a double
+     prints full digits there, and the progress was floored);
+     at and past it — the range where the old code printed
+     exponent garbage or the literal word Infinity — the value
+     renders through fmt, which is finite at any magnitude the
+     BN domain can hold (和風 units, exponent form past
+     無量大数). */
+  function digNumText(b){
+    b = toBN(b);
+    if(!b.m) return '0';
+    if(bnCmp(b, bnFromNumber(1e21)) < 0) return String(Math.floor(bnNumCapped(b, 1e21)));
+    return fmt(b);
+  }
+  /* alpha.90: the survey bar's fill, as a BN ratio read in log
+     space — the old (prog / req x 100) divided two doubles and
+     read 0 forever once the cost passed the double ceiling. */
+  function digProgPct(prog, req){
+    prog = toBN(prog); req = toBN(req);
+    if(!prog.m || !req.m) return 0;
+    if(bnCmp(prog, req) >= 0) return 100;
+    var p = Math.pow(10, bnLog10(prog) - bnLog10(req)) * 100;
+    return Math.max(0, Math.min(100, p));
+  }
   function digBandFor(tier){ var t = digTierN(tier); return [t, t + 7]; }
   var DIG_FIND_W_BASE = [
     { seed:70, amber:18, fossil:12 },
@@ -350,10 +397,17 @@
        finds it grants, the player sees a single toast */
     v2BatchBegin();
     var d = dig(), guard = 0;
+    /* alpha.90: cost, progress and the completion judgement
+       all live in the BN domain now (the tier cannot change
+       mid-loop, so the requirement is read once). A progress
+       that somehow still holds an old plain number is lifted
+       through toBN first — sanitizeDig already converts on
+       load, this is the belt-and-braces for in-session paths. */
+    var req = digReqBN(d.tier || 1);
+    d.prog = toBN(d.prog);
     while(guard < 50){
-      var req = digReqFor(d.tier || 1);
-      if(!(d.prog >= req)) break;
-      d.prog -= req;
+      if(bnCmp(d.prog, req) < 0) break;
+      d.prog = bnSub(d.prog, req);
       d.totalDug = (d.totalDug || 0) + 1;
       /* beta.72: record the deepest tier actually dug at —
          the dig achievements' metric (stats.digMaxTier). It is
@@ -371,7 +425,13 @@
   function digSurveyAccrue(sec){
     if(!digUnlocked() || !(sec > 0)) return;
     var d = dig();
-    d.prog = (d.prog || 0) + vine2Strands() * DIG_RATE * sec;
+    /* alpha.90: the accrual increment is the same double the
+       old code added (strand count x DIG_RATE x seconds — the
+       strand readback is capped at 1e15, so the increment is
+       always a safe finite double); the stock it lands on is
+       BN now, so the progress itself can grow past the old
+       double ceiling instead of overflowing into Infinity. */
+    d.prog = bnAdd(toBN(d.prog), bnFromNumber(vine2Strands() * DIG_RATE * sec));
     digProcessFinds();
   }
   function digTick(dt){
@@ -755,11 +815,11 @@
      rebuilding for them. */
   function digVolatileSync(d, tier, req){
     var el;
-    el = $('digProgTxt'); if(el) setTxtIf(el, Math.floor(d.prog || 0) + ' / ' + req + ' pt');
+    el = $('digProgTxt'); if(el) setTxtIf(el, digNumText(d.prog) + ' / ' + digNumText(req) + ' pt');
     el = $('digRateTxt'); if(el) setTxtIf(el, (Math.round(vine2Strands() * DIG_RATE * 100) / 100) + ' pt/秒');
     el = $('digStrandTxt'); if(el) setTxtIf(el, String(vine2Strands()));
     el = $('digSurveyFill');
-    if(el){ var w = Math.max(0, Math.min(100, (d.prog || 0) / req * 100)).toFixed(1) + '%'; if(el.style.width !== w) el.style.width = w; }
+    if(el){ var w = digProgPct(d.prog, req).toFixed(1) + '%'; if(el.style.width !== w) el.style.width = w; }
     el = $('digDugTxt'); if(el) setTxtIf(el, String(d.totalDug || 0));
     el = $('digFoundTxt'); if(el) setTxtIf(el, String(d.totalFound || 0));
     el = $('digPtsTxt'); if(el) setTxtIf(el, (d.points || 0) + ' pt');
@@ -977,7 +1037,7 @@
     if(!force && !paneOpen('soil')) return;
     var d = dig();
     var tier = Math.min(digTierMax(), Math.max(1, Math.floor(Number(d.tier) || 1)));
-    var req = digReqFor(tier);
+    var req = digReqBN(tier);
     /* beta.60: the signature covers ONLY what the rebuilt
        skeleton displays — the selected tier, the derived caps,
        the equipped list, the (cached) inventory fingerprint
@@ -1051,7 +1111,7 @@
          opens (no unlock, no new state: it is digSetTier to
          the max, nothing more). */
       + '<button type="button" data-digact="tiermax" style="' + DIG_BTN + '"' + (tier >= tierMaxNow ? ' disabled' : '') + '>最深部</button>'
-      + '<span class="note" style="margin:0;">（調査 ' + req + 'pt・Lv' + bandSel[0] + '〜' + bandSel[1] + '）／ 深さ ' + tierMaxNow + ' まで</span>'
+      + '<span class="note" style="margin:0;">（調査 ' + digNumText(req) + 'pt・Lv' + bandSel[0] + '〜' + bandSel[1] + '）／ 深さ ' + tierMaxNow + ' まで</span>'
       + '</div>';
     /* beta.72: the deepest-follow row, directly under the
        picker. Unlocked, it is a plain toggle button in the
@@ -1066,11 +1126,11 @@
     }else{
       h += '<p class="note" style="margin-bottom:8px;">最深部への自動追従は実績「百段の到達者」で解放されるわ（実際に掘った深さ ' + ((state.stats && state.stats.digMaxTier) || 0) + ' / 100 段）</p>';
     }
-    var pct = Math.max(0, Math.min(100, (d.prog || 0) / req * 100));
+    var pct = digProgPct(d.prog, req);
     /* beta.60: the survey readouts carry stable ids and are
        refreshed by digVolatileSync on every pass — the values
        written here are only the first paint */
-    h += '<p class="note" style="margin-bottom:4px;">調査の進み <b id="digProgTxt">' + Math.floor(d.prog || 0) + ' / ' + req + ' pt</b>（深さ' + tier + '）・調査速度 <b id="digRateTxt">' + (Math.round(vine2Strands() * DIG_RATE * 100) / 100) + ' pt/秒</b>（蔦 <span id="digStrandTxt">' + vine2Strands() + '</span> 本 × ' + DIG_RATE + '）</p>';
+    h += '<p class="note" style="margin-bottom:4px;">調査の進み <b id="digProgTxt">' + digNumText(d.prog) + ' / ' + digNumText(req) + ' pt</b>（深さ' + tier + '）・調査速度 <b id="digRateTxt">' + (Math.round(vine2Strands() * DIG_RATE * 100) / 100) + ' pt/秒</b>（蔦 <span id="digStrandTxt">' + vine2Strands() + '</span> 本 × ' + DIG_RATE + '）</p>';
     h += '<div class="bee-bar" aria-hidden="true"><div id="digSurveyFill" style="width:' + pct.toFixed(1) + '%;background:#6b8f4e;"></div></div>';
     h += '<p class="note" style="margin:6px 0 0;">調査回数 <b id="digDugTxt">' + (d.totalDug || 0) + '</b>・発掘数 <b id="digFoundTxt">' + (d.totalFound || 0) + '</b>（琥珀と化石の合計）</p>';
     h += '<div id="digRecentBox">' + digRecentHtml() + '</div>';
@@ -1193,6 +1253,8 @@
     /* beta.72: the deepest-follow unlock, for the harness */
     followUnlocked: digFollowUnlocked,
     reqFor: digReqFor,
+    /* alpha.90: the BN requirement the game itself judges by */
+    reqBNFor: digReqBN,
     bandFor: digBandFor,
     findWFor: digFindWFor,
     unseen: digUnseen,
@@ -1268,10 +1330,10 @@
     if(nt) nt.style.display = (state.news && state.news['vine']) ? '' : 'none';
     var vinePaneVis = !!forceV2 || paneOpen('vine');
     var sumEl = $('vineSummary');
-    if(sumEl && vinePaneVis) setTxtIf(sumEl, '蔦の巡り ' + fmt(Math.floor(v.web || 0)) + '（毎秒 +' + (Math.round(vineRate() * 10) / 10) + '・餌は花と受粉とさえずりと株の育ち）' + ((v.peak || 0) > 0 ? '／最大到達点 ' + fmt(Math.floor(v.peak)) + ((v.web || 0) < (v.peak || 0) ? '（復帰加速中）' : '') : '') + '／生涯で巡らせた蔦 ' + fmt(Math.floor(v.woven || 0)));
+    if(sumEl && vinePaneVis) setTxtIf(sumEl, '蔦の巡り ' + fmt(bnFloor(v.web || BN_ZERO)) + '（毎秒 +' + (Math.round(vineRate() * 10) / 10) + '・餌は花と受粉とさえずりと株の育ち）' + (bnCmp(v.peak || BN_ZERO, BN_ZERO) > 0 ? '／最大到達点 ' + fmt(bnFloor(v.peak || BN_ZERO)) + (bnCmp(v.web || BN_ZERO, v.peak || BN_ZERO) < 0 ? '（復帰加速中）' : '') : '') + '／生涯で巡らせた蔦 ' + fmt(bnFloor(v.woven || BN_ZERO)));
     var boostEl = $('vineBoostInfo');
     if(boostEl && vinePaneVis){
-      var wLog = (v.web || 0) > 0 ? VINE_WEB_LOG * Math.log10(1 + v.web) : 0;
+      var wLog = bnCmp(v.web || BN_ZERO, BN_ZERO) > 0 ? VINE_WEB_LOG * bnLog10p1(v.web || BN_ZERO) : 0;
       var tMult = seedMult('tsuta');
       setTxtIf(boostEl, '蔦の力：巡りそのもので全生産 ×' + fmt(bnFromLog10(wLog)) + (tMult > 1 ? '（蔦の種で自前生産 ×' + tMult.toFixed(2) + '）' : '') + '。伸びた蔦は本数になって、重みでクエストへ配れるわ（生涯の巡りの常駐分も別に効いているの）');
     }

@@ -103,7 +103,7 @@
         text = '露の雫：小さな雫の恵みが降り注いだ';
       }else if(kind === 'song'){
         var sadd = vine2GrowthRate(false) * 300 * 0.1 * (1 + vine2EvtBoost('song')) * signF;
-        v2.growth = dblAddSat(v2.growth, sadd);
+        v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(sadd));
         res.added = sadd;
         text = '鳥の歌：蔦が歌に合わせて伸びた（+' + (Math.round(sadd * 10) / 10) + 'm）';
       }else if(kind === 'bloom'){
@@ -124,7 +124,7 @@
           text = '気配の兆し：小さな雫の恵みが降り注いだ';
         }else{
           var sgadd = vine2GrowthRate(false) * 300 * 0.1 * (1 + vine2EvtBoost('song'));
-          v2.growth = dblAddSat(v2.growth, sgadd);
+          v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(sgadd));
           res.added = sgadd;
           text = '気配の兆し：蔦がかすかに伸びた（+' + (Math.round(sgadd * 10) / 10) + 'm）';
         }
@@ -132,7 +132,7 @@
     }else if(kind === 'burst'){
       var bsecs = hi ? 600 : 300;
       var add = vine2GrowthRate(false) * bsecs;
-      v2.growth = dblAddSat(v2.growth, add);
+      v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(add));
       res.added = add; res.seconds = bsecs;
       text = '蔦の急成長：蔦がぐんと伸びた（+' + (Math.round(add * 10) / 10) + 'm）';
     }else{
@@ -153,7 +153,10 @@
     v2.evtHistory.unshift({ kind: kind, text: text });
     if(v2.evtHistory.length > 5) v2.evtHistory.length = 5;
     toast('出来事 <b>' + text + '</b>', 'ntVineEvent');
-    say(pickLine(VINE2_EVT_LINES[kind] || VINE2_EVT_LINES.instant));
+    /* alpha.85: tagged for category pacing — dig gear can drive
+       this interval under a second, which used to let it own the
+       speech bubble outright (see say() in 11-notices.js) */
+    say(pickLine(VINE2_EVT_LINES[kind] || VINE2_EVT_LINES.instant), 'vine2evt');
     vine2Sig = '';
     return res;
   }
@@ -183,7 +186,7 @@
        unlock moment. autoTried makes every later call a no-op,
        so a main the player unchecked is never re-checked. */
     vine2TryAutoCheckMain();
-    v2.growth = dblAddSat(v2.growth, vine2GrowthRate(false) * dt);
+    v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(vine2GrowthRate(false) * dt));
     var qm = vine2QuestMult();
     for(var i = 0; i < VINE_QUESTS.length; i++){
       var q = VINE_QUESTS[i];
@@ -198,7 +201,7 @@
          prog and count stay exactly as they are until it opens) */
       if(vine2TierLocked(q)) continue;
       if(q.reqType === 'grow'){
-        if(vine2Total() >= vine2ReqOf(q)) vine2CompleteQuest(q);
+        if(bnCmp(vine2TotalBN(), bnFromNumber(vine2ReqOf(q))) >= 0) vine2CompleteQuest(q);
       }else{
         var effStrands = vine2QuestStrands(q.id);
         /* beta.58: main quests convert received strands into
@@ -235,14 +238,14 @@
        than the single grow-type completion here */
     v2BatchBegin();
     vine2TapSync();
-    v2.growth = dblAddSat(v2.growth, vine2GrowthRate(true) * sec);
+    v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(vine2GrowthRate(true) * sec));
     /* STAGE 3: excavation also surveys offline, over the same
        capped span the caller already applied (provisional) */
     digSurveyAccrue(sec);
     VINE_QUESTS.forEach(function(q){
       if(q.reqType !== 'grow') return;
       var s = v2.quests && v2.quests[q.id];
-      if(s && vine2QuestActive(q) && vine2Total() >= vine2ReqOf(q)) vine2CompleteQuest(q);
+      if(s && vine2QuestActive(q) && bnCmp(vine2TotalBN(), bnFromNumber(vine2ReqOf(q))) >= 0) vine2CompleteQuest(q);
     });
     vine2CheckMilestones();
     v2BatchEnd();
@@ -566,7 +569,7 @@
     vine2TapSync();
     var total = vine2Total(), strands = vine2Strands(), wT = vine2WeightTotal();
     var main = vine2CurrentMain();
-    var sigParts = [Math.floor(total * 20), strands, wT, v2.eventPower || 0, Math.round((v2.rewardPow || 0) * 1e6), Math.floor((v2.growth || 0) * 20),
+    var sigParts = [Math.floor(total * 20), strands, wT, v2.eventPower || 0, Math.round((v2.rewardPow || 0) * 1e6), bnFloorNumCapped(bnMulNum(v2.growth || BN_ZERO, 20), 1e15),
       Math.round((v2.cycleLog || 0) * 100), v2.cycleTurns || 0,
       v2.milestonesHit || 0, (v2.pendingSkill || []).join(','), (v2.bonusSkill || []).join(','), vine2ProgCount(), vine2ParallelMax(),
       main ? main.id : 'none', vine2SideUnlocked() ? 1 : 0, Math.round((v2.questPow || 0) * 1000),
@@ -683,7 +686,7 @@
     }
     if(v2.oqFlags && v2.oqFlags.records){
       h += '<div style="font-weight:700;font-size:13px;color:var(--ink-soft);margin:12px 0 6px;">巡りの記録</div>'
-        + '<p class="note">総延長 ' + v2Num(total) + ' m ・ 総成長 ' + v2Num(v2.growth || 0) + ' m ・ 達成クエスト数 ' + vine2DoneCount() + ' ・ 兆しの力 ' + (v2.eventPower || 0) + ' ・ 環境の積み上げ（生産対数）+' + (Math.round((v2.envLog || 0) * 10) / 10)
+        + '<p class="note">総延長 ' + v2Num(total) + ' m ・ 総成長 ' + v2Num(bnNumCapped(v2.growth || BN_ZERO, 1e15)) + ' m ・ 達成クエスト数 ' + vine2DoneCount() + ' ・ 兆しの力 ' + (v2.eventPower || 0) + ' ・ 環境の積み上げ（生産対数）+' + (Math.round((v2.envLog || 0) * 10) / 10)
         + ((vine2LayerLog('flower') + vine2LayerLog('bee') + vine2LayerLog('bird') + vine2LayerLog('seed') + vine2LayerLog('soil')) > 0 ? ' ・ 層別の積み上げ（生産対数）花 +' + (Math.round(vine2LayerLog('flower') * 1000) / 1000) + '／蜂 +' + (Math.round(vine2LayerLog('bee') * 1000) / 1000) + '／鳥 +' + (Math.round(vine2LayerLog('bird') * 1000) / 1000) + '／種 +' + (Math.round(vine2LayerLog('seed') * 1000) / 1000) + '／土壌 +' + (Math.round(vine2LayerLog('soil') * 1000) / 1000) : '')
         + ((v2.cycleTurns || 0) > 0 ? ' ・ 輪の恵み：輪は ' + v2.cycleTurns + ' 回まわり、生産対数 +' + (Math.round((v2.cycleLog || 0) * 10) / 10) : '') + '</p>';
     }

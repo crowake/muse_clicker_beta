@@ -4,18 +4,59 @@
      its own. The fog is pure CSS: layered soft veils over the map.
      Nodes render above it (z-index 2), so the single visible node
      floats in the mist while everything else stays drowned. */
-  .ptree-world{width:1200px;height:1200px;}
-  .ptree-fog{position:absolute;inset:0;z-index:1;pointer-events:none;background:
-    radial-gradient(520px 380px at 28% 24%, color-mix(in srgb, var(--bg) 68%, transparent) 0%, transparent 70%),
-    radial-gradient(640px 460px at 74% 62%, color-mix(in srgb, var(--bg) 72%, transparent) 0%, transparent 72%),
-    radial-gradient(460px 340px at 55% 88%, color-mix(in srgb, var(--bg) 66%, transparent) 0%, transparent 70%),
-    linear-gradient(color-mix(in srgb, var(--bg) 30%, transparent), color-mix(in srgb, var(--bg) 30%, transparent));}
+  /* alpha.87: the unified tree is a provisional straight line in
+     a 1200x2920 world (height follows PRIMAL_WORLD in
+     04-defs-trees.js; renderPtree also sizes the element from
+     PRIMAL_WORLD, so this is the pre-script fallback) */
+  .ptree-world{width:1200px;height:2920px;}
+  /* beta.74 (render framework, type B): the fog is now an animated
+     tile layer (built by rfBuildFog in 12a-render-framework.js)
+     over a flat theme veil. What the old 4-gradient stack did with
+     colour alone, the replacement splits in two: the VEIL keeps
+     the theme-linked tint (color-mix of --bg, so light/dark still
+     follows the theme) and the TILES carry the mist texture
+     itself — grayscale, drifting by transform on per-tile phases.
+     The fine radial falloff of the gradient era is the known
+     trade-off; density is still the same two states, driven by
+     the same .dense toggle in renderPtree. */
+  /* alpha.90 (fog audit fix): the beta.74 pilot shipped at pilot
+     strength — its own report recorded the mist as weaker than the
+     gradient era and left the final density to the unification
+     pass, which then carried the pilot over unchanged. On the
+     light theme the near-white texture over a pale background had
+     almost no contrast, so the whole system read as a flat
+     gray-out (あけ, 2026-12-02). Tuning applied here: the veil is
+     denser, the tile texture is baked darker (a mid mist tone
+     instead of near-white) at full opacity, the tile grid follows
+     the world so cells stay square (rfBuildFog), and a silhouette
+     node now sits inside its own drifting mist puff (below)
+     instead of wearing a dashed UI-style ring. */
+  .ptree-fog{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden;background:
+    linear-gradient(color-mix(in srgb, var(--bg) 44%, transparent), color-mix(in srgb, var(--bg) 44%, transparent));}
   .ptree-fog.dense{background:
-    radial-gradient(700px 520px at 30% 30%, color-mix(in srgb, var(--bg) 88%, transparent) 0%, transparent 75%),
-    radial-gradient(760px 560px at 72% 66%, color-mix(in srgb, var(--bg) 90%, transparent) 0%, transparent 76%),
-    radial-gradient(560px 420px at 52% 90%, color-mix(in srgb, var(--bg) 86%, transparent) 0%, transparent 72%),
-    linear-gradient(color-mix(in srgb, var(--bg) 62%, transparent), color-mix(in srgb, var(--bg) 62%, transparent));}
-  .tnode.fogged .tglyph{border-style:dashed;background:var(--bg);filter:blur(1.2px) grayscale(1);opacity:.55;}
+    linear-gradient(color-mix(in srgb, var(--bg) 80%, transparent), color-mix(in srgb, var(--bg) 80%, transparent));}
+  .fog-grid{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);}
+  .fog-cell{position:relative;overflow:hidden;}
+  .fog-tile{position:absolute;inset:-22%;background-size:300% 300%;background-repeat:no-repeat;opacity:1;animation:fogDrift 34s ease-in-out infinite alternate;will-change:transform;}
+  .fog-tile.rev{animation-direction:alternate-reverse;}
+  @keyframes fogDrift{from{transform:translate(-4.5%,-3%) rotate(-1.2deg) scale(1.02);}to{transform:translate(4.5%,3.4%) rotate(1.2deg) scale(1.1);}}
+  /* Silhouette (visible but prerequisites unmet): a soft dark
+     disc with no border and no glyph, wrapped in a pale mist puff
+     that drifts slowly — the shape reads as something inside the
+     mist, not as a disabled button. The puff is a gradient disc
+     (no asset path needed) laid over the disc by ::after; the
+     disc's centre is the glyph centre (~26px from the button's
+     top edge: 2px padding + half the 46px glyph). */
+  .tnode.fogged .tglyph{border-color:transparent;background:color-mix(in srgb, var(--ink) 45%, transparent);filter:blur(2.4px);opacity:.5;}
+  .tnode.fogged::after{content:'';position:absolute;left:50%;top:26px;width:124px;height:124px;border-radius:50%;pointer-events:none;
+    background:radial-gradient(closest-side, color-mix(in srgb, var(--bg) 88%, transparent), color-mix(in srgb, var(--bg) 52%, transparent) 55%, transparent 74%);
+    filter:blur(3px);animation:fogPuff 11s ease-in-out infinite alternate;}
+  .tnode.fogged:nth-child(odd)::after{animation-duration:13.5s;animation-delay:-6s;}
+  .tnode.fogged:nth-child(3n)::after{animation-duration:9.5s;animation-delay:-3s;}
+  @keyframes fogPuff{from{transform:translate(-56%,-50%);}to{transform:translate(-44%,-54%);}}
+  @media (prefers-reduced-motion: reduce){
+    .tnode.fogged::after{animation:none;}
+  }
 
   .stat-table{width:100%;border-collapse:collapse;font-size:14px;}
   .stat-table th{text-align:left;color:var(--ink-soft);font-weight:500;padding:8px 6px;border-bottom:1px solid var(--card-line);}

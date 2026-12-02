@@ -34,7 +34,9 @@ HERE = Path(__file__).resolve().parent
 PROLOGUE = b'(function(){\n  "use strict";\n'
 EPILOGUE = b"})();\n"
 STRICT_LINE = b'"use strict";\n'
-IMAGES = ["muse.webp", "alraune.webp", "spirit.gif", "bloom.gif"]
+IMAGES = ["muse.webp", "alraune.webp", "spirit.gif", "bloom.gif",
+          "vine-stamp.png", "leaf.png", "flower-bud.png", "flower-half.png",
+          "flower-full.png", "fog-tile.png"]
 MIME = {
     ".webp": "image/webp",
     ".gif": "image/gif",

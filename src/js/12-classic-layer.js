@@ -1,106 +1,75 @@
 "use strict";
   /* ================= vines & flowers ================= */
   var tendrils = [];
-  /* beta.73 (perf audit rank 1): growStep's DOM writes are no
-     longer immediate. New nodes queue in pendingVineNodes and
-     grown paths are only marked dirty; flushVineVisuals (called
-     from the main tick, 250ms) lands everything in one batch —
-     at most ~4 visual updates a second, inside the ~10/s budget.
-     On a deep save the old code repainted this SVG ~50 times a
-     second (measured FPS 57 -> 10); the growth LOGIC — segment
-     and flower counts, bloom timing, dew — is untouched, only
-     the painting is batched. Every producer is rate-bounded
-     (tick probability, bees <=6 steps, taps, offline <=60
-     steps), so the queue stays tiny between flushes; the cap
-     below is pure paranoia, and what it drops from the front is
-     exactly what trimSvg would have eaten first anyway. */
-  var pendingVineNodes = [];
-  var vineDirtyTendrils = [];
-  function queueVineNode(node){
-    pendingVineNodes.push(node);
-    while(pendingVineNodes.length > 600) pendingVineNodes.shift();
-  }
+  /* beta.74 (render framework pilot): the vine's PAINTING moved
+     to the stamp layer (12a-render-framework.js). growStep still
+     owns the logic — the pts arrays are the source of truth (P5)
+     — and each tendril records how far it has been stamped
+     (t.drawn, a point index). flushVineVisuals (main tick,
+     250ms) stamps only the segments that are new; what is on the
+     canvas is never redrawn (P1/P3), so the deep-save repaint
+     storm of the SVG era (audit: +0.35 Task-s/s, FPS 57 -> 10)
+     has nothing left to feed on. The old 420-node SVG cap is
+     replaced by a stamp budget: past it the canvas is ghost-
+     faded a notch, so the oldest growth thins out instead of
+     the frame matting shut — the recycling trimSvg used to
+     provide, at bitmap cost instead of node cost. Flowers and
+     leaves are framework sprites now (see addFlower / addLeaf);
+     their game effects are unchanged. */
+  var rfStampBudget = 0;
+  var RF_STAMP_BUDGET_MAX = 1600;
   function flushVineVisuals(){
-    var i, t;
-    if(pendingVineNodes.length){
-      /* one fragment append per flush: the whole batch lands
-         as a single childList mutation, in creation order */
-      var frag = document.createDocumentFragment();
-      for(i = 0; i < pendingVineNodes.length; i++) frag.appendChild(pendingVineNodes[i]);
-      svg.appendChild(frag);
-      pendingVineNodes.length = 0;
-    }
-    if(vineDirtyTendrils.length){
-      for(i = 0; i < vineDirtyTendrils.length; i++){
-        t = vineDirtyTendrils[i];
-        t._vd = false;
-        t.path.setAttribute('d', smoothPath(t.pts));
+    if(!rfReady.stamp) return;
+    for(var i = 0; i < tendrils.length; i++){
+      var t = tendrils[i];
+      while(t.drawn < t.pts.length - 1){
+        var a = t.pts[t.drawn], b = t.pts[t.drawn + 1];
+        rfStampSegment(a.x, a.y, b.x, b.y, t.tone);
+        t.drawn++;
+        if(++rfStampBudget >= RF_STAMP_BUDGET_MAX){ rfStampBudget = 0; rfVineFade(0.12); }
       }
-      vineDirtyTendrils.length = 0;
     }
-    trimSvg();
+    /* fully grown, fully stamped tendrils retire from the array
+       (their pixels stay on the canvas until a fade takes them);
+       the active tendril is always the last one and never retires */
+    while(tendrils.length > 48 && tendrils[0].drawn >= tendrils[0].pts.length - 1) tendrils.shift();
   }
   function newTendril(){
     var x = 30 + Math.random() * (W - 60);
-    var t = { pts: [{x:x, y:H + 6}], path: document.createElementNS(SVGNS,'path') };
-    t.path.setAttribute('fill','none');
-    t.path.setAttribute('stroke', Math.random() < 0.5 ? '#2e7d4f' : '#3f9e5f');
-    t.path.setAttribute('stroke-width', (2.6 + Math.random()*1.4).toFixed(1));
-    t.path.setAttribute('stroke-linecap','round');
-    queueVineNode(t.path);
+    var t = { pts: [{x:x, y:H + 6}], drawn: 0, tone: Math.random() < 0.5 ? 0 : 1 };
     tendrils.push(t);
     return t;
   }
-  function smoothPath(pts){
-    if(pts.length < 2) return '';
-    var d = 'M ' + pts[0].x.toFixed(1) + ' ' + pts[0].y.toFixed(1);
-    for(var i = 1; i < pts.length - 1; i++){
-      var mx = (pts[i].x + pts[i+1].x) / 2, my = (pts[i].y + pts[i+1].y) / 2;
-      d += ' Q ' + pts[i].x.toFixed(1) + ' ' + pts[i].y.toFixed(1) + ' ' + mx.toFixed(1) + ' ' + my.toFixed(1);
-    }
-    var last = pts[pts.length-1];
-    d += ' L ' + last.x.toFixed(1) + ' ' + last.y.toFixed(1);
-    return d;
-  }
-  function trimSvg(){
-    while(svg.childNodes.length > 420 && svg.firstChild){
-      var first = svg.firstChild, kept = null;
-      for(var i = 0; i < tendrils.length; i++){ if(tendrils[i].path === first) kept = tendrils[i]; }
-      svg.removeChild(first);
-      if(kept) tendrils.splice(tendrils.indexOf(kept), 1);
-    }
+  /* Run resets (ascension, import, hard reset) call this instead
+     of the old svg.innerHTML wipe: canvas cleared, live sprites
+     removed, stamp budget reset. */
+  function resetVineVisuals(){
+    rfVineClear();
+    rfFlowerClear();
+    rfResetSprites();
+    rfStampBudget = 0;
   }
   function addLeaf(x, y){
-    var g = document.createElementNS(SVGNS,'g');
-    g.setAttribute('transform','translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + Math.floor(Math.random()*360) + ')');
-    g.setAttribute('class','leafpop');
-    var p = document.createElementNS(SVGNS,'path');
-    p.setAttribute('d','M0 0 Q 7 -9 16 -3 Q 7 5 0 0 Z');
-    p.setAttribute('fill', Math.random() < 0.5 ? '#57b87e' : '#74cc96');
-    g.appendChild(p); queueVineNode(g);
+    /* beta.74: a leaf sprite in the stamp's own art (the sprite
+       was cut out of the stamp texture, so the two always match).
+       The stamp also carries leaves along its length; this is the
+       extra leaf the growth point used to pop in the SVG era. */
+    rfSpawnLeaf(x, y, 13 + Math.random()*7, Math.random()*Math.PI*2);
   }
   function addFlower(x, y, big){
-    var pal = flowerPalette[Math.floor(Math.random()*flowerPalette.length)];
+    /* beta.74: the flower is a framework sprite with a lifecycle
+       (bud -> half-open -> full bloom, then it dances). The old
+       SVG flower picked its colours from flowerPalette per bloom;
+       the sprite has one baked colourway — the palette variety
+       is the known cost of the pilot (plan §6 item 4, undecided).
+       Size keeps the old formula's r, scaled to the sprite art.
+       beta.76: the scale went 3.2 -> 2.2 (beta.74) -> 1.6 — on a
+       deep save the solid blossoms carpeted the portrait (あけ's
+       call, 2026-12-02); at 1.6 a bloom reads as an accent in
+       the foliage instead of a tile in a mat. The density side
+       of the same fix lives in rfBakeSprite (flower canvas). */
     var r = (big ? 13 : 9) + Math.random()*3;
-    var g = document.createElementNS(SVGNS,'g');
-    g.setAttribute('transform','translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')');
-    g.setAttribute('class','bloom');
-    for(var i = 0; i < 5; i++){
-      var petal = document.createElementNS(SVGNS,'ellipse');
-      petal.setAttribute('cx','0');
-      petal.setAttribute('cy', (-r*0.62).toFixed(1));
-      petal.setAttribute('rx', (r*0.52).toFixed(1));
-      petal.setAttribute('ry', (r*0.78).toFixed(1));
-      petal.setAttribute('fill', pal[0]);
-      petal.setAttribute('stroke', pal[1]);
-      petal.setAttribute('stroke-width','0.8');
-      petal.setAttribute('transform','rotate(' + (i*72) + ')');
-      g.appendChild(petal);
-    }
-    var c = document.createElementNS(SVGNS,'circle');
-    c.setAttribute('r', (r*0.34).toFixed(1));
-    c.setAttribute('fill','#e9b949');
-    g.appendChild(c); queueVineNode(g);
+    rfSpawnFlower(x, y, r * 1.6);
   }
   var sinceFlower = 0;
   /* Ceiling hold: until the primal discovery is made （原初の恵み
@@ -139,7 +108,10 @@
     state.run.dew = bnAdd(state.run.dew, amt);
     state.stats.totalDew = bnAdd(state.stats.totalDew, amt);
     var rl = bnLog10(state.run.dew);
-    if(rl > (state.stats.maxRunLog || 0)) state.stats.maxRunLog = rl;
+    /* alpha.84 (numeric-core Phase 3): the record keeps the
+       reached run.dew itself as a BN (stats.maxRunDew); the
+       log the thresholds below use stays the derived rl. */
+    if(bnCmp(state.run.dew, state.stats.maxRunDew || BN_ZERO) > 0) state.stats.maxRunDew = toBN(state.run.dew);
     /* Cap breaks （上限突破） are achievement rewards, not automatic
        unlocks: crossing the e17 / e50 band earns the matching 到達
        achievement, and owning that achievement is what applies the
@@ -151,9 +123,11 @@
   }
   function bloomAt(x, y, big){
     addFlower(x, y, big);
-    state.flowers++;
-    state.run.flowers++;
-    state.stats.totalFlowers++;
+    /* alpha.83: the flower counters are BNs now (numeric-core
+       Phase 2) — each bloom is a BN +1 on all three. */
+    state.flowers = bnAdd(state.flowers || BN_ZERO, bnFromNumber(1));
+    state.run.flowers = bnAdd(state.run.flowers || BN_ZERO, bnFromNumber(1));
+    state.stats.totalFlowers = bnAdd(state.stats.totalFlowers || BN_ZERO, bnFromNumber(1));
     /* A bloomed flower is not yet a resource: it joins the
        unpollinated pool, and only a bee's visit turns it into one.
        The pool is fractional by design (bee work already consumes
@@ -163,14 +137,21 @@
     /* vine2 (beta.16): the flower family's thin-and-wide bloom
        channel joins this same supply product, beside the 花
        harvest passive's factor */
-    /* alpha.77: the pool accumulates through dblAddSat — the
-       supply product's factors saturate individually, but their
-       product can still pass the double ceiling, and an
-       Infinity pool exported as null and read back as an empty
-       pool that instantly re-broke (ツグミ, 2026-12-02). The
-       pool is consumed demand-first, so saturation at the
-       ceiling changes nothing in the finite range. */
-    if(beeUnlocked()) state.bee.unpollinated = dblAddSat(state.bee.unpollinated, bloomMult() * onceBloomMult() * passiveMult('flower') * spBloomMult() * vine2ChanMult('flower', 'bloom'));
+    /* alpha.79 (numeric-core Phase 2, bee flight): the pool is a
+       BigNumber now, and the supply is composed IN LOG SPACE —
+       the bounded double factors (bloomMult / onceBloomMult /
+       the vine2 bloom channel) form the base, and the two
+       passive factors join as their logs (passiveLog('flower')
+       and spBloomLog()) through bnMulLog, never materialising
+       as doubles at all. This replaces the alpha.77 dblAddSat
+       saturation on this site: in the finite range the value
+       matches the old product (within bn()'s mantissa-rounding
+       contract), and past the old double ceiling the pool
+       simply keeps growing as a BN instead of saturating. */
+    if(beeUnlocked()){
+      var bloomBase = bloomMult() * onceBloomMult() * vine2ChanMult('flower', 'bloom');
+      state.bee.unpollinated = bnAdd(state.bee.unpollinated, bnMulLog(bnFromNumber(bloomBase), passiveLog('flower') + spBloomLog()));
+    }
     gainDew(flowerBonus());
     chime();
     checkStage();
@@ -182,9 +163,9 @@
     var nx = Math.max(8, Math.min(W-8, tip.x + (Math.random()*36 - 18)));
     var ny = tip.y - (13 + Math.random()*15);
     t.pts.push({x:nx, y:ny});
-    /* beta.73: the path rewrite is deferred to flushVineVisuals
-       (the pts array is the source of truth until then) */
-    if(!t._vd){ t._vd = true; vineDirtyTendrils.push(t); }
+    /* beta.74: nothing to mark — flushVineVisuals derives the
+       unpainted segments from t.drawn (the pts array is the
+       source of truth, P5) */
     state.segments++;
     if(Math.random() < 0.3) addLeaf(nx, ny);
     sinceFlower++;
@@ -256,7 +237,9 @@
   var lastStageIdx = 0;
   function checkStage(){
     var idx = 0;
-    for(var i = 0; i < stages.length; i++){ if(state.run.flowers >= stages[i].at) idx = i; }
+    /* alpha.83: run.flowers is a BN — stage thresholds compare
+       in BN space (bnCmp against the table's plain numbers). */
+    for(var i = 0; i < stages.length; i++){ if(bnCmp(state.run.flowers || BN_ZERO, bnFromNumber(stages[i].at)) >= 0) idx = i; }
     stageNameEl.textContent = stages[idx].name;
     if(idx > lastStageIdx){
       lastStageIdx = idx;
@@ -274,14 +257,14 @@
        nearly every tap — and rebuilding identical DOM each time
        was pure main-thread waste during tap bursts. */
     var idx = 0;
-    for(var i = 0; i < stages.length; i++){ if(state.run.flowers >= stages[i].at) idx = i; }
+    for(var i = 0; i < stages.length; i++){ if(bnCmp(state.run.flowers || BN_ZERO, bnFromNumber(stages[i].at)) >= 0) idx = i; }
     if(idx === stageListSig) return;
     stageListSig = idx;
     var ul = $('stageList');
     ul.innerHTML = '';
     stages.forEach(function(st){
       var li = document.createElement('li');
-      if(state.run.flowers >= st.at){
+      if(bnCmp(state.run.flowers || BN_ZERO, bnFromNumber(st.at)) >= 0){
         var b = document.createElement('b');
         b.textContent = named(st.name);
         li.appendChild(b);

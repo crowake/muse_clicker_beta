@@ -138,8 +138,10 @@
     var taps = Math.floor(b.autoAcc);
     if(taps <= 0) return BN_ZERO;
     b.autoAcc -= taps;
-    state.clicks = dblAddSat(state.clicks, taps);
-    state.stats.totalClicks = dblAddSat(state.stats.totalClicks, taps);
+    /* alpha.83: same BN counters as the online beeAutoTap —
+       taps is a finite double, converted with bnFromNumber. */
+    state.clicks = bnAdd(state.clicks || BN_ZERO, bnFromNumber(taps));
+    state.stats.totalClicks = bnAdd(state.stats.totalClicks || BN_ZERO, bnFromNumber(taps));
     return bnMulNum(clickGain(), taps);
   }
   /* Offline process OFF （設定の offlineEnabled）: instead of
@@ -207,15 +209,19 @@
            step was nearly done) */
         if(elapsed >= 60 || soilGained > 0 || (bootPlantReturn && bootPlantReturn.plants > 0) || passiveTickTotal(bootPassiveTickGain) > 0){
           var segBefore = state.segments || 0;
-          var flowersBefore = state.run ? (state.run.flowers || 0) : 0;
+          /* alpha.83: run.flowers is a BN — the before-value is
+             kept as a BN copy and the report delta below is the
+             BN difference (the beeHoney pattern). */
+          var flowersBefore = state.run ? (state.run.flowers || BN_ZERO) : BN_ZERO;
+          flowersBefore = { m: flowersBefore.m, e: flowersBefore.e };
           var capped = Math.min(elapsed, offlineCapSec());
           var gained = BN_ZERO;
           /* snapshot the bee garden before the simulation, so the
              report can carry the bee deltas */
           var beeSnap = (beeUnlocked() && state.bee) ? {
             bees: state.bee.bees || 0,
-            honey: state.bee.honey || 0,
-            pollinated: state.bee.pollinated || 0
+            honey: state.bee.honey || BN_ZERO,
+            pollinated: state.bee.pollinated || BN_ZERO
           } : null;
           /* 蜜の加護 as a TIMED buff is excluded from the offline
              calculation: offering is a manual act and is never
@@ -295,11 +301,20 @@
           }
           activeBuffs = keptBuffs;
           var segGained = (state.segments || 0) - segBefore;
-          var flowersGained = (state.run ? (state.run.flowers || 0) : 0) - flowersBefore;
+          /* alpha.83: the offline report's flower delta is the
+             BN difference read back as a floored double,
+             saturating at DBL_MAX (the report's own numeric
+             shape is unchanged; in the finite range the delta
+             is the old integer difference). */
+          var flowersGained = bnFloorNumCapped(bnSub(state.run ? (state.run.flowers || BN_ZERO) : BN_ZERO, flowersBefore), DBL_MAX);
           var beeGained = beeSnap ? Math.max(0, Math.floor(state.bee.bees || 0) - Math.floor(beeSnap.bees)) : 0;
           var beeAfter = beeSnap ? Math.floor(state.bee.bees || 0) : 0;
-          var beeHoney = beeSnap ? Math.max(0, Math.floor((state.bee.honey || 0) - beeSnap.honey)) : 0;
-          var beePollinated = beeSnap ? Math.max(0, Math.floor((state.bee.pollinated || 0) - beeSnap.pollinated)) : 0;
+          /* alpha.79: the bee stocks are BNs — the report's
+             deltas are their BN differences read back as
+             floored doubles, saturating at DBL_MAX (the
+             report's own numeric shape is unchanged). */
+          var beeHoney = beeSnap ? bnFloorNumCapped(bnSub(state.bee.honey || BN_ZERO, beeSnap.honey), DBL_MAX) : 0;
+          var beePollinated = beeSnap ? bnFloorNumCapped(bnSub(state.bee.pollinated || BN_ZERO, beeSnap.pollinated), DBL_MAX) : 0;
           /* distant groves whose time ran out during the absence
              (birdWork returns their seeds on the next tick) */
           var grovesMatured = 0;

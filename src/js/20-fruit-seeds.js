@@ -161,7 +161,8 @@
   /* Plot count — max 8, complete well before the ceiling (e308):
      base 3 when the garden opens, +1 each from the 到達
      achievements at e125 / e175 / e225 (granted as achievement
-     rewards, re-granted retroactively from maxRunLog on load),
+     rewards, re-granted retroactively from the max run record
+     (stats.maxRunDew, via its derived log) on load),
      +1 each from the tree's 区画の拡張Ⅰ・Ⅱ. MIGRATION FLOOR:
      fruit.plots records the count the OLD formula had granted
      when the save was first loaded under this schedule (see

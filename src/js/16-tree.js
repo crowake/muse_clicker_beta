@@ -1,12 +1,22 @@
 "use strict";
   /* ---- Primal mastery tree （原初掌握）: the fog map ----
-     A second radial map in the root tree's style, wrapped in 靄.
-     The panel exists ONLY after the discovery
-     (stats.primalDiscovered): before that, the card stays
-     display:none and nothing anywhere names it.
-     Visibility rules (2026-11-29):
-     - Until the entry （限界突破） is bought, only the entry node
-       is drawn; the rest of the map is fog, no silhouettes.
+     The unified second-layer tree (alpha.87): the old list-form
+     mystery tree (MTREE) and this map's placeholder skeleton
+     (PTREE) were merged into ONE map (PRIMAL) with ONE ownership
+     map (state.primal). The layout is a provisional straight
+     line — the map's real structure is a design-phase question.
+     The card appears once the place itself is known: after the
+     discovery (stats.primalDiscovered), after the first ceiling
+     reach, while holding the mystery currency, or after the
+     break — the union of the two old panels' gates, so nobody
+     who could see either panel loses the door.
+     Visibility rules (2026-11-29, kept):
+     - Until the limit break, only the entry node is drawn; the
+       rest of the map is fog, no silhouettes. (The old code keyed
+       this on the entry's ownership; the break is the same event
+       on the entry road and the correct key for saves that broke
+       through the old mystery-tree road, whose owners must still
+       see their 原初の芽.)
      - After that, visibility is measured from the LIFETIME total
        (stats.mysteryTotal), never the balance, so spending can
        never shrink the view: each node's cheapest prerequisite
@@ -17,17 +27,29 @@
        silhouette: shape and links only — its name, effect and
        cost appear NOWHERE in the DOM.
      - A node whose prerequisites are met shows everything and
-       can be bought, exactly like the root tree. */
+       can be bought, exactly like the root tree. Repeatable
+       (level) nodes follow the same rules; owning one means
+       level >= 1, and further levels are bought one at a time
+       from the same detail panel. */
   function ptreeDiscovered(){ return !!(state.stats && state.stats.primalDiscovered); }
-  function ptreeOwned(id){ return !!(state.ptree && state.ptree[id]); }
-  function ptreeEntryOwned(){ return ptreeOwned('ptree_entry'); }
-  function ptreeCurrencyLabel(){ return ptreeEntryOwned() ? '原初の核' : '？？？'; }
+  function primalCardRevealed(){
+    return ptreeDiscovered() || (state.stats && (state.stats.caps || 0) > 0) || (state.mystery || 0) > 0 || !!state.limitBroken;
+  }
+  function ptreeOwned(id){ return !!(state.primal && state.primal[id]); }
+  function ptreeCurrencyLabel(){ return state.limitBroken ? '原初の核' : '？？？'; }
   function ptreeFxText(n){
     var parts = [];
     if(n.log) parts.push('生産対数 +' + n.log);
     if(n.mult) parts.push('全生産 ×' + n.mult);
+    if(n.repeat){
+      var lv = primalLevel(n.id);
+      var cur = repeatEffectAt(n, lv), nxt = repeatEffectAt(n, lv + 1);
+      parts.push('全生産の対数 現在 +' + fmtFxNum(cur) + (repeatCapped(n) ? '（上限）' : ' → 次のレベル +' + fmtFxNum(nxt)));
+    }
     return parts.join('・');
   }
+  function fmtFxNum(v){ return String(Math.round(v * 1000) / 1000); }
+  function repeatCapped(n){ return !!(n.repeat && n.repeat.maxLevel && primalLevel(n.id) >= n.repeat.maxLevel); }
   /* Cheapest prerequisite path from the entry, own cost included:
      a node's reqs are AND-gates for buying, but the fog measures
      the cheapest road that reaches it. */
@@ -35,7 +57,7 @@
     var memo = {};
     function cost(nid){
       if(memo[nid] != null) return memo[nid];
-      var n = PTREE_BY_ID[nid];
+      var n = PRIMAL_BY_ID[nid];
       if(!n) return Infinity;
       var base = 0;
       if(n.req.length){
@@ -49,17 +71,17 @@
   }
   function ptreeNeighbors(id){
     var out = [];
-    var n = PTREE_BY_ID[id];
+    var n = PRIMAL_BY_ID[id];
     if(n) n.req.forEach(function(r){ out.push(r); });
-    PTREE.forEach(function(m){ if(m.req.indexOf(id) >= 0) out.push(m.id); });
+    PRIMAL.forEach(function(m){ if(m.req.indexOf(id) >= 0) out.push(m.id); });
     return out;
   }
   function ptreeVisibleSet(){
     var vis = {};
-    if(!ptreeEntryOwned()){ vis['ptree_entry'] = 1; return vis; }
+    if(!state.limitBroken){ vis['ptree_entry'] = 1; return vis; }
     var total = (state.stats && state.stats.mysteryTotal) || 0;
     var dist = {}, queue = [];
-    PTREE.forEach(function(n){
+    PRIMAL.forEach(function(n){
       if(ptreeOwned(n.id) || ptreePathCost(n.id) <= total){ dist[n.id] = 0; queue.push(n.id); }
     });
     while(queue.length){
@@ -80,17 +102,17 @@
   function renderPtreeCard(){
     var card = $('ptreeCard');
     if(!card) return;
-    var show = ptreeDiscovered();
+    var show = primalCardRevealed();
     card.style.display = show ? '' : 'none';
     if(!show) return;
-    var title = ptreeEntryOwned() ? '原初掌握' : '？？？';
+    var title = state.limitBroken ? '原初掌握' : '？？？';
     notifyNew('ptree:card', title);
     if($('ptreeTitle').textContent !== title) $('ptreeTitle').textContent = title;
     var sc = $('ptreeScreen');
     if(sc) sc.setAttribute('aria-label', title);
     if($('ptreeScreenTitle').textContent !== title) $('ptreeScreenTitle').textContent = title;
     var label = ptreeCurrencyLabel();
-    $('ptreeNote').innerHTML = ptreeEntryOwned()
+    $('ptreeNote').innerHTML = state.limitBroken
       ? '靄の向こうに広がるツリー。所持：<b>' + label + ' ' + fmt(state.mystery || 0) + ' 個</b>'
       : '……いつから、ここにあったのだろう。靄の中で、何かがひとつだけ、うっすらと見える。所持：<b>' + label + ' ' + fmt(state.mystery || 0) + ' 個</b>';
     $('ptreeCores').textContent = label + ' ' + fmt(state.mystery || 0) + ' 個';
@@ -98,31 +120,36 @@
   var selectedPtree = null;
   var lastPtreeSig = '';
   function renderPtree(){
-    if(!ptreeDiscovered()) return;
+    if(!primalCardRevealed()) return;
+    rfBuildFog(); /* beta.74: animated tile fog, built once (12a-render-framework.js) */
+    if(ptreeWorldEl){
+      ptreeWorldEl.style.width = PRIMAL_WORLD.w + 'px';
+      ptreeWorldEl.style.height = PRIMAL_WORLD.h + 'px';
+    }
     var vis = ptreeVisibleSet();
-    var sigParts = [String(state.mystery || 0), String((state.stats && state.stats.mysteryTotal) || 0), String(selectedPtree || ''), ptreeEntryOwned() ? 'B' : 'H'];
-    PTREE.forEach(function(n){ sigParts.push(n.id + (ptreeOwned(n.id) ? ':1' : ':0') + (vis[n.id] ? 'v' : '')); });
+    var sigParts = [String(state.mystery || 0), String((state.stats && state.stats.mysteryTotal) || 0), String(selectedPtree || ''), state.limitBroken ? 'B' : 'H'];
+    PRIMAL.forEach(function(n){ sigParts.push(n.id + (ptreeOwned(n.id) ? ':1' : ':0') + (n.repeat ? ':' + primalLevel(n.id) : '') + (vis[n.id] ? 'v' : '')); });
     var sig = sigParts.join('|');
     var nodesBox = $('ptreeNodes');
     if(!nodesBox) return;
     if(sig === lastPtreeSig && nodesBox.children.length){ updatePtreeDetail(); return; }
     lastPtreeSig = sig;
     renderPtreeCard();
-    $('ptreeFog').classList.toggle('dense', !ptreeEntryOwned());
-    if(!selectedPtree || !PTREE_BY_ID[selectedPtree] || !vis[selectedPtree]){
+    $('ptreeFog').classList.toggle('dense', !state.limitBroken);
+    if(!selectedPtree || !PRIMAL_BY_ID[selectedPtree] || !vis[selectedPtree]){
       selectedPtree = 'ptree_entry';
-      for(var i = 0; i < PTREE.length; i++){
-        var cand = PTREE[i];
+      for(var i = 0; i < PRIMAL.length; i++){
+        var cand = PRIMAL[i];
         if(vis[cand.id] && !ptreeOwned(cand.id) && ptreeDispState(cand) !== 'fogged'){ selectedPtree = cand.id; break; }
       }
     }
     var links = $('ptreeLinks');
     links.innerHTML = '';
-    PTREE.forEach(function(n){
+    PRIMAL.forEach(function(n){
       if(!vis[n.id]) return;
       n.req.forEach(function(r){
         if(!vis[r]) return;
-        var a = PTREE_POS[n.id], b = PTREE_POS[r];
+        var a = PRIMAL_POS[n.id], b = PRIMAL_POS[r];
         if(!a || !b) return;
         var line = document.createElementNS(SVGNS, 'line');
         line.setAttribute('x1', a.x); line.setAttribute('y1', a.y);
@@ -133,9 +160,9 @@
       });
     });
     nodesBox.innerHTML = '';
-    PTREE.forEach(function(n){
+    PRIMAL.forEach(function(n){
       if(!vis[n.id]) return;
-      var p = PTREE_POS[n.id];
+      var p = PRIMAL_POS[n.id];
       if(!p) return;
       var st = ptreeDispState(n);
       var b = document.createElement('button');
@@ -154,9 +181,10 @@
       }else{
         b.className = 'tnode ' + st + (n.id === 'ptree_entry' ? ' key' : '') + (n.id === selectedPtree ? ' sel' : '');
         b.setAttribute('aria-label', n.name);
-        g.textContent = PTREE_GLYPH[n.id] || '✦';
+        g.textContent = PRIMAL_GLYPH[n.id] || '✦';
         var l = document.createElement('span');
-        l.className = 'tlabel'; l.textContent = n.name;
+        l.className = 'tlabel';
+        l.textContent = n.name + (n.repeat && primalLevel(n.id) > 0 ? ' Lv.' + primalLevel(n.id) : '');
         b.appendChild(g); b.appendChild(l);
       }
       (function(id){ b.addEventListener('click', function(){
@@ -171,7 +199,7 @@
     updatePtreeDetail();
   }
   function selectPtreeNode(id){
-    if(!PTREE_BY_ID[id]) return;
+    if(!PRIMAL_BY_ID[id]) return;
     selectedPtree = id;
     var nodes = $('ptreeNodes');
     if(nodes){
@@ -182,7 +210,7 @@
     updatePtreeDetail();
   }
   function updatePtreeDetail(){
-    var n = selectedPtree ? PTREE_BY_ID[selectedPtree] : null;
+    var n = selectedPtree ? PRIMAL_BY_ID[selectedPtree] : null;
     if(!n) return;
     var glyph = $('ptdGlyph'), nameEl = $('ptdName'), costEl = $('ptdCost'),
         descEl = $('ptdDesc'), reqEl = $('ptdReq'), btn = $('ptreeBuyBtn');
@@ -196,45 +224,65 @@
       btn.style.display = 'none';
       return;
     }
-    glyph.textContent = PTREE_GLYPH[n.id] || '✦';
+    glyph.textContent = PRIMAL_GLYPH[n.id] || '✦';
     glyph.classList.remove('cannot');
     costEl.style.display = '';
     descEl.style.display = '';
     reqEl.style.display = '';
     btn.style.display = '';
-    nameEl.textContent = named(n.name);
     var label = ptreeCurrencyLabel();
-    costEl.textContent = '価格：' + label + ' ' + n.cost + ' 個（所持 ' + fmt(state.mystery || 0) + ' 個）';
     var fx = ptreeFxText(n);
     descEl.textContent = named(n.desc) + (fx ? '（効果：' + fx + '）' : '');
     if(!n.req.length){
       reqEl.innerHTML = '前提ノード：なし';
     }else{
       reqEl.innerHTML = '前提ノード：' + n.req.map(function(r){
-        return '<b>' + named(PTREE_BY_ID[r].name) + '</b>' + (ptreeOwned(r) ? '（解放済み）' : '（未解放）');
+        return '<b>' + named(PRIMAL_BY_ID[r].name) + '</b>' + (ptreeOwned(r) ? '（解放済み）' : '（未解放）');
       }).join(' ・ ');
     }
     btn.classList.remove('done');
+    if(n.repeat){
+      /* repeatable (level) node: the panel prices the NEXT level
+         and the button buys exactly one level per tap */
+      var lv = primalLevel(n.id);
+      nameEl.textContent = named(n.name) + '（Lv.' + lv + (n.repeat.maxLevel ? '／上限 ' + n.repeat.maxLevel : '') + '）';
+      if(repeatCapped(n)){
+        costEl.textContent = 'レベル上限に到達しているわ（所持 ' + fmt(state.mystery || 0) + ' 個）';
+        btn.textContent = '上限到達'; btn.disabled = true; btn.classList.add('done'); glyph.classList.remove('cannot');
+      }else{
+        var nc = repeatCostAt(n, lv);
+        costEl.textContent = '次のレベル：' + label + ' ' + nc + ' 個（所持 ' + fmt(state.mystery || 0) + ' 個）';
+        if((state.mystery || 0) >= nc){ btn.textContent = label + ' ' + nc + (lv > 0 ? ' でレベルを上げる' : ' で解放する'); btn.disabled = false; glyph.classList.remove('cannot'); }
+        else { btn.textContent = '購入できない（' + label + ' ' + nc + '・あと ' + (nc - (state.mystery || 0)) + ' 個足りない）'; btn.disabled = true; glyph.classList.add('cannot'); }
+      }
+      return;
+    }
+    nameEl.textContent = named(n.name);
+    costEl.textContent = '価格：' + label + ' ' + n.cost + ' 個（所持 ' + fmt(state.mystery || 0) + ' 個）';
     var st = ptreeDispState(n);
     if(st === 'owned'){ btn.textContent = '解放済み'; btn.disabled = true; btn.classList.add('done'); glyph.classList.remove('cannot'); }
     else if(st === 'ready'){ btn.textContent = label + ' ' + n.cost + ' で解放する'; btn.disabled = false; glyph.classList.remove('cannot'); }
     else { btn.textContent = '購入できない（' + label + ' ' + n.cost + '・あと ' + (n.cost - (state.mystery || 0)) + ' 個足りない）'; btn.disabled = true; glyph.classList.add('cannot'); }
   }
   $('ptreeBuyBtn').addEventListener('click', function(){
-    var n = selectedPtree ? PTREE_BY_ID[selectedPtree] : null;
+    var n = selectedPtree ? PRIMAL_BY_ID[selectedPtree] : null;
     if(n) buyPtreeNode(n);
   });
   function buyPtreeNode(n){
-    if(!state.ptree) state.ptree = {};
-    if(state.ptree[n.id]) return;
-    if(!n.req.every(function(r){ return state.ptree[r]; })) return;
+    if(n.repeat){ buyPrimalRepeat(n); return; }
+    if(!state.primal) state.primal = {};
+    if(state.primal[n.id]) return;
+    if(!n.req.every(function(r){ return state.primal[r]; })) return;
     if((state.mystery || 0) < n.cost) return;
     state.mystery -= n.cost;
-    state.ptree[n.id] = true;
-    if(n.id === 'ptree_entry'){
+    state.primal[n.id] = true;
+    if(n.id === 'ptree_entry' && !state.limitBroken){
       /* the limit break itself: the existing flag is the single
          source of truth, so the post-e250 blessing seal (which
-         reads !state.limitBroken) lifts with this purchase */
+         reads !state.limitBroken) lifts with this purchase. A
+         save that already broke through the old mystery-tree
+         road buys the entry as an ordinary node instead — the
+         ceremony does not repeat. */
       state.limitBroken = true;
       critCharge = 0;
       critT = 0;
@@ -250,9 +298,34 @@
     refresh();
     saveGame(true);
   }
+  /* Repeatable nodes buy ONE level per tap (the standard's rule:
+     no bulk levelling). Level 1 is also the ownership grant —
+     prerequisites, visibility and the fog all key on it. */
+  function buyPrimalRepeat(n){
+    if(!state.primal) state.primal = {};
+    if(!state.primalLv) state.primalLv = {};
+    if(!n.req.every(function(r){ return state.primal[r]; })) return;
+    var lv = primalLevel(n.id);
+    if(n.repeat.maxLevel && lv >= n.repeat.maxLevel) return;
+    var cost = repeatCostAt(n, lv);
+    if((state.mystery || 0) < cost) return;
+    state.mystery -= cost;
+    state.primalLv[n.id] = lv + 1;
+    if(lv === 0){
+      state.primal[n.id] = true;
+      say('原初掌握「' + n.name + '」が開いたわ。');
+      announceUnlock('tree', n.name);
+      fanfare();
+    }else{
+      say('「' + n.name + '」が Lv.' + (lv + 1) + ' に育ったわ。');
+    }
+    refresh();
+    saveGame(true);
+  }
   /* ---- ptree screen: pan & zoom, the root tree's wiring in
-     miniature (1200x1200 world, same drag dead-zone rules so a
-     tap never turns into a pan) ---- */
+     miniature (1200-wide world, height follows the chain — see
+     PRIMAL_WORLD — same drag dead-zone rules so a tap never
+     turns into a pan) ---- */
   var ptreePan = { x:0, y:0, s:0.6 };
   var ptreeSuppressClick = false;
   var ptreeDragEndAt = 0;
@@ -264,11 +337,11 @@
     if(!ptreeViewEl) return;
     var vw = ptreeViewEl.clientWidth, vh = ptreeViewEl.clientHeight;
     if(!vw || !vh) return;
-    var w = 1200 * ptreePan.s, m = 120;
+    var w = PRIMAL_WORLD.w * ptreePan.s, h = PRIMAL_WORLD.h * ptreePan.s, m = 120;
     if(w <= vw) ptreePan.x = (vw - w) / 2;
     else ptreePan.x = Math.min(m, Math.max(vw - w - m, ptreePan.x));
-    if(w <= vh) ptreePan.y = (vh - w) / 2;
-    else ptreePan.y = Math.min(m, Math.max(vh - w - m, ptreePan.y));
+    if(h <= vh) ptreePan.y = (vh - h) / 2;
+    else ptreePan.y = Math.min(m, Math.max(vh - h - m, ptreePan.y));
   }
   function centerPtreeOn(cx, cy){
     if(!ptreeViewEl) return;
@@ -286,7 +359,7 @@
     clampPtreePan(); applyPtreeTransform();
   }
   function openPtree(){
-    if(!ptreeDiscovered()) return;
+    if(!primalCardRevealed()) return;
     var sc = $('ptreeScreen');
     if(!sc) return;
     clearNewsAt('ptree');
@@ -294,7 +367,7 @@
     document.body.style.overflow = 'hidden';
     renderPtree();
     ptreePan.s = Math.max(0.4, Math.min(0.75, ptreeViewEl.clientWidth / 800));
-    var ep = PTREE_POS.ptree_entry;
+    var ep = PRIMAL_POS.ptree_entry;
     centerPtreeOn(ep.x, ep.y);
   }
   function closePtree(){
@@ -350,7 +423,7 @@
   if(ptreeCloseBtn) ptreeCloseBtn.addEventListener('click', closePtree);
   var ptzInBtn = $('ptzIn'); if(ptzInBtn) ptzInBtn.addEventListener('click', function(){ zoomPtree(1.25); });
   var ptzOutBtn = $('ptzOut'); if(ptzOutBtn) ptzOutBtn.addEventListener('click', function(){ zoomPtree(0.8); });
-  var ptzCenterBtn = $('ptzCenter'); if(ptzCenterBtn) ptzCenterBtn.addEventListener('click', function(){ var ep = PTREE_POS.ptree_entry; centerPtreeOn(ep.x, ep.y); });
+  var ptzCenterBtn = $('ptzCenter'); if(ptzCenterBtn) ptzCenterBtn.addEventListener('click', function(){ var ep = PRIMAL_POS.ptree_entry; centerPtreeOn(ep.x, ep.y); });
   document.addEventListener('keydown', function(e){
     if(e.key === 'Escape') closePtree();
   });

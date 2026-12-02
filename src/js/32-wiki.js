@@ -107,10 +107,12 @@
        title. (The abolished 天井ツリー catalog above is the known
        exception and stays as-is.) */
     if(state.stats && state.stats.primalDiscovered){
-      html += wSection('原初掌握（第二層ツリー）', MTREE.length + ' ノード', '上限突破の先にある第二層。コストは第二層の通貨。', MTREE.map(function(n){
-        var req = (n.req && n.req.length) ? n.req.map(function(r){ return MTREE_BY_ID[r] ? MTREE_BY_ID[r].name : r; }).join(' ／ ') : 'なし';
-        var owned = !!(state.mtree && state.mtree[n.id]);
-        return wRow(n.name, 'コスト ' + n.cost + ' 個 ・ 前提：' + req, n.desc, owned, owned ? '解放済み' : '未解放');
+      html += wSection('原初掌握（第二層ツリー）', PRIMAL.length + ' ノード', '上限突破の先にある第二層。コストは第二層の通貨。', PRIMAL.map(function(n){
+        var req = (n.req && n.req.length) ? n.req.map(function(r){ return PRIMAL_BY_ID[r] ? PRIMAL_BY_ID[r].name : r; }).join(' ／ ') : 'なし';
+        var owned = !!(state.primal && state.primal[n.id]);
+        var stateTxt = owned ? '解放済み' : '未解放';
+        if(n.repeat && owned) stateTxt = 'Lv.' + primalLevel(n.id) + (n.repeat.maxLevel ? '／上限 ' + n.repeat.maxLevel : '');
+        return wRow(n.name, 'コスト ' + n.cost + ' 個 ・ 前提：' + req, n.desc, owned, stateTxt);
       }).join(''));
     }
     host.innerHTML = named(html);

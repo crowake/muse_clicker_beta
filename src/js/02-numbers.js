@@ -170,6 +170,64 @@
     return a.m < b.m ? -1 : 1;
   }
   var BN_ZERO = { m:0, e:0 };
+  /* alpha.79 (numeric-core Phase 2, bee flight): BN readers for
+     the log10(1 + x) family that the bee stocks used to feed as
+     plain doubles. bnLog10p1(b) is log10(1 + value): below 1e15
+     it is the literal double computation on the converted value;
+     at or above it, 1 + value === value at double precision, so
+     bnLog10 is the same number the old code produced. bnFloor
+     drops a BN to its integer part (exact under bn()'s 1e12
+     mantissa-rounding contract: at e >= 12 the value is already
+     an integer multiple of 10^(e-12); below that the mantissa's
+     own digits are truncated). bnFloorNumCapped reads that
+     integer part back as a double for bounded consumers
+     (achievement metrics, offline-report deltas), saturating
+     at the caller's cap instead of overflowing. */
+  function bnLog10p1(b){
+    if(COST_ON) COST.bnOps++;
+    b = toBN(b);
+    if(!b.m) return 0;
+    if(b.e < 15) return Math.log10(1 + b.m * Math.pow(10, b.e));
+    return bnLog10(b);
+  }
+  function bnFloor(b){
+    if(COST_ON) COST.bnOps++;
+    b = toBN(b);
+    if(!b.m) return { m:0, e:0 };
+    if(b.e < 0){
+      var n0 = Math.floor(b.m * Math.pow(10, b.e));
+      return n0 > 0 ? bnFromNumber(n0) : { m:0, e:0 };
+    }
+    if(b.e >= 12) return { m: b.m, e: b.e };
+    var digits = String(Math.round(b.m * 1e12));
+    var ee = b.e;
+    if(digits.length > 13){ digits = '1000000000000'; ee += 1; if(ee >= 12) return bn(1, ee); }
+    var keep = digits.length - (12 - ee);
+    if(keep <= 0) return { m:0, e:0 };
+    return bnFromNumber(Number(digits.slice(0, keep)));
+  }
+  function bnFloorNumCapped(b, cap){
+    if(COST_ON) COST.bnOps++;
+    if(bnCmp(b, bnFromNumber(cap)) >= 0) return cap;
+    var f = bnFloor(b);
+    if(!f.m) return 0;
+    return f.m * Math.pow(10, f.e);
+  }
+  /* alpha.82 (numeric-core Phase 2, vine2 flight): the UNfloored
+     sibling of bnFloorNumCapped — read a BN back as a plain double
+     for bounded consumers that need the fractional value (display
+     strings, progress bars), saturating at the caller's cap
+     instead of overflowing. Below the cap the readback is the
+     BN's own value at double precision, so finite-range consumers
+     see the same number the old double stock held (within bn()'s
+     mantissa-rounding contract). */
+  function bnNumCapped(b, cap){
+    if(COST_ON) COST.bnOps++;
+    if(bnCmp(b, bnFromNumber(cap)) >= 0) return cap;
+    b = toBN(b);
+    if(!b.m) return 0;
+    return b.m * Math.pow(10, b.e);
+  }
   /* The old double ceiling, kept as a named place in the world: while
      the forest is uncontrolled, a run whose production reaches this
      value is swallowed by disordered nature (forced ascension). */

@@ -10,7 +10,7 @@
     if(evOwned('ev_pow2')) m += 1.0;
     if(evOwned('ev_pow3')) m += 1.5;
     if(evOwned('ev_luck')) m += 1.0;
-    if(state.mtree && state.mtree.m_event1) m += 0.5;
+    if(state.primal && state.primal.m_event1) m += 0.5;
     return m;
   }
   function evTimeMult(){
@@ -27,7 +27,7 @@
     if(evOwned('ev_freq2')) m *= 0.7;
     if(evOwned('ev_freq3')) m *= 0.6;
     if(evOwned('ev_luck')) m *= 0.8;
-    if(state.mtree && state.mtree.m_event1) m *= 2 / 3;
+    if(state.primal && state.primal.m_event1) m *= 2 / 3;
     return m;
   }
   function feverMult(){
@@ -133,7 +133,7 @@
     orbExpiresAt = Date.now() + 14000;
     lastEventSpawnAt = Date.now();
     chime();
-    say('あれは……森の兆しよ、{PlayerName}。金色に光るアレに触れてごらん。');
+    say('あれは……森の兆しよ、{PlayerName}。金色に光るアレに触れてごらん。', 'event');
   }
   function removeOrb(){
     if(pendingOrb){ pendingOrb.remove(); pendingOrb = null; }
@@ -241,7 +241,27 @@
          heading and the per-type counts always add up. totalPlants
          itself still counts every living株 for its other callers
          (bird capacity, vine weight) and is untouched. */
-      if(parts.length) chips.push('生産中の株 ' + prodTotal + '：' + parts.join('・'));
+      /* alpha.86: the breakdown ships as one chip per group
+         behind a total chip, instead of a single chip with
+         every group joined by '・'. A .buffchip is nowrap, so
+         the old single line ran past the bar on narrow screens
+         and was cut off. Grouping key: one chip per seed type
+         — the same type merges into one entry (count plus the
+         combined effect), different types are never joined
+         into one chip. 'all' keeps its two entries separate,
+         as before: basic株 feed the multiplier (seedMult)
+         while specialized株 feed the production index Δe
+         (spDeltaEPlants) — different quantities, so they do
+         not merge. The other types keep their basic and
+         specialized counts inside one chip, also as before,
+         because both feed the single combined seedMult factor
+         and the displayed value is that combined factor. The
+         part order (SEED_TYPES order) and every displayed
+         number are unchanged; only the chip assembly moved. */
+      if(parts.length){
+        chips.push('生産中の株 ' + prodTotal);
+        parts.forEach(function(p){ chips.push(p); });
+      }
     }
     bar.innerHTML = '';
     chips.forEach(function(c){

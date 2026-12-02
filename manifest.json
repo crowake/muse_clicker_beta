@@ -1,6 +1,6 @@
 {
   "entry": "index.html",
-  "gameVersion": "3.6.6-beta.73",
+  "gameVersion": "3.6.6-beta.90",
   "line": "beta",
   "css": [
     "src/css/01-base.css",
@@ -25,6 +25,7 @@
     "src/js/09-production.js",
     "src/js/10-presentation.js",
     "src/js/11-notices.js",
+    "src/js/12a-render-framework.js",
     "src/js/12-classic-layer.js",
     "src/js/13-achievements.js",
     "src/js/14-shop.js",
@@ -60,7 +61,13 @@
     "Resource/alraune.webp",
     "Resource/spirit.gif",
     "Resource/bloom.gif",
-    "Resource/icon.webp"
+    "Resource/icon.webp",
+    "Resource/vine-stamp.png",
+    "Resource/leaf.png",
+    "Resource/flower-bud.png",
+    "Resource/flower-half.png",
+    "Resource/flower-full.png",
+    "Resource/fog-tile.png"
   ],
   "assets": [
     "assets/debug.html"

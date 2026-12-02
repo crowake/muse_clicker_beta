@@ -41,7 +41,7 @@
     { id:'field_rear2',    name:'大共鳴の羽音', job:'auto',      mult:2, desc:'オートクリックの速さ ×2' }
   ];
   function beeUnlocked(){
-    return !!((state.mtree && state.mtree.m_bee) || (state.once && state.once.bees));
+    return !!((state.primal && state.primal.m_bee) || (state.once && state.once.bees));
   }
   function beeFieldCount(){
     var n = 0;
@@ -59,18 +59,34 @@
   /* alpha.77: the capacity saturates at the double ceiling
      (dblSat) — an Infinity capacity displayed as 0 through
      fmt's non-finite drop; the effective cap is the flower
-     cap's min() either way. */
+     cap's min() either way.
+     alpha.79 audit (numeric-core Phase 2): beeCap is a DERIVED
+     value, recomputed per call — it is not one of the stored
+     bee stocks, so it keeps this exact double formula. Its
+     only consumers are beeEffCap (a min() against the flower
+     cap, which bounds the bee count it feeds) and display;
+     nothing clamps a BN pool against it, so the finite range
+     stays bit-identical to alpha.78 by construction. */
   function beeCap(){ return dblSat((state.bee ? (state.bee.hives || 1) : 1) * 120 * passiveMult('bee')); }
   /* Flowers decide how many bees the forest can hold: the flower
      capacity grows with the flowers bloomed this run, and the
      effective capacity is the smaller of the hive capacity and the
      flower capacity. Bees gather on their own — growth needs no
      allocation any more. */
-  function beeFlowerCap(){ return 25 + Math.floor((state.flowers || 0) * 0.25); }
+  /* alpha.83: state.flowers is a BN now — the capacity reads
+     its quarter back as a floored double, saturating at
+     DBL_MAX (the same readback the offline report deltas use).
+     In the finite range floor(flowers × 0.25) is computed on
+     the BN's exact integer part, so the capacity is the old
+     value; past DBL_MAX the old double stock itself had
+     already saturated, and beeEffCap's min() against beeCap
+     (itself dblSat-bounded) keeps the effective cap finite
+     either way. */
+  function beeFlowerCap(){ return 25 + bnFloorNumCapped(bnMulNum(state.flowers || BN_ZERO, 0.25), DBL_MAX); }
   function beeEffCap(){ return Math.max(0, Math.min(beeCap(), beeFlowerCap())); }
   function beeGrow(dt){
     var b = state.bee;
-    if(!b || !(state.flowers > 0)) return;
+    if(!b || bnCmp(state.flowers || BN_ZERO, BN_ZERO) <= 0) return;
     var cap = beeEffCap();
     if(!(cap > 0) || b.bees >= cap) return;
     var room = cap - b.bees;
@@ -198,17 +214,24 @@
        the garden timers is a duration discount baked in when
        each timer starts (see beeTimerDivisor), so there is
        nothing per-tick to settle here. */
-    /* alpha.77: the accumulator and the click counters
-       saturate (dblAddSat) — an Infinity rate here used to
-       bank Infinity taps, which exported the click counters
-       as null. taps stays a finite double, so bnMulNum below
-       keeps working at any magnitude. */
+    /* alpha.77: the accumulator saturates (dblAddSat) — an
+       Infinity rate here used to bank Infinity taps, which
+       exported the click counters as null. taps stays a
+       finite double, so bnMulNum below keeps working at any
+       magnitude. alpha.83: the counters themselves are BNs
+       now and take taps through bnAdd (see below). */
     b.autoAcc = dblAddSat(b.autoAcc, n * 0.1 * beeFieldMult('auto') * passiveMult('bee') * dt);
     var taps = Math.floor(b.autoAcc);
     if(taps <= 0) return;
     b.autoAcc -= taps;
-    state.clicks = dblAddSat(state.clicks, taps);
-    state.stats.totalClicks = dblAddSat(state.stats.totalClicks, taps);
+    /* alpha.83: the click counters are BNs now — taps is a
+       finite double by construction (the floor of the
+       dblSat-clamped accumulator, so at most DBL_MAX), hence
+       bnFromNumber(taps) is the whole conversion and no
+       log-space composition is needed; the alpha.77 dblAddSat
+       on the counters themselves is replaced by bnAdd. */
+    state.clicks = bnAdd(state.clicks || BN_ZERO, bnFromNumber(taps));
+    state.stats.totalClicks = bnAdd(state.stats.totalClicks || BN_ZERO, bnFromNumber(taps));
     gainDew(bnMulNum(clickGain(), taps));
     var steps = Math.min(taps, 6);
     for(var j = 0; j < steps; j++) growStep();
@@ -232,8 +255,8 @@
      five thousand, ×4 at a million. */
   function bloomMult(){
     if(!state.bee) return 1;
-    var lp = state.bee.lifePollinated || 0;
-    return lp > 0 ? 1 + 0.5 * Math.log10(1 + lp) : 1;
+    var ll = bnLog10p1(state.bee.lifePollinated || BN_ZERO);
+    return ll > 0 ? 1 + 0.5 * ll : 1;
   }
   /* One-time blessings widen the same stream multiplicatively:
      each owned 花の供給 blessing (bloom field) multiplies the
@@ -246,11 +269,11 @@
   function beeBoostLog(){
     if(!state.bee) return digPropLogSum('beelog') + vine2LayerLog('bee');
     var L = passiveLog('bee');
-    var off = state.bee.offered || 0;
-    if(off > 0) L += 1.55 * Math.log10(1 + off);
+    var oLogB = bnLog10p1(state.bee.offered || BN_ZERO);
+    if(oLogB > 0) L += 1.55 * oLogB;
     if(beeUnlocked()){
-      var P = state.bee.pollinated || 0;
-      if(P > 0) L += 2.0 * Math.log10(1 + P);
+      var pLogB = bnLog10p1(state.bee.pollinated || BN_ZERO);
+      if(pLogB > 0) L += 2.0 * pLogB;
     }
     /* dig equipment (STAGE 3): equipped beelog properties add
        into this same layer aggregate */
@@ -260,16 +283,36 @@
     L += vine2LayerLog('bee');
     return L;
   }
+  /* alpha.79: a bee-work yield as a BigNumber, composed in log
+     space from the visit count and its double factors. The old
+     code multiplied the factors out as a double and saturated
+     the sum (dblAddSat); composing the product's log keeps the
+     finite range equal (within bn()'s rounding contract) and
+     lets the yield itself pass the old double ceiling. A zero
+     or non-positive factor yields zero, as the old product did. */
+  function beeYieldBN(base, fs){
+    if(!(base > 0)) return BN_ZERO;
+    var L = Math.log10(base);
+    for(var i = 0; i < fs.length; i++){
+      if(!(fs[i] > 0)) return BN_ZERO;
+      if(!isFinite(fs[i])){ bnNonFiniteDrops++; return BN_ZERO; }
+      L += Math.log10(fs[i]);
+    }
+    return bnFromLog10(L);
+  }
   function beeWork(dt){
     var b = state.bee;
     if(!b) return;
     var a = beeAllocCounts();
     var demG = (a.gather || 0) * dt, demP = (a.pollinate || 0) * dt;
     var dem = demG + demP;
-    if(dem > 0 && b.unpollinated > 0){
-      var sc = Math.min(1, b.unpollinated / dem);
+    if(dem > 0 && bnCmp(b.unpollinated || BN_ZERO, BN_ZERO) > 0){
+      /* the demand scale factor, read off the pool's log so the
+         pool itself is never materialised as a double */
+      var unLog = bnLog10(b.unpollinated), demLog = Math.log10(dem);
+      var sc = unLog >= demLog ? 1 : Math.pow(10, unLog - demLog);
       var vG = demG * sc, vP = demP * sc;
-      b.unpollinated -= (vG + vP);
+      b.unpollinated = bnSub(b.unpollinated, bnFromNumber(vG + vP));
       /* 蜂の種 lifts the honey take itself; the extra honey then
          flows into 蜜の加護 through offering, as designed. The
          蜂 harvest passive frames the bees' whole work rate —
@@ -279,18 +322,18 @@
       /* vine2 (beta.16): the bee family's thin-and-wide honey and
          pollination channels multiply their own side's yield,
          beside the field / seed / passive factors already here */
-      /* alpha.77: honey / pollinated / lifePollinated accumulate
-         through dblAddSat — all three are read back through
-         log10(1 + x) (beeBoostLog, bloomMult, honeyBuffMult) or
-         spent in bounded amounts, so the saturated ceiling is
-         the finite continuation; the pre-fix Infinity exported
-         as null and re-broke production on the next tick. */
-      b.honey = dblAddSat(b.honey, vG * beeFieldMult('gather') * seedMult('bee') * passiveMult('bee') * spBeeGatherMult() * vine2ChanMult('bee', 'honey'));
-      var gainP = vP * beeFieldMult('pollinate') * passiveMult('bee') * vine2ChanMult('bee', 'poll');
-      b.pollinated = dblAddSat(b.pollinated, gainP);
+      /* alpha.79: honey / pollinated / lifePollinated accumulate
+         as BigNumbers (bnAdd over log-composed yields) — the
+         alpha.77 dblAddSat saturation on these three stocks is
+         retired with the double ceiling itself. All three are
+         read back through log10(1 + x) (beeBoostLog, bloomMult,
+         honeyBuffMult) or spent in bounded amounts. */
+      b.honey = bnAdd(b.honey, beeYieldBN(vG, [beeFieldMult('gather'), seedMult('bee'), passiveMult('bee'), spBeeGatherMult(), vine2ChanMult('bee', 'honey')]));
+      var gainP = beeYieldBN(vP, [beeFieldMult('pollinate'), passiveMult('bee'), vine2ChanMult('bee', 'poll')]);
+      b.pollinated = bnAdd(b.pollinated, gainP);
       /* every pollinated flower also lands in the lifetime total,
          which never resets — it is what bloomMult() reads */
-      b.lifePollinated = dblAddSat(b.lifePollinated, gainP);
+      b.lifePollinated = bnAdd(b.lifePollinated, gainP);
     }
   }
   function checkBeeActive(){
@@ -367,14 +410,16 @@
      that one value instead of multiplying instances together. */
   function honeyBuffLabel(m, s){ return '蜜の加護：全生産 ' + fmtMult(m) + '（あと ' + s + ' 秒）'; }
   function honeyBuffMult(){
-    var off = (state.bee && state.bee.offered) || 0;
+    var off = (state.bee && state.bee.offered) || BN_ZERO;
     /* vine2 (beta.16): the bee family's thin-and-wide blessing
        channel multiplies the multiplier an offering earns */
     /* alpha.77: the product saturates (dblSat) — the buff's
        multiplier is read back through log10 in buffLog, so an
        Infinity here would zero production for the buff's whole
-       duration; offered itself now saturates upstream. */
-    return dblSat(Math.pow(10, 0.78 * Math.log10(1 + off)) * vine2ChanMult('bee', 'hbuff'));
+       duration. alpha.79: offered is a BN now and its log is
+       read through bnLog10p1; the dblSat exit stays, since the
+       buff multiplier itself is a bounded double by design. */
+    return dblSat(pow10Sat(0.78 * bnLog10p1(off)) * vine2ChanMult('bee', 'hbuff'));
   }
   /* β時間加速 (BetaCheat, β only — never port to production):
      the cheat's speed multiplier as a property of the game's
@@ -439,12 +484,13 @@
      bee layer's permanent lift (1.55 x log10(1 + offered) in
      beeBoostLog) is not a buff and is unchanged. */
   function honeyOfflineMult(){
-    var off = (state.bee && state.bee.offered) || 0;
+    var off = (state.bee && state.bee.offered) || BN_ZERO;
     /* the offline half-strength relation is kept against the
        live blessing INCLUDING the beta.16 blessing channel:
        the square root of its (1 + acc) factor */
-    /* alpha.77: saturates like honeyBuffMult (see there). */
-    return dblSat(Math.pow(10, 0.39 * Math.log10(1 + off)) * Math.sqrt(vine2ChanMult('bee', 'hbuff')));
+    /* alpha.77: saturates like honeyBuffMult (see there).
+       alpha.79: the offered log reads through bnLog10p1. */
+    return dblSat(pow10Sat(0.39 * bnLog10p1(off)) * Math.sqrt(vine2ChanMult('bee', 'hbuff')));
   }
   function findHoneyBuff(){
     for(var i = 0; i < activeBuffs.length; i++){ if(activeBuffs[i].honey) return activeBuffs[i]; }
@@ -483,11 +529,21 @@
   function offerHoney(amount){
     var b = state.bee;
     if(!b || !beeUnlocked()) return;
-    var H = Math.min(Math.floor(b.honey || 0), amount);
-    if(H <= 0) return;
-    b.honey -= H;
-    b.offered = dblAddSat(b.offered, H);
-    var fullOffering = H >= 100;
+    /* alpha.79: the offering moves in BN — the amount taken is
+       the honey stock's integer part, capped by the requested
+       amount (100 from the button, Infinity for 全部捧げる);
+       the alpha.77 dblAddSat on offered is retired with the
+       stock's BN conversion. */
+    var avail = bnFloor(b.honey || BN_ZERO);
+    var H = avail;
+    if(isFinite(amount)){
+      var amtBN = bnFromNumber(Math.max(0, Math.floor(amount)));
+      if(bnCmp(avail, amtBN) > 0) H = amtBN;
+    }
+    if(bnCmp(H, BN_ZERO) <= 0) return;
+    b.honey = bnSub(b.honey, H);
+    b.offered = bnAdd(b.offered, H);
+    var fullOffering = bnCmp(H, bnFromNumber(100)) >= 0;
     var mult = honeyBuffMult();
     collapseHoneyBuffs();
     var existing = findHoneyBuff();
@@ -501,13 +557,13 @@
         labelFn: honeyBuffLabel });
     }
     if(fullOffering){
-      toast('蜂蜜を捧げた <b>蜜の加護 ' + fmtMult(mult) + '</b>（5分）／捧げた累計 ' + fmt(Math.floor(b.offered)) + ' 個', 'ntBeeOp');
+      toast('蜂蜜を捧げた <b>蜜の加護 ' + fmtMult(mult) + '</b>（5分）／捧げた累計 ' + fmt(bnFloor(b.offered)) + ' 個', 'ntBeeOp');
       say('蜂蜜を捧げたわ。森が甘く光ってる……この加護と、捧げ物の積み重ねが、森を底上げするの。');
     }else if(existing){
-      toast('蜂蜜を捧げた（累計 ' + fmt(Math.floor(b.offered)) + ' 個）<b>蜜の加護 ' + fmtMult(mult) + '</b> に育ったけれど、100個未満だから加護の残り時間は延びていないわ', 'ntBeeOp');
+      toast('蜂蜜を捧げた（累計 ' + fmt(bnFloor(b.offered)) + ' 個）<b>蜜の加護 ' + fmtMult(mult) + '</b> に育ったけれど、100個未満だから加護の残り時間は延びていないわ', 'ntBeeOp');
       say('少しだけ捧げたわ。積み重ねにはなったけれど、加護の時間を延ばすには100個まとめて捧げてちょうだい。');
     }else{
-      toast('蜂蜜を捧げた（累計 ' + fmt(Math.floor(b.offered)) + ' 個）100個未満だから、蜜の加護はまだ付いていないわ', 'ntBeeOp');
+      toast('蜂蜜を捧げた（累計 ' + fmt(bnFloor(b.offered)) + ' 個）100個未満だから、蜜の加護はまだ付いていないわ', 'ntBeeOp');
       say('少しだけ捧げたわ。積み重ねにはなったけれど、蜜の加護が付くのは100個まとめて捧げたときよ。');
     }
     chime();
@@ -552,7 +608,7 @@
     b.swarmLatch = bought;
     notifyNew('bee:' + f.id, '分蜂「' + f.name + '」');
     toast('分蜂が起きたわ <b>巣 +1</b>・分野「' + f.name + '」が開けた（' + f.desc + '）', 'ntSwarm');
-    say('分蜂よ、{PlayerName}！ 巣が分かれて、新しい分野「' + f.name + '」が育ち始めたわ。');
+    say('分蜂よ、{PlayerName}！ 巣が分かれて、新しい分野「' + f.name + '」が育ち始めたわ。', 'swarm');
     fanfare();
     /* no recursion, no chaining: one swarm opens exactly one field */
   }
@@ -592,20 +648,20 @@
     var a = b.alloc || { gather:0, pollinate:0, auto:0 };
     var pct = beeAllocPct();
     var effCap = beeEffCap();
-    $('stPollinated').textContent = fmt(Math.floor(b.pollinated || 0));
+    $('stPollinated').textContent = fmt(bnFloor(b.pollinated || BN_ZERO));
     var nt = $('beeNew');
     if(nt) nt.style.display = (state.news && state.news['bee']) ? '' : 'none';
     var sumEl = $('beeSummary');
-    if(sumEl) sumEl.textContent = '蜂 ' + fmt(Math.floor(b.bees)) + ' / ' + fmt(effCap) + ' 匹（巣 ' + (b.hives || 1) + '・受け入れ容量は巣 ' + fmt(beeCap()) + ' と咲いた花 ' + fmt(Math.floor(state.flowers || 0)) + ' 輪から）' + (Math.floor(b.bees) < effCap ? '・蜂は花に集まって自動で増えているわ' : '') + '／未受粉の花 ' + fmt(Math.floor(b.unpollinated || 0)) + ' 輪／受粉した花 ' + fmt(Math.floor(b.pollinated || 0)) + ' 輪／蜂蜜 ' + fmt(Math.floor(b.honey || 0)) + ' 個';
+    if(sumEl) sumEl.textContent = '蜂 ' + fmt(Math.floor(b.bees)) + ' / ' + fmt(effCap) + ' 匹（巣 ' + (b.hives || 1) + '・受け入れ容量は巣 ' + fmt(beeCap()) + ' と咲いた花 ' + fmt(bnFloor(state.flowers || BN_ZERO)) + ' 輪から）' + (Math.floor(b.bees) < effCap ? '・蜂は花に集まって自動で増えているわ' : '') + '／未受粉の花 ' + fmt(bnFloor(b.unpollinated || BN_ZERO)) + ' 輪／受粉した花 ' + fmt(bnFloor(b.pollinated || BN_ZERO)) + ' 輪／蜂蜜 ' + fmt(bnFloor(b.honey || BN_ZERO)) + ' 個';
     var boostEl = $('beeBoostInfo');
     if(boostEl){
-      var pLog = (b.pollinated || 0) > 0 ? 2.0 * Math.log10(1 + b.pollinated) : 0;
-      var oLog = (b.offered || 0) > 0 ? 1.55 * Math.log10(1 + b.offered) : 0;
-      boostEl.textContent = '蜂の力：全生産 ×' + fmt(bnFromLog10(beeBoostLog())) + '（受粉の蓄え ×' + fmt(bnFromLog10(pLog)) + ' ＋ 捧げ物の常駐 ×' + fmt(bnFromLog10(oLog)) + '・捧げた累計 ' + fmt(Math.floor(b.offered || 0)) + ' 個）';
+      var pLog = 2.0 * bnLog10p1(b.pollinated || BN_ZERO);
+      var oLog = 1.55 * bnLog10p1(b.offered || BN_ZERO);
+      boostEl.textContent = '蜂の力：全生産 ×' + fmt(bnFromLog10(beeBoostLog())) + '（受粉の蓄え ×' + fmt(bnFromLog10(pLog)) + ' ＋ 捧げ物の常駐 ×' + fmt(bnFromLog10(oLog)) + '・捧げた累計 ' + fmt(bnFloor(b.offered || BN_ZERO)) + ' 個）';
     }
     var lifeEl = $('beeLifeInfo');
     if(lifeEl){
-      lifeEl.textContent = '生涯の受粉：' + fmt(Math.floor(b.lifePollinated || 0)) + ' 輪（自然転輪でも残る累計）・開花のたびに未受粉の花が増える量 ×' + (bloomMult() * onceBloomMult()).toFixed(2);
+      lifeEl.textContent = '生涯の受粉：' + fmt(bnFloor(b.lifePollinated || BN_ZERO)) + ' 輪（自然転輪でも残る累計）・開花のたびに未受粉の花が増える量 ×' + (bloomMult() * onceBloomMult()).toFixed(2);
     }
     BEE_JOBS.forEach(function(job){
       var el = $('beeN_' + job);
@@ -642,9 +698,9 @@
     var bh = $('beeBulkHint');
     if(bh) bh.style.display = bulkUnlB ? 'none' : '';
     var o1 = $('beeOffer100');
-    if(o1) o1.disabled = Math.floor(b.honey || 0) < 100;
+    if(o1) o1.disabled = bnCmp(b.honey || BN_ZERO, bnFromNumber(100)) < 0;
     var o2 = $('beeOfferAll');
-    if(o2) o2.disabled = Math.floor(b.honey || 0) < 1;
+    if(o2) o2.disabled = bnCmp(b.honey || BN_ZERO, bnFromNumber(1)) < 0;
     var fi = $('beeFieldInfo');
     if(fi){
       var owned = beeFieldCount();

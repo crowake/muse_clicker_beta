@@ -69,7 +69,10 @@
     if(!type) return false;
     addSeedStock(type, -1);
     b.groves.push({ t: type, u: Date.now() + BIRD_GROVE_MS });
-    b.carried = (b.carried || 0) + 1;
+    /* alpha.80: carried is a BN now; a trip is still exactly
+       one whole seed (the multipliers act on the trip RATE via
+       carryAcc, never on the count itself) */
+    b.carried = bnAdd(b.carried || BN_ZERO, bnFromNumber(1));
     notifyNew('bird:grove', '遠方の株');
     return true;
   }
@@ -96,14 +99,26 @@
        song, carrying and the distant groves' work. vine2
        (beta.16): the bird family's thin-and-wide work channel
        joins this same whole-category factor */
-    var bMult = seedMult('bird') * passiveMult('bird') * vine2ChanMult('bird', 'work');
-    /* chirping accumulates with the flock. alpha.77: both
-       accumulations saturate at the double ceiling (dblAddSat)
-       — song is read back only through log10(1 + song), so the
-       saturated value is the finite continuation of the same
-       curve, where the pre-fix Infinity poisoned birdBoostLog
-       and vinePoints and zeroed all production. */
-    b.song = dblAddSat(b.song, n * dt * bMult);
+    var seedBirdMult = seedMult('bird');
+    var chanBirdMult = vine2ChanMult('bird', 'work');
+    var bMult = seedBirdMult * passiveMult('bird') * chanBirdMult;
+    /* chirping accumulates with the flock. alpha.80
+       (numeric-core Phase 2, bird flight): song is a BigNumber
+       now, and the supply is composed IN LOG SPACE — the
+       bounded double factors (flock × seconds, seedMult, the
+       vine2 work channel) form the base, and the bird harvest
+       passive joins as its log (passiveLog('bird')) through
+       bnMulLog, never materialising as a double. This replaces
+       the alpha.77 dblAddSat saturation on this site (the
+       pre-fix Infinity here poisoned birdBoostLog and
+       vinePoints and zeroed all production): in the finite
+       range the value matches the old product (within bn()'s
+       mantissa-rounding contract), and past the old double
+       ceiling the stock simply keeps growing as a BN.
+       carryAcc below stays the bounded double accumulator it
+       has always been (sanitize caps it at 1e9), still fed by
+       the materialised bMult through dblAddSat. */
+    b.song = bnAdd(b.song || BN_ZERO, bnMulLog(bnFromNumber(n * dt * seedBirdMult * chanBirdMult), passiveLog('bird')));
     /* seed carrying spends flock-time; the tree wing halves the trip */
     b.carryAcc = dblAddSat(b.carryAcc, n * dt * (state.tree.bd_carry ? 2 : 1) * bMult);
     while(b.carryAcc >= BIRD_CARRY_SECONDS){
@@ -114,11 +129,11 @@
   function birdBoostLog(){
     if(!state.bird) return digPropLogSum('birdlog') + vine2LayerLog('bird');
     var L = passiveLog('bird');
-    var car = state.bird.carried || 0;
-    if(car > 0) L += BIRD_CARRIED_LOG * Math.log10(1 + car);
+    var car = state.bird.carried || BN_ZERO;
+    if(bnCmp(car, BN_ZERO) > 0) L += BIRD_CARRIED_LOG * bnLog10p1(car);
     if(birdUnlocked()){
-      var S = state.bird.song || 0;
-      if(S > 0) L += BIRD_SONG_LOG * Math.log10(1 + S) * (state.tree.bd_song ? 1.5 : 1);
+      var S = state.bird.song || BN_ZERO;
+      if(bnCmp(S, BN_ZERO) > 0) L += BIRD_SONG_LOG * bnLog10p1(S) * (state.tree.bd_song ? 1.5 : 1);
     }
     /* dig equipment (STAGE 3): equipped birdlog properties add
        into this same layer aggregate */
@@ -146,18 +161,18 @@
     if(tile) tile.style.display = unl ? '' : 'none';
     if(!unl) return;
     var b = state.bird;
-    $('stSong').textContent = fmt(Math.floor(b.song || 0));
+    $('stSong').textContent = fmt(bnFloor(b.song || BN_ZERO));
     var birdPaneVis = !!force || paneOpen('bird');
     if(birdPaneVis){
       var nt = $('birdNew');
       if(nt) nt.style.display = (state.news && state.news['bird']) ? '' : 'none';
       var gv = activeGroves(Date.now());
       var sumEl = $('birdSummary');
-      if(sumEl) setTxtIf(sumEl, '鳥 ' + fmt(Math.floor(b.birds || 0)) + ' / ' + fmt(birdCap()) + ' 羽（受け入れは育っている株の数で決まるわ）' + (Math.floor(b.birds || 0) < birdCap() ? '・鳥は実りに誘われて自動で集まっているわ' : '') + '／遠方の株 ' + gv + ' / ' + groveCap() + '／さえずりの蓄積 ' + fmt(Math.floor(b.song || 0)) + '／生涯で運んだ種 ' + fmt(Math.floor(b.carried || 0)) + ' 個');
+      if(sumEl) setTxtIf(sumEl, '鳥 ' + fmt(Math.floor(b.birds || 0)) + ' / ' + fmt(birdCap()) + ' 羽（受け入れは育っている株の数で決まるわ）' + (Math.floor(b.birds || 0) < birdCap() ? '・鳥は実りに誘われて自動で集まっているわ' : '') + '／遠方の株 ' + gv + ' / ' + groveCap() + '／さえずりの蓄積 ' + fmt(bnFloor(b.song || BN_ZERO)) + '／生涯で運んだ種 ' + fmt(bnFloor(b.carried || BN_ZERO)) + ' 個');
       var boostEl = $('birdBoostInfo');
       if(boostEl){
-        var sLog = (b.song || 0) > 0 ? BIRD_SONG_LOG * Math.log10(1 + b.song) * (state.tree.bd_song ? 1.5 : 1) : 0;
-        var cLog = (b.carried || 0) > 0 ? BIRD_CARRIED_LOG * Math.log10(1 + b.carried) : 0;
+        var sLog = bnCmp(b.song || BN_ZERO, BN_ZERO) > 0 ? BIRD_SONG_LOG * bnLog10p1(b.song || BN_ZERO) * (state.tree.bd_song ? 1.5 : 1) : 0;
+        var cLog = bnCmp(b.carried || BN_ZERO, BN_ZERO) > 0 ? BIRD_CARRIED_LOG * bnLog10p1(b.carried || BN_ZERO) : 0;
         setTxtIf(boostEl, '鳥の力：全生産 ×' + fmt(bnFromLog10(birdBoostLog())) + '（さえずり ×' + fmt(bnFromLog10(sLog)) + ' ＋ 運んだ種の常駐 ×' + fmt(bnFromLog10(cLog)) + '）・遠方の株は運んだ種の種類の力で生産に数えられ、実ると同じ種類の種を ' + seedGainBoosted(groveReturnCount()) + ' 個返すわ・仕事を任せられる鳥は ' + birdIndividualCount() + ' 羽（実績と恵みで増えるわ）');
       }
     }

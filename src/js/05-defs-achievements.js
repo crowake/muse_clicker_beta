@@ -1,10 +1,10 @@
 "use strict";
   var ACH_CATS = [
-    { id:'click', label:'指先', medal:'✦', metric:function(s){ return s.stats.totalClicks; },
+    { id:'click', label:'指先', medal:'✦', metric:function(s){ return s.stats ? bnFloorNumCapped(s.stats.totalClicks || BN_ZERO, 1000000000000) : 0; },
       steps:[1,50,100,250,500,1000,2500,5000,10000,25000,50000,100000,250000,500000,1000000,2500000,5000000,10000000,25000000,50000000,100000000,250000000,500000000,1000000000,2500000000,5000000000,10000000000,25000000000,50000000000,100000000000],
       names:['はじめの一触れ','指先の慣れ','森の顔なじみ','休みない指','蔦を呼ぶ手','千回の挨拶','森の常連','鼓動のリズム','万の指さき','絡まる運命','指先の達人','森と一心同体','十万の絆','伝説の庭師','森そのもの','二百五十万の鼓動','五百万の絆','千万の指さき','二千五百万の森羅','五千万の天蓋','一億の触れ合い','二億五千万の鼓動','五億の絆','十億の指さき','二十五億の森羅','五十億の天蓋','百億の触れ合い','二百五十億の鼓動','五百億の絆','千億の森'],
       bonus:{type:'click', pct:2}, unit:'タップ' },
-    { id:'flower', label:'開花', medal:'❀', metric:function(s){ return s.stats.totalFlowers; },
+    { id:'flower', label:'開花', medal:'❀', metric:function(s){ return s.stats ? bnFloorNumCapped(s.stats.totalFlowers || BN_ZERO, 1000000000) : 0; },
       steps:[1,10,25,50,100,200,350,500,750,1000,1500,2500,4000,6000,10000,15000,25000,40000,60000,100000,150000,250000,400000,600000,1000000,1500000,2500000,4000000],
       names:['最初の一輪','小さな花壇','花ざかり','小径の彩り','百輪の庭','香りの森','花の絨毯','五百輪の祝祭','花吹雪','千輪万花','花の海','咲き誇る森','四千の花冠','花園の主','万花繚乱','花の星海','二万五千の祝祭','花の大河','六万輪の森羅','十万輪の極み','花の天蓋','二十五万輪の繚乱','四十万輪の祝祭','六十万輪の星海','百万輪の繚乱','百五十万輪の大河','二百五十万輪の森羅','四百万輪の極み'],
       bonus:{type:'flower', pct:3}, unit:'輪' },
@@ -51,7 +51,7 @@
       names:['初めての兆し','兆しの常連','森の気まぐれ','兆しに愛されて','運命の庭','兆しの主'],
       bonus:{type:'all', pct:1}, unit:'回' },
     { id:'reach', label:'到達', medal:'🌄', logMetric:true,
-      metric:function(s){ return s.stats.maxRunLog || 0; },
+      metric:function(s){ return maxRunLogOf(s.stats); },
       steps:[17,50,100,125,150,175,200,225,250,308],
       names:['上限を押し上げた者','上限の彼方に立つ者','果実園に届く者','区画を拓く者','鳥の帯に届く者','畑を押し広げる者','蔦の帯に届く者','畑を完成させる者','臨界に立つ者','旧き天井に届く者'],
       rewards:['報酬：上限突破（上限拡張＋全生産 ×5）','報酬：上限突破・弐（上限拡張＋全生産 ×25）','到達の証','報酬：上限突破・参（上限拡張＋全生産 ×125）・果実園の区画 +1','到達の証','報酬：果実園の区画 +1','到達の証','報酬：果実園の区画 +1','到達の証','到達の証'],
@@ -86,7 +86,7 @@
       steps:[1],
       names:['限界を超えた者'],
       bonus:{type:'all', pct:3}, unit:'回' },
-    { id:'bee', label:'蜂', medal:'🐝', metric:function(s){ return Math.floor((s.bee && s.bee.offered) || 0); },
+    { id:'bee', label:'蜂', medal:'🐝', metric:function(s){ return s.bee ? bnFloorNumCapped(s.bee.offered || BN_ZERO, 1000000000) : 0; },
       steps:[100,1000,5000,10000,50000,100000,500000,1000000,5000000,10000000,50000000,100000000,500000000,1000000000],
       names:['初めての捧げ物','蜜の小川','蜜の泉','蜜の大河','蜜の湖','蜜の海','蜜の星海','百万の捧げ物','蜜の森羅','蜜の天蓋','五千万の蜜','一億の捧げ物','蜜の円環','十億の蜜の極み'],
       bonus:{type:'all', pct:2}, unit:'個（捧げた蜂蜜・累計）' },
@@ -119,7 +119,7 @@
       names:['最初の一掘り','根の届く深さ','五段の闇','十段の深み','二十段の底','深まる根路','五十段の深淵','七十五段の闇底','百段の到達者','百五十段の底','二百五十段の深淵','四百段の底知れず','七百段の闇','千段の深淵'],
       rewards:[null,null,null,null,null,null,null,null,'報酬：発掘の深さの「最深部への自動追従」が解放（全生産 +2%）',null,null,null,null,null],
       bonus:{type:'all', pct:2}, unit:'段（実際に掘った最も深い階層）' },
-    { id:'bird', label:'鳥', medal:'🐦', metric:function(s){ return Math.floor((s.bird && s.bird.carried) || 0); },
+    { id:'bird', label:'鳥', medal:'🐦', metric:function(s){ return s.bird ? bnFloorNumCapped(s.bird.carried || BN_ZERO, 1000000000) : 0; },
       steps:[1,3,5,10,20,40,80,150,300],
       names:['最初の一粒','三粒の旅','五粒の便り','十粒の広がり','種の小径','種の大河','種の星屑','種の森羅','三百粒の世界'],
       rewards:[null,null,null,null,'報酬：仕事を任せられる鳥 +1羽','報酬：増殖の実りが 2個 に増加','報酬：仕事を任せられる鳥 +1羽・増殖の間隔が 4分 に短縮','報酬：仕事を任せられる鳥 +1羽・遠方の株の返却が 3個 に増加','報酬：遠方の株の返却が 4個 に増加'],
@@ -134,7 +134,7 @@
       names:['改良のはじまり','品種の手入れ','改良の腕前','千の実りの工夫','改良の達人','品種の匠','十万の改良','改良の森羅','百万の品種改良'],
       rewards:['報酬：改良効率 +5%（直接・作成で得る改良pt ×1.05）','報酬：増殖 +5%（増殖の間隔が別枠で短縮）','報酬：作成効率 +5%（作成で得る改良pt の換算 ×1.05）','報酬：改良効率 累計+10%','報酬：増殖 累計+10%','報酬：作成効率 累計+10%','報酬：改良効率 累計+15%','報酬：増殖 累計+15%','報酬：作成効率 累計+15%'],
       bonus:{type:'all', pct:0}, unit:'pt（累計改良pt）' },
-    { id:'vine', label:'巡る蔦', medal:'🍃', metric:function(s){ return Math.floor((s.vine && s.vine.woven) || 0); },
+    { id:'vine', label:'巡る蔦', medal:'🍃', metric:function(s){ return s.vine ? bnFloorNumCapped(s.vine.woven || BN_ZERO, 1000000000) : 0; },
       steps:[100,500,1000,2500,5000,10000,25000,50000,100000,250000],
       names:['百の巡り','五百の巡り','千の巡り','蔦の小径','蔦の大河','万の巡り','蔦の森羅','五万の巡り','十万の巡り','蔦の天蓋'],
       bonus:{type:'all', pct:2}, unit:'（生涯で巡らせた蔦）' },
@@ -155,13 +155,19 @@
        doAscend) — the reward text and the grant announcement
        below say both halves. Condition, pct:0 and the total
        achievement count are unchanged. */
-    { id:'replant', label:'植え継ぎ', medal:'🌼', metric:function(s){ var v2 = s.vine2 || {}; return Math.floor((v2.tapBank || 0) + (v2.growth || 0)); },
+    { id:'replant', label:'植え継ぎ', medal:'🌼', metric:function(s){ var v2 = s.vine2 || {}; return bnFloorNumCapped(bnAdd(bnFromNumber(v2.tapBank || 0), v2.growth || BN_ZERO), 1e9); },
       steps:[4500],
       names:['巡りの植え継ぎ'],
       rewards:['報酬：果樹園で「前回の構成で植える」が解放（転輪時の植え付け構成を記憶し、在庫の範囲で一括で植え直せる）。さらに、転輪しても育成中の株がそのまま残る'],
       bonus:{type:'all', pct:0}, unit:'m（巡る蔦の総延長）' },
     /* 天井ツリー廃止（beta.3）に伴い ceiltree は数えない */
-    { id:'tree', label:'ツリー', medal:'🌲', metric:function(s){ var n = 0; [s.tree, s.mtree, s.evtree].forEach(function(t){ if(t) for(var k in t){ if(t[k]) n++; } }); return n; },
+    /* alpha.87: ownership unified into s.primal, but this metric
+       keeps counting exactly what it counted before — the root
+       tree, the legacy evtree map, and the MTREE-origin nodes of
+       the unified tree. The ptree-origin nodes were never counted
+       here, so counting them now would silently move every
+       player's progress; revisiting that is a design-phase call. */
+    { id:'tree', label:'ツリー', medal:'🌲', metric:function(s){ var n = 0; [s.tree, s.evtree].forEach(function(t){ if(t) for(var k in t){ if(t[k]) n++; } }); if(s.primal) for(var pk in s.primal){ if(s.primal[pk] && MTREE_BY_ID[pk]) n++; } return n; },
       steps:[1,5,10,20,35,50,65,80,90,98],
       names:['最初の枝','五つの枝','十の枝ぶり','二十の枝','大樹の姿','半ばの樹冠','大樹の森羅','八十の枝','樹冠の極み','全ての枝'],
       bonus:{type:'all', pct:2}, unit:'ノード解放' },

@@ -131,10 +131,10 @@
   }
   function mtreeExpBoost(){
     var e = 0;
-    if(state.mtree){
-      if(state.mtree.m_exp1) e += 0.008;
-      if(state.mtree.m_exp2) e += 0.015;
-      if(state.mtree.m_exp3) e += 0.02;
+    if(state.primal){
+      if(state.primal.m_exp1) e += 0.008;
+      if(state.primal.m_exp2) e += 0.015;
+      if(state.primal.m_exp3) e += 0.02;
     }
     return e;
   }
@@ -144,21 +144,36 @@
   function prodLogBoost(){
     var L = 0;
     L += achLogBonus();
-    if(state.mtree){
-      if(state.mtree.m_seed) L += Math.log10(3);
-      if(state.mtree.m_prod1) L += 20;
-      if(state.mtree.m_prod2) L += 60;
-      if(state.mtree.m_prod3) L += 150;
+    if(state.primal){
+      if(state.primal.m_seed) L += Math.log10(3);
+      if(state.primal.m_prod1) L += 20;
+      if(state.primal.m_prod2) L += 60;
+      if(state.primal.m_prod3) L += 150;
     }
-    /* 原初掌握 (ptree): log-adds and all-production multipliers
-       fold into this same log-space aggregate, keyed on
-       state.ptree ownership — no new formula, no new system. */
-    if(state.ptree){
-      for(var pti = 0; pti < PTREE.length; pti++){
-        var ptn = PTREE[pti];
-        if(!state.ptree[ptn.id]) continue;
+    /* 原初掌握： the unified tree's log-adds and all-production
+       multipliers fold into this same log-space aggregate, keyed
+       on state.primal ownership — no new formula, no new system.
+       Only the ptree-origin nodes carry log / mult fields, so
+       walking PRIMAL here adds exactly what the old PTREE walk
+       added. */
+    if(state.primal){
+      for(var pti = 0; pti < PRIMAL.length; pti++){
+        var ptn = PRIMAL[pti];
+        if(!state.primal[ptn.id]) continue;
         if(ptn.log) L += ptn.log;
         if(ptn.mult) L += Math.log10(ptn.mult);
+      }
+    }
+    /* repeatable nodes (the alpha.87 standard): their effect is
+       computed from the level every time — repeatEffectAt applies
+       the declared curve and soft cap — so this fold is a pure
+       function of state.primalLv and cannot drift. */
+    if(state.primalLv){
+      for(var rpi = 0; rpi < PRIMAL.length; rpi++){
+        var rpn = PRIMAL[rpi];
+        if(!rpn.repeat) continue;
+        var rlv = state.primalLv[rpn.id] || 0;
+        if(rlv > 0) L += repeatEffectAt(rpn, rlv);
       }
     }
     /* vine2 （巡る蔦フェーズ基盤）: its permanent buffs fold into

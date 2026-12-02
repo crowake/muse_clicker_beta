@@ -1,6 +1,36 @@
 "use strict";
   /* ================= state ================= */
-  function defaultBee(){ return { started:false, hives:1, bees:0, alloc:{ gather:0, pollinate:0, auto:0 }, autoAcc:0, unpollinated:0, pollinated:0, lifePollinated:0, honey:0, offered:0, fields:{}, swarms:0, freeHives:0, swarmLatch:0 }; }
+  /* alpha.79 (numeric-core Phase 2, bee flight): the five VALUE
+     stocks of the bee garden — unpollinated / pollinated /
+     lifePollinated / honey / offered — are BigNumbers { m, e }
+     now, not plain doubles, so they no longer have the double
+     ceiling (~1.8e308) or its Infinity failure mode. The counts
+     and settings around them (hives / bees / alloc / autoAcc /
+     swarms / freeHives / swarmLatch / fields) stay plain doubles:
+     bounded integers and fractions, classified (b)/(c) in the
+     numeric-core survey. */
+  function defaultBee(){ return { started:false, hives:1, bees:0, alloc:{ gather:0, pollinate:0, auto:0 }, autoAcc:0, unpollinated:{ m:0, e:0 }, pollinated:{ m:0, e:0 }, lifePollinated:{ m:0, e:0 }, honey:{ m:0, e:0 }, offered:{ m:0, e:0 }, fields:{}, swarms:0, freeHives:0, swarmLatch:0 }; }
+  /* One-way load conversion for a bee value stock: a plain
+     number (every save up to production v3.11.2 / alpha.78)
+     converts through toBN at equal value (within bn()'s
+     mantissa-rounding contract); a { m, e } object (alpha.79+)
+     is re-normalised through the same toBN; null / missing /
+     negative / non-finite lands on BN zero — the landing the
+     Tsugumi save's null unpollinated pool needs. */
+  function beeStockBN(v){
+    if(v && typeof v === 'object'){
+      if(typeof v.m === 'number' && isFinite(v.m) && v.m > 0 && isFinite(Number(v.e))) return toBN(v);
+      return { m:0, e:0 };
+    }
+    var n = Number(v);
+    if(isFinite(n) && n > 0) return bnFromNumber(n);
+    return { m:0, e:0 };
+  }
+  function beeStockUsable(v){
+    if(v == null) return false;
+    if(typeof v === 'object') return typeof v.m === 'number' && isFinite(v.m) && isFinite(Number(v.e));
+    return isFinite(Number(v));
+  }
   /* The bee job-split percentages are a PLAYER SETTING, so they are
      kept OUTSIDE state.bee — the per-run garden ascension resets —
      in the permanent-side state.beeCfg, the same separation the
@@ -35,14 +65,21 @@
     var b = defaultBee();
     if(!src || typeof src !== 'object') return b;
     b.started = !!src.started;
-    ['hives','bees','unpollinated','pollinated','lifePollinated','honey','offered','swarms','freeHives','swarmLatch'].forEach(function(k){
+    ['hives','bees','swarms','freeHives','swarmLatch'].forEach(function(k){
       var v = Number(src[k]);
       if(isFinite(v) && v >= 0) b[k] = v;
+    });
+    /* alpha.79: the five value stocks ride the one-way BN
+       conversion (beeStockBN) instead of the numeric coercion
+       above — old double saves and new { m, e } saves both land
+       on the same BN value. */
+    ['unpollinated','pollinated','lifePollinated','honey','offered'].forEach(function(k){
+      b[k] = beeStockBN(src[k]);
     });
     /* saves from before the lifetime pollination total existed seed
        it from the current run's pollinated stock — the one figure
        that proves at least that much lifetime pollination */
-    if(!isFinite(Number(src.lifePollinated))) b.lifePollinated = b.pollinated;
+    if(!beeStockUsable(src.lifePollinated)) b.lifePollinated = { m: b.pollinated.m, e: b.pollinated.e };
     b.hives = Math.max(1, Math.floor(b.hives));
     b.swarms = Math.floor(b.swarms);
     b.freeHives = Math.floor(b.freeHives);
@@ -88,7 +125,7 @@
     if(!b) return true;
     var f = 0;
     if(b.fields) for(var fk in b.fields){ if(b.fields[fk]) f++; }
-    return !b.started && (b.bees || 0) <= 0 && (b.honey || 0) <= 0 && (b.pollinated || 0) <= 0 && (b.lifePollinated || 0) <= 0 && (b.unpollinated || 0) <= 0 && (b.offered || 0) <= 0 && (b.hives || 1) <= 1 && f === 0;
+    return !b.started && (b.bees || 0) <= 0 && bnCmp(b.honey || BN_ZERO, BN_ZERO) <= 0 && bnCmp(b.pollinated || BN_ZERO, BN_ZERO) <= 0 && bnCmp(b.lifePollinated || BN_ZERO, BN_ZERO) <= 0 && bnCmp(b.unpollinated || BN_ZERO, BN_ZERO) <= 0 && bnCmp(b.offered || BN_ZERO, BN_ZERO) <= 0 && (b.hives || 1) <= 1 && f === 0;
   }
   /* ---- per-plot auto-replant config (state.replantCfg, beta.32) --
      The 植え継ぎの掌握 designation, rebuilt from the old single
@@ -139,8 +176,10 @@
      sanitizers coerce every field the way sanitizeBee does, so a
      stale or partial save can never lose or corrupt a layer. */
   function defaultSoil(){ return { started:false, level:0, frac:0, lastAt:0 }; }
-  function defaultBird(){ return { started:false, birds:0, song:0, carried:0, groves:[], carryAcc:0 }; }
-  function defaultVine(){ return { started:false, web:0, woven:0, peak:0 }; }
+  function defaultBird(){ return { started:false, birds:0, song:{ m:0, e:0 }, carried:{ m:0, e:0 }, groves:[], carryAcc:0 }; }
+  /* alpha.81 (numeric-core Phase 2, vine flight): web / woven /
+     peak are BigNumbers { m, e } now, not plain doubles. */
+  function defaultVine(){ return { started:false, web:{ m:0, e:0 }, woven:{ m:0, e:0 }, peak:{ m:0, e:0 } }; }
   /* vine2 （巡る蔦フェーズ基盤, STAGE 1): the redesigned vine
      phase's permanent state. growth is the length grown by the new
      system (timer + quest rewards, metres, never reset by
@@ -222,12 +261,22 @@
       { id:'time',    kind:'mult',  name:'成長速度・成熟時間' }
     ]
   };
-  function defaultVine2(){ return { v:3, growth:0, quests:{}, frames:{}, skills:{}, pendingSkill:null, bonusSkill:null, milestonesHit:0, envLog:0, layerLog:{ flower:0, bee:0, bird:0, seed:0, soil:0 }, chan:{ flower:{ bloom:0 }, bee:{ grow:0, poll:0, honey:0, hbuff:0 }, bird:{ work:0, breed:0, craft:0, improve:0 }, seed:{ gain:0, passive:0 }, soil:{ steps:0, time:0 } }, collapsed:{}, selfPow:0, questPow:0, retPow:0, rewardPow:0, eventPower:0, evtBoost:{ dew:0, bloom:0, song:0, sign:0 }, oqFlags:{}, parallelBonus:0, tapBank:0, lastSeg:0, evtBuff:null, evtTimer:0, evtNext:0, evtHistory:[], cycleLog:0, cycleTurns:0 }; }
+  /* alpha.82 (numeric-core Phase 2, vine2 flight): growth is a
+     BigNumber { m, e } now, not a plain double. The log shelves
+     (cycleLog / layerLog / envLog) and tapBank keep their shapes —
+     they are Phase 3 / out-of-scope respectively. */
+  function defaultVine2(){ return { v:3, growth:{ m:0, e:0 }, quests:{}, frames:{}, skills:{}, pendingSkill:null, bonusSkill:null, milestonesHit:0, envLog:0, layerLog:{ flower:0, bee:0, bird:0, seed:0, soil:0 }, chan:{ flower:{ bloom:0 }, bee:{ grow:0, poll:0, honey:0, hbuff:0 }, bird:{ work:0, breed:0, craft:0, improve:0 }, seed:{ gain:0, passive:0 }, soil:{ steps:0, time:0 } }, collapsed:{}, selfPow:0, questPow:0, retPow:0, rewardPow:0, eventPower:0, evtBoost:{ dew:0, bloom:0, song:0, sign:0 }, oqFlags:{}, parallelBonus:0, tapBank:0, lastSeg:0, evtBuff:null, evtTimer:0, evtNext:0, evtHistory:[], cycleLog:0, cycleTurns:0 }; }
   function sanitizeVine2(src, segNow){
     var v2 = defaultVine2();
     var segN = Number(segNow) || 0;
     if(!src || typeof src !== 'object'){ v2.tapBank = segN * 0.03; v2.lastSeg = segN; return v2; }
-    ['growth','envLog','selfPow','questPow','retPow','rewardPow','cycleLog'].forEach(function(k){ var v = Number(src[k]); if(isFinite(v) && v > 0) v2[k] = v; });
+    ['envLog','selfPow','questPow','retPow','rewardPow','cycleLog'].forEach(function(k){ var v = Number(src[k]); if(isFinite(v) && v > 0) v2[k] = v; });
+    /* alpha.82: growth rides the one-way BN conversion
+       (vine2StockBN) instead of the numeric coercion above — old
+       double saves and new { m, e } saves both land on the same
+       BN value, and a null / broken growth (the Tsugumi extreme
+       save exports it as null) lands on BN zero. */
+    v2.growth = vine2StockBN(src.growth);
     /* beta.19: rewardPow (the repeat-quest reward multiplier's
        raw stack, banked by 陽だまりへ伸びる) rides the same
        never-throw positive read above — a pre-beta.19 save has
@@ -504,7 +553,10 @@
      value is computed from the item's level (see digPropValue), so
      rarity can never affect a value. Equipment, inventory and
      points are permanent: ascension never touches state.dig. */
-  function defaultDig(){ return { v:1, tier:1, depth:1, prog:0, items:[], equipped:[], points:0, slotsBonus:0, totalFound:0, totalDug:0, tierFollow:false, autoFilter: defaultDigFilter() }; }
+  /* alpha.90: prog is a BN { m, e } (see digProgBN below), so
+     the default carries the BN zero shape, like the bee / bird
+     stock defaults. */
+  function defaultDig(){ return { v:1, tier:1, depth:1, prog:{ m:0, e:0 }, items:[], equipped:[], points:0, slotsBonus:0, totalFound:0, totalDug:0, tierFollow:false, autoFilter: defaultDigFilter() }; }
   /* beta.55: the equipment filter shape, shared by the three
      filter systems (display / bulk-select / auto-dismantle).
      Only the auto-dismantle rule is stored (on state.dig, via
@@ -585,6 +637,26 @@
     f.polarity = (src.polarity === 'except') ? 'except' : 'match';
     return f;
   }
+  /* alpha.90: the one-way BN conversion for the survey
+     progress, in the birdStockBN mould — a { m, e } object
+     (new format) is normalised through toBN, a plain number
+     (every save up to alpha.88, production v3.11.2 included)
+     converts through bnFromNumber at equal value, and null /
+     missing / negative / non-finite lands on BN zero. The
+     null case is real: in production the progress itself had
+     overflowed to Infinity (the vine2 strand count it accrues
+     from was infinite there), and JSON writes Infinity as
+     null — that "progress" was never a quantity, so zero is
+     the honest landing, exactly as with the bird stocks. */
+  function digProgBN(v){
+    if(v && typeof v === 'object'){
+      if(typeof v.m === 'number' && isFinite(v.m) && v.m > 0 && isFinite(Number(v.e))) return toBN(v);
+      return { m:0, e:0 };
+    }
+    var n = Number(v);
+    if(isFinite(n) && n > 0) return bnFromNumber(n);
+    return { m:0, e:0 };
+  }
   function sanitizeDig(src, host){
     var d = defaultDig();
     if(!src || typeof src !== 'object') return d;
@@ -615,7 +687,7 @@
        application, so an imported flag without the achievement
        behind it is inert. */
     if(src.tierFollow === true) d.tierFollow = true;
-    var pg = Number(src.prog); if(isFinite(pg) && pg > 0) d.prog = pg;
+    d.prog = digProgBN(src.prog);
     ['points','slotsBonus','totalFound','totalDug'].forEach(function(k){ var v = Math.floor(Number(src[k]) || 0); if(v > 0) d[k] = v; });
     if(Array.isArray(src.items)){
       /* beta.52 (audit B2): uids must stay unique — digItemByUid
@@ -695,15 +767,38 @@
     if(isFinite(la) && la > 0) s.lastAt = la;
     return s;
   }
+  /* alpha.80 (numeric-core Phase 2, bird flight): the one-way
+     BN conversion for the bird value stocks, the bee flight's
+     beeStockBN shape — a { m, e } object (new format) is
+     normalised through toBN, a plain number (old format,
+     production v3.11.2 included) converts through bnFromNumber,
+     and null / missing / negative / non-finite lands on BN
+     zero (the Tsugumi extreme save exports song as null). */
+  function birdStockBN(v){
+    if(v && typeof v === 'object'){
+      if(typeof v.m === 'number' && isFinite(v.m) && v.m > 0 && isFinite(Number(v.e))) return toBN(v);
+      return { m:0, e:0 };
+    }
+    var n = Number(v);
+    if(isFinite(n) && n > 0) return bnFromNumber(n);
+    return { m:0, e:0 };
+  }
   function sanitizeBird(src){
     var b = defaultBird();
     if(!src || typeof src !== 'object') return b;
     b.started = !!src.started;
-    ['birds','song','carried','carryAcc'].forEach(function(k){
+    ['birds','carryAcc'].forEach(function(k){
       var v = Number(src[k]);
       if(isFinite(v) && v > 0) b[k] = v;
     });
-    b.carried = Math.floor(b.carried);
+    /* alpha.80: song / carried ride the one-way BN conversion
+       instead of the numeric coercion above. carried keeps the
+       old load-time floor semantics (the stored value was an
+       integer count; in game it only ever grows by whole +1
+       trips, so the floor is a no-op for well-formed saves of
+       either format). */
+    b.song = birdStockBN(src.song);
+    b.carried = bnFloor(birdStockBN(src.carried));
     if(b.carryAcc > 1e9) b.carryAcc = 1e9;
     if(Array.isArray(src.groves)){
       /* groves are { t: seed type, u: expiry } — a grove grows the
@@ -721,23 +816,127 @@
     }
     return b;
   }
+  /* alpha.81 (numeric-core Phase 2, vine flight): the one-way
+     BN conversion for the vine value stocks, the bee/bird
+     flights' shape — a { m, e } object (new format) is
+     normalised through toBN, a plain number (old format,
+     production v3.11.2 included) converts through bnFromNumber,
+     and null / missing / negative / non-finite lands on BN
+     zero (the Tsugumi extreme save exports all three as null). */
+  function vineStockBN(v){
+    if(v && typeof v === 'object'){
+      if(typeof v.m === 'number' && isFinite(v.m) && v.m > 0 && isFinite(Number(v.e))) return toBN(v);
+      return { m:0, e:0 };
+    }
+    var n = Number(v);
+    if(isFinite(n) && n > 0) return bnFromNumber(n);
+    return { m:0, e:0 };
+  }
+  /* alpha.82 (numeric-core Phase 2, vine2 flight): the one-way
+     BN conversion for vine2.growth, the same shape as
+     beeStockBN / birdStockBN / vineStockBN — a { m, e } object
+     (new format) is normalised through toBN, a plain number (old
+     format, production v3.11.2 included) converts through
+     bnFromNumber, and null / missing / negative / non-finite
+     lands on BN zero. */
+  function vine2StockBN(v){
+    if(v && typeof v === 'object'){
+      if(typeof v.m === 'number' && isFinite(v.m) && v.m > 0 && isFinite(Number(v.e))) return toBN(v);
+      return { m:0, e:0 };
+    }
+    var n = Number(v);
+    if(isFinite(n) && n > 0) return bnFromNumber(n);
+    return { m:0, e:0 };
+  }
+  /* alpha.83 (numeric-core Phase 2, clicks/flowers flight): the
+     one-way BN conversion for the five counter stocks —
+     state.clicks / stats.totalClicks / state.flowers /
+     run.flowers / stats.totalFlowers — the same shape as
+     beeStockBN / birdStockBN / vineStockBN / vine2StockBN: a
+     { m, e } object (new format) is normalised through toBN, a
+     plain number (old format, production v3.11.2 included)
+     converts through bnFromNumber, and null / missing /
+     negative / non-finite lands on BN zero. These counters wear
+     the face of counts, but the bee auto-tap and the
+     production-fed bloom stream pay them BN-scale gains (the
+     Tsugumi save's clicks sit at 3.85e253), so the survey
+     classifies them as (a) value quantities, not (c) integers.
+     Applied in normalizeSave (07-save-load.js), beside the dew
+     conversions — the top-level / run / stats fields have no
+     per-object sanitizer of their own. */
+  function counterStockBN(v){
+    if(v && typeof v === 'object'){
+      if(typeof v.m === 'number' && isFinite(v.m) && v.m > 0 && isFinite(Number(v.e))) return toBN(v);
+      return { m:0, e:0 };
+    }
+    var n = Number(v);
+    if(isFinite(n) && n > 0) return bnFromNumber(n);
+    return { m:0, e:0 };
+  }
+  /* alpha.84 (numeric-core Phase 3, the log-shelf settlement):
+     stats.maxRunDew — the lifetime record of a run's reach.
+     Up to alpha.83 the record was kept as stats.maxRunLog, the
+     log10 of the reached run.dew, in ONE plain double: a log
+     kept that way loses significant digits as it grows (at
+     L = 276,771 the double's ulp leaves only ~10 digits of the
+     reached value). The record now keeps the reached VALUE
+     itself as a BN { m, e } (stats.maxRunDew), and every reader
+     derives the log through maxRunLogOf below. One-way load
+     conversion (applied in normalizeSave, 07-save-load.js):
+     a valid new-format maxRunDew object is normalised through
+     toBN; otherwise an old-format numeric maxRunLog converts
+     through bnFromLog10 — under that helper's contract a
+     non-finite log is dropped to BN zero (counted), never
+     clamped into a plausible amount. Anything else (missing /
+     broken) lands on BN zero. After conversion the old
+     maxRunLog key is deleted, so new saves never write it. */
+  function maxRunStockBN(st){
+    if(st && typeof st === 'object'){
+      var b = st.maxRunDew;
+      if(b && typeof b === 'object' && typeof b.m === 'number' && isFinite(b.m) && b.m > 0 && isFinite(Number(b.e))) return toBN(b);
+      if(typeof st.maxRunLog === 'number') return bnFromLog10(st.maxRunLog);
+    }
+    return { m:0, e:0 };
+  }
+  /* The derived-log reader for the record above: every former
+     stats.maxRunLog site reads through here. For a BN record
+     the log is bnLog10(record), floored at 0 — the old double
+     started at 0 and only ever rose past it (gainDew recorded
+     rl only when it beat the stored value), so a record below
+     1 (log < 0, reachable only from a hand-broken save) reads
+     as 0 exactly as the old initial value did. A stats object
+     that still carries only the legacy number (raw, not yet
+     normalised) reads that number, as the old code did. */
+  function maxRunLogOf(st){
+    if(!st || typeof st !== 'object') return 0;
+    var b = st.maxRunDew;
+    if(b && typeof b === 'object'){
+      var L = bnLog10(b);
+      return (isFinite(L) && L > 0) ? L : 0;
+    }
+    var n = Number(st.maxRunLog);
+    return isFinite(n) ? n : 0;
+  }
   function sanitizeVine(src){
     var v0 = defaultVine();
     if(!src || typeof src !== 'object') return v0;
     v0.started = !!src.started;
-    ['web','woven'].forEach(function(k){
-      var v = Number(src[k]);
-      if(isFinite(v) && v > 0) v0[k] = v;
-    });
+    /* alpha.81: web / woven ride the one-way BN conversion
+       instead of the numeric coercion. */
+    v0.web = vineStockBN(src.web);
+    v0.woven = vineStockBN(src.woven);
     /* beta.18: peak is the run's remembered high-water mark for
        the return acceleration. A stored positive finite peak is
        kept as-is; a missing or broken one is conservatively
        initialised from the CURRENT web only (never from woven —
        woven is a lifetime total, not a single run's reach, and
        must not inflate the mark). Existing web / woven values
-       are never rewritten by this. */
-    var pk = Number(src.peak);
-    v0.peak = (isFinite(pk) && pk > 0) ? pk : (v0.web || 0);
+       are never rewritten by this. alpha.81 keeps this rule
+       exactly, in BN terms: the peak conversion below reads the
+       ALREADY-CONVERTED web (v0.web), so the fallback is the
+       converted current web and nothing else. */
+    var pkBN = vineStockBN(src.peak);
+    v0.peak = bnCmp(pkBN, BN_ZERO) > 0 ? pkBN : { m: v0.web.m, e: v0.web.e };
     return v0;
   }
   /* ---- bird phase state --------------------------------------
@@ -966,7 +1165,8 @@
      schedule (到達実績 +3 / ツリー +2) can never shrink a garden
      that already grew. The achievement side needs no floor of its
      own: checkAchievements re-grants the e125 / e175 / e225 plot
-     achievements from the saved maxRunLog on its first pass, so
+     achievements from the saved max run record (stats.maxRunDew,
+     read through its derived log) on its first pass, so
      plots follow the player's recorded reach retroactively. */
   /* Back-fill for the primal discovery flag: a save written
      before stats.primalDiscovered existed must not lock its
@@ -978,6 +1178,52 @@
     if(d.stats.primalDiscovered) return;
     if(d.stats.primalBought && (d.stats.caps || 0) >= 1) d.stats.primalDiscovered = true;
   }
+  /* One-way unification of the primal ownership maps (alpha.87):
+     the second layer used to keep TWO ownership maps — state.mtree
+     (the list-form mystery tree) and state.ptree (the map-form
+     primal skeleton) — for what is now a single tree. Every truthy
+     key of both legacy maps (and of an already-unified primal map,
+     so re-importing a new save is idempotent) is merged into
+     state.primal; the legacy keys are then dropped and never
+     written back. Ownership is copied verbatim, unknown ids
+     included (they were never validated before and stay inert), so
+     no purchased node — and therefore no effect — can be lost.
+     `raw` is the un-normalised loaded data, because the legacy
+     keys no longer exist on defaultState and never reach `d`. */
+  function migratePrimalUnification(d, raw){
+    if(!d) return;
+    var merged = {};
+    [d.primal, raw && raw.primal, raw && raw.mtree, raw && raw.ptree].forEach(function(src){
+      if(!src) return;
+      for(var k in src){ if(src[k]) merged[k] = true; }
+    });
+    /* a repeatable node standing at level >= 1 IS owned, even if
+       a hand-edited or partial save lost the ownership flag */
+    if(d.primalLv) for(var lk in d.primalLv){ if(d.primalLv[lk] > 0) merged[lk] = true; }
+    d.primal = merged;
+    delete d.mtree;
+    delete d.ptree;
+  }
+  /* Levels of the unified tree's repeatable nodes (alpha.87):
+     state.primalLv[id] holds the level; a missing key means 0,
+     which is what every pre-standard save reads as. Only known
+     repeatable ids survive, values are floored to integers >= 1
+     and clamped to the node's hard cap when it declares one —
+     anything else is dropped rather than carried. */
+  function sanitizePrimalLv(src){
+    var out = {};
+    if(!src || typeof src !== 'object') return out;
+    for(var k in src){
+      var n = PRIMAL_BY_ID[k];
+      if(!n || !n.repeat) continue;
+      var lv = Math.floor(Number(src[k]) || 0);
+      if(!(lv > 0)) continue;
+      if(n.repeat.maxLevel) lv = Math.min(lv, n.repeat.maxLevel);
+      out[k] = lv;
+    }
+    return out;
+  }
+  function primalLevel(id){ return (state.primalLv && state.primalLv[id]) || 0; }
   /* Sanitize for the cap-grant flag: run.capGranted can only stand
      legitimately on a save that bought 原初の恵み — it is set in the
      same breath as the grant and holds the forced-ascension modal's
@@ -1131,7 +1377,7 @@
   function defaultState(){
     return {
       v: 3,
-      dew: { m:0, e:0 }, flowers: 0, clicks: 0, segments: 0,
+      dew: { m:0, e:0 }, flowers: { m:0, e:0 }, clicks: { m:0, e:0 }, segments: 0,
       lv: { power:0, spirit:0, bloom:0, crystal:0, roots:0, dewpot:0, starspirit:0, mycelium:0, sunres:0 },
       once: {},
       ms: {},
@@ -1139,8 +1385,8 @@
       tree: {},
       evtree: {},
       ceiltree: {},
-      mtree: {},
-      ptree: {},
+      primal: {},
+      primalLv: {},
       mystery: 0,
       limitBroken: false,
       migCeilRefundV1: false,
@@ -1166,8 +1412,8 @@
       news: {},
       newsSeen: {},
       newsLog: [],
-      run: { dew: { m:0, e:0 }, flowers: 0, capGranted: false },
-      stats: { totalClicks:0, totalDew:{ m:0, e:0 }, totalFlowers:0, ascensions:0, totalCores:0, playSeconds:0, upgradesBought:0, maxOnceOwned:0, onceBought:0, caps:0, primalDiscovered:false, mysteryTotal:0, eventsSeen:0, alrauneSeen:0, maxRunLog:0, fruits:0, digMaxTier:0 },
+      run: { dew: { m:0, e:0 }, flowers: { m:0, e:0 }, capGranted: false },
+      stats: { totalClicks:{ m:0, e:0 }, totalDew:{ m:0, e:0 }, totalFlowers:{ m:0, e:0 }, ascensions:0, totalCores:0, playSeconds:0, upgradesBought:0, maxOnceOwned:0, onceBought:0, caps:0, primalDiscovered:false, mysteryTotal:0, eventsSeen:0, alrauneSeen:0, maxRunDew:{ m:0, e:0 }, fruits:0, digMaxTier:0 },
       settings: defaultSettings(),
       offlineReport: null,
       rev: 0,

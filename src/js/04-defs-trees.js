@@ -151,11 +151,11 @@
      run production / cap count), so the tree itself is a progress
      marker. Priced in cores like the other first-layer trees. */
   var CEILTREE = [
-    { id:'ceil1', name:'天井の兆し', cost:10, req:[], reveal:function(s){ return (s.stats.maxRunLog || 0) >= 100; }, revealText:'この周回の生産が e100 に届くと姿を見せる',
+    { id:'ceil1', name:'天井の兆し', cost:10, req:[], reveal:function(s){ return maxRunLogOf(s.stats) >= 100; }, revealText:'この周回の生産が e100 に届くと姿を見せる',
       desc:'臨界（e250〜）の加速が緩やかになる。呑まれるまでの猶予が伸びる。' },
-    { id:'ceil2', name:'呑まれ耐性', cost:25, req:['ceil1'], reveal:function(s){ return (s.stats.maxRunLog || 0) >= 200; }, revealText:'この周回の生産が e200 に届くと姿を見せる',
+    { id:'ceil2', name:'呑まれ耐性', cost:25, req:['ceil1'], reveal:function(s){ return maxRunLogOf(s.stats) >= 200; }, revealText:'この周回の生産が e200 に届くと姿を見せる',
       desc:'天井に届いた時の自然転輪で得る森の核が +25% 増える（天井を超えられるようになった後は、天井超えの自然転輪が対象）。' },
-    { id:'ceil3', name:'臨界の実り', cost:40, req:['ceil2'], reveal:function(s){ return (s.stats.maxRunLog || 0) >= 250; }, revealText:'臨界（e250）に届くと姿を見せる',
+    { id:'ceil3', name:'臨界の実り', cost:40, req:['ceil2'], reveal:function(s){ return maxRunLogOf(s.stats) >= 250; }, revealText:'臨界（e250）に届くと姿を見せる',
       desc:'臨界の間、タップの実りが 3 倍になる。荒ぶる森でも指先は実らせる。' },
     { id:'ceil4', name:'天井の実り', cost:60, req:['ceil2'], reveal:function(s){ return (s.stats.caps || 0) >= 1; }, revealText:'初めて天井に届くと姿を見せる',
       desc:'天井に届くたびに得る謎の通貨が +1 増える。天井を超えられるようになった後は、天井超えの自然転輪でも発動する。' },
@@ -201,8 +201,9 @@
      The panel itself exists only after the primal discovery
      (stats.primalDiscovered: the first forced ascension with
      原初の恵み bought). Purchases pay the mystery currency
-     (state.mystery); ownership lives in state.ptree and is never
-     reset, like the root tree. Effects ride the existing safe
+     (state.mystery); ownership lived in state.ptree until
+     alpha.87 unified it into state.primal (see PRIMAL below) and
+     is never reset, like the root tree. Effects ride the existing safe
      paths only: `log` adds into prodLogBoost (log10 space) and
      `mult` folds into the same aggregate as log10(mult) — the
      way the mystery tree's all-production nodes already do.
@@ -230,6 +231,130 @@
     ptree_deep:{x:600,y:110}
   };
   var PTREE_GLYPH = { ptree_entry:'破', ptree_a1:'夢', ptree_b1:'脈', ptree_a2:'芽', ptree_b2:'影', ptree_mid:'蕾', ptree_deep:'心' };
+
+  /* ---- Repeatable (level) nodes: the standard (alpha.87) ----
+     A node may declare `repeat` and become level-based instead of
+     one-shot: it can be bought again and again, each purchase
+     raising its level by 1, and its effect is always computed
+     FROM the level (state.primalLv[id]) — never accumulated — so
+     replays, reloads and migrations cannot drift it.
+     Declaration (see repeatable-node-standard-2026-12-02.md):
+       repeat: {
+         cost:   { curve:'flat'|'linear'|'geo'|'poly', base, step?, ratio?, pow? },
+         effect: { curve:'linear'|'geo'|'diminishing', per, ratio?, decay? },
+         maxLevel: <optional hard cap>,
+         softCap:  { knee, tail }   // optional, effect side only
+       }
+     `cost` on the node itself is the level-1 price and must equal
+     repeatCostAt(node, 0): the fog's path-cost and the detail
+     panel both read it. The soft cap mirrors softCapLogTail
+     (21-fruit-harvest.js): identity up to the knee, then an
+     unbounded natural-log tail — it bends, it never stops. */
+  function repeatCostAt(n, lv){
+    var r = n.repeat;
+    if(!r) return n.cost;
+    var c = r.cost || {}, base = (c.base != null ? c.base : n.cost);
+    switch(c.curve){
+      case 'linear': return Math.ceil(base * (1 + (c.step != null ? c.step : 1) * lv));
+      case 'geo': return Math.ceil(base * Math.pow(c.ratio || 2, lv));
+      case 'poly': return Math.ceil(base * Math.pow(lv + 1, c.pow || 2));
+      default: return base; /* flat */
+    }
+  }
+  function repeatEffectRawAt(n, lv){
+    var r = n.repeat;
+    if(!r || !(lv > 0)) return 0;
+    var e = r.effect || {}, per = e.per || 0;
+    switch(e.curve){
+      case 'geo': { var gr = e.ratio || 1.5; return per * (Math.pow(gr, lv) - 1) / (gr - 1); }
+      case 'diminishing': { var dc = (e.decay != null ? e.decay : 0.8); return per * (1 - Math.pow(dc, lv)) / (1 - dc); }
+      default: return per * lv; /* linear */
+    }
+  }
+  function repeatEffectAt(n, lv){
+    var v = repeatEffectRawAt(n, lv);
+    var sc = n.repeat && n.repeat.softCap;
+    if(sc && v > sc.knee){
+      var tail = sc.tail || 1;
+      v = sc.knee + tail * Math.log(1 + (v - sc.knee) / tail);
+    }
+    return v;
+  }
+  /* Sample nodes for the standard — one per declaration pattern,
+     all with weak placeholder numbers (仮置き). They sit at the
+     tail of the unified chain so every pattern can be compared
+     live in the real UI. The correspondence table lives in
+     repeatable-node-standard-2026-12-02.md. */
+  var PRIMAL_SAMPLE = [
+    { id:'r_lin', name:'巡りの芽', cost:2, desc:'規格見本（直線型）：コストも効果も、レベルと一緒にまっすぐ伸びる。効果：全生産の対数 +0.02／レベル。',
+      repeat:{ cost:{ curve:'linear', base:2, step:1 }, effect:{ curve:'linear', per:0.02 } } },
+    { id:'r_geo', name:'拡がりの芽', cost:3, desc:'規格見本（幾何型）：コストは比1.8で、効果の伸びも比1.15で、だんだん大きくなる。効果：全生産の対数 +0.02 から幾何に伸びる。',
+      repeat:{ cost:{ curve:'geo', base:3, ratio:1.8 }, effect:{ curve:'geo', per:0.02, ratio:1.15 } } },
+    { id:'r_dim', name:'静まる芽', cost:4, desc:'規格見本（逓減型）：効果の伸びは少しずつ静まっていくけれど、止まりはしない。効果：全生産の対数 +0.06 から逓減して伸びる。',
+      repeat:{ cost:{ curve:'geo', base:4, ratio:1.5 }, effect:{ curve:'diminishing', per:0.06, decay:0.85 } } },
+    { id:'r_cap', name:'結びの芽', cost:2, desc:'規格見本（レベルキャップ付き）：レベル10で上限に届く。効果：全生産の対数 +0.03／レベル。',
+      repeat:{ cost:{ curve:'linear', base:2, step:0.5 }, effect:{ curve:'linear', per:0.03 }, maxLevel:10 } },
+    { id:'r_soft', name:'たゆたう芽', cost:3, desc:'規格見本（ソフトキャップ付き）：効果は対数+0.5 を境に、対数の尾を引いて緩やかに伸び続ける。効果：全生産の対数 +0.05／レベル。',
+      repeat:{ cost:{ curve:'geo', base:3, ratio:1.6 }, effect:{ curve:'linear', per:0.05 }, softCap:{ knee:0.5, tail:0.25 } } },
+    { id:'r_free', name:'果てなき芽', cost:1, desc:'規格見本（キャップなし）：上限なく、緩やかなコストで伸び続ける。効果：全生産の対数 +0.01／レベル。',
+      repeat:{ cost:{ curve:'geo', base:1, ratio:1.25 }, effect:{ curve:'linear', per:0.01 } } }
+  ];
+  var PRIMAL_SAMPLE_BY_ID = {};
+  PRIMAL_SAMPLE.forEach(function(n){ PRIMAL_SAMPLE_BY_ID[n.id] = n; });
+
+  /* ---- Unified primal tree (alpha.87): the mystery tree (MTREE,
+     list form) and the primal mastery skeleton (PTREE, map form)
+     used to live side by side — two ownership maps, two panels,
+     and TWO different roads to the same limit break. They are now
+     ONE tree: a single map, a single ownership map (state.primal),
+     a single entry whose purchase is the limit break.
+     The layout is a PROVISIONAL STRAIGHT LINE (あけ, 2026-12-02):
+     every node in prerequisite order on one vertical chain. The
+     map's real structure (branches / radial design) is undecided
+     and belongs to the primal-mastery design phase; nothing here
+     pre-empts it.
+     The chain order is derived from the two existing routes, not
+     invented: the entry first, then the MTREE segment in its
+     definition order (which was already the list's topological
+     order), then the PTREE segment in its map's prerequisite
+     order (entry -> a1 -> b1 -> a2 -> b2 -> mid -> deep), so no
+     existing node's relative order is disturbed. Each node's req
+     is rewritten to the single previous node on the chain: the
+     original multi-parent gates (ptree_mid, m_prod3) are implied
+     transitively, so the chain is a valid refinement of the old
+     partial order and every old ownership set stays meaningful.
+     Node data (name / cost / desc / log / mult) is inherited from
+     the original definitions untouched — costs and effects do not
+     change by a single digit. ---- */
+  var PRIMAL_ORDER = [
+    'ptree_entry',
+    'm_seed', 'm_bee', 'm_replant', 'm_prod1', 'm_core1', 'm_cd1', 'm_cd2', 'm_cd3',
+    'm_exp1', 'm_prod2', 'm_off1', 'm_exp2', 'm_exp3', 'm_core2', 'm_mys', 'm_event1', 'm_prod3',
+    'ptree_a1', 'ptree_b1', 'ptree_a2', 'ptree_b2', 'ptree_mid', 'ptree_deep',
+    'r_lin', 'r_geo', 'r_dim', 'r_cap', 'r_soft', 'r_free'
+  ];
+  var PRIMAL = PRIMAL_ORDER.map(function(id, i){
+    var src = MTREE_BY_ID[id] || PTREE_BY_ID[id] || PRIMAL_SAMPLE_BY_ID[id];
+    var n = { id: src.id, name: src.name, cost: src.cost, req: i === 0 ? [] : [PRIMAL_ORDER[i - 1]], desc: src.desc };
+    if(src.log) n.log = src.log;
+    if(src.mult) n.mult = src.mult;
+    if(src.repeat) n.repeat = src.repeat;
+    return n;
+  });
+  var PRIMAL_BY_ID = {};
+  PRIMAL.forEach(function(n){ PRIMAL_BY_ID[n.id] = n; });
+  /* Provisional straight-line layout: the entry sits at the
+     bottom of a 1200-wide world and the chain climbs in order,
+     92px a step. The world height follows the chain length. */
+  var PRIMAL_WORLD = { w: 1200, h: 130 + 92 * (PRIMAL.length - 1) + 122 };
+  var PRIMAL_POS = {};
+  PRIMAL.forEach(function(n, i){ PRIMAL_POS[n.id] = { x: 600, y: 130 + 92 * (PRIMAL.length - 1 - i) }; });
+  var PRIMAL_GLYPH = {
+    ptree_entry:'破', ptree_a1:'夢', ptree_b1:'脈', ptree_a2:'芽', ptree_b2:'影', ptree_mid:'蕾', ptree_deep:'心',
+    m_seed:'原', m_bee:'蜂', m_replant:'植', m_prod1:'核', m_core1:'環', m_cd1:'帰', m_cd2:'改', m_cd3:'極',
+    m_exp1:'種', m_prod2:'乱', m_off1:'眠', m_exp2:'実', m_exp3:'芯', m_core2:'大', m_mys:'混', m_event1:'風', m_prod3:'冠',
+    r_lin:'繰', r_geo:'拡', r_dim:'静', r_cap:'結', r_soft:'漂', r_free:'果'
+  };
 
   /* ---- achievements: 323 total, category ladders in unlock order.
      Each carries a real bonus: type all/click/auto/flower + pct%.

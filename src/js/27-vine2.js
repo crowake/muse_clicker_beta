@@ -533,7 +533,7 @@
     if(!v2.chan || typeof v2.chan !== 'object') v2.chan = defaultVine2().chan;
     if(!v2.chan[layer] || typeof v2.chan[layer] !== 'object') v2.chan[layer] = {};
     defs.forEach(function(cd){
-      var inc = (cd.kind === 'steps') ? share / SOIL_LOG_PER_STEP : Math.pow(10, share) - 1;
+      var inc = (cd.kind === 'steps') ? share / SOIL_LOG_PER_STEP : pow10Sat(share) - 1;
       v2.chan[layer][cd.id] = (Number(v2.chan[layer][cd.id]) || 0) + inc;
     });
   }
@@ -565,8 +565,20 @@
     if(seg > last) v2.tapBank = (v2.tapBank || 0) + (seg - last) * 0.03;
     v2.lastSeg = seg;
   }
-  function vine2Total(){ var v2 = vine2(); return (v2.tapBank || 0) + (v2.growth || 0); }
-  function vine2Strands(){ return Math.floor(vine2Total()); }
+  /* alpha.82 (numeric-core Phase 2, vine2 flight): growth is a BN
+     now, so the total length is composed in BN space first
+     (tapBank stays a plain double — it is outside this flight's
+     scope — and joins through bnFromNumber). vine2Total() keeps
+     its old double contract for the bounded consumers that only
+     display it or weigh it against a quest requirement (progress
+     bars, the cheat toast, the __VINE2__ hook): a readback capped
+     at 1e15, far above any finite-range total, so every such
+     consumer sees the same number it saw before. The exact
+     threshold checks (grow-quest completion) and the strand
+     count read the BN total directly. */
+  function vine2TotalBN(){ var v2 = vine2(); return bnAdd(bnFromNumber(v2.tapBank || 0), v2.growth || BN_ZERO); }
+  function vine2Total(){ return bnNumCapped(vine2TotalBN(), 1e15); }
+  function vine2Strands(){ return bnFloorNumCapped(vine2TotalBN(), 1e15); }
   function vine2GrowthRate(offline){
     if(!vineUnlocked()) return 0;
     var v2 = vine2();
@@ -897,10 +909,10 @@
     if(v2.pendingSkill) return;
     while((v2.milestonesHit || 0) < VINE2_MILESTONES.length){
       var hit = v2.milestonesHit || 0;
-      if((v2.growth || 0) < VINE2_MILESTONES[hit]) return;
+      if(bnCmp(v2.growth || BN_ZERO, bnFromNumber(VINE2_MILESTONES[hit])) < 0) return;
       var choices = vine2MilestoneChoices(hit);
       if(choices.length){ v2.pendingSkill = choices; return; }
-      v2.growth = dblAddSat(v2.growth, 500);
+      v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(500));
       v2.milestonesHit = hit + 1;
     }
   }
@@ -932,7 +944,7 @@
   function vine2GrantSkillChoice(){
     var v2 = vine2();
     var choices = vine2DrawSkillChoices();
-    if(!choices.length){ v2.growth = dblAddSat(v2.growth, 500); return 'growth'; }
+    if(!choices.length){ v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(500)); return 'growth'; }
     v2.bonusSkill = choices;
     return 'choice';
   }
@@ -1023,8 +1035,8 @@
        BEFORE this completion's own depth grant lands */
     var rootsDepthBefore = (q.dynReq === 'roots') ? digDepth() : 0;
     var rootsGrowth = (q.dynReq === 'roots') ? vine2RootsGrowth(rootsDepthBefore) : 0;
-    if(r.growth) v2.growth = dblAddSat(v2.growth, r.growth * rm);
-    if(rootsGrowth) v2.growth = dblAddSat(v2.growth, rootsGrowth * rm);
+    if(r.growth) v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(r.growth * rm));
+    if(rootsGrowth) v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(rootsGrowth * rm));
     /* beta.14: an environment-family repeatable (q.layer set)
        banks its envLog ladder into that family's OWN layer
        accumulation instead of the generic pool. Every other
