@@ -17,7 +17,12 @@
     $('saveBox').value = txt;
     var now = new Date();
     var pad = function(n){ return String(n).padStart(2, '0'); };
-    var fname = 'muse-clicker-beta-save-' + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '-' + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds()) + '.txt';
+    /* alpha.88: the file name carries the line and the version
+       (it used to say "beta-save" on every line, which made a
+       production export indistinguishable from a beta one).
+       Import never looks at the name — it parses the content —
+       so exports under the old name keep importing. */
+    var fname = 'muse-clicker-' + LINE_ID + '-save-' + GAME_VERSION + '-' + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '-' + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds()) + '.txt';
     var blob = new Blob([txt], { type:'text/plain;charset=utf-8' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');

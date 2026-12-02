@@ -171,15 +171,15 @@
 
   <section id="secRaw">
     <h2>6. 生データ <span class="sub">整形済み JSON（読み取り専用表示）</span></h2>
-    <details><summary>本体セーブ (muse-clicker-beta-save-v1)</summary><pre class="raw" id="rawMain">—</pre></details>
-    <details><summary>蜂バックアップ (muse-clicker-beta-bee-v1)</summary><pre class="raw" id="rawBee">—</pre></details>
-    <details><summary>果実バックアップ (muse-clicker-beta-fruit-v1)</summary><pre class="raw" id="rawFruit">—</pre></details>
-    <details><summary>鳥バックアップ (muse-clicker-beta-bird-v1)</summary><pre class="raw" id="rawBird">—</pre></details>
+    <details><summary>本体セーブ (muse-clicker-line-alpha-save-v1)</summary><pre class="raw" id="rawMain">—</pre></details>
+    <details><summary>蜂バックアップ (muse-clicker-line-alpha-bee-v1)</summary><pre class="raw" id="rawBee">—</pre></details>
+    <details><summary>果実バックアップ (muse-clicker-line-alpha-fruit-v1)</summary><pre class="raw" id="rawFruit">—</pre></details>
+    <details><summary>鳥バックアップ (muse-clicker-line-alpha-bird-v1)</summary><pre class="raw" id="rawBird">—</pre></details>
   </section>
 
   <section id="secCsv">
     <h2>7. CSV書き出し <span class="sub">図鑑タブから移設 — 内容・形式は移設前と同一</span></h2>
-    <p class="note">ゲーム本体の図鑑タブにあった書き出しを、ここへ移したものです。定義はゲームが起動時に localStorage へ置いた定義スナップショット（muse-clicker-beta-defs-v1）をそのまま使い、「状態」列（現在Lv・受けた／未入手・達成・解放済みなど）は現在表示中の状態（本体セーブ、コピー改変中はそのコピー）から取ります。書き出しはダウンロードだけで、本体セーブには書き込みません。Googleスプレッドシートへは「ファイル ＞ インポート」から取り込めます。</p>
+    <p class="note">ゲーム本体の図鑑タブにあった書き出しを、ここへ移したものです。定義はゲームが起動時に localStorage へ置いた定義スナップショット（muse-clicker-line-alpha-defs-v1）をそのまま使い、「状態」列（現在Lv・受けた／未入手・達成・解放済みなど）は現在表示中の状態（本体セーブ、コピー改変中はそのコピー）から取ります。書き出しはダウンロードだけで、本体セーブには書き込みません。Googleスプレッドシートへは「ファイル ＞ インポート」から取り込めます。</p>
     <div class="bar">
       <button type="button" id="csvOnce" disabled>恵み</button>
       <button type="button" id="csvAch" disabled>実績</button>
@@ -225,7 +225,7 @@
 (function(){
 "use strict";
 var $ = function(id){ return document.getElementById(id); };
-var SAVE_KEY='muse-clicker-beta-save-v1', BEE_KEY='muse-clicker-beta-bee-v1', FRUIT_KEY='muse-clicker-beta-fruit-v1', BIRD_KEY='muse-clicker-beta-bird-v1', PROBE_KEY='muse-clicker-beta-debug-probe-v1';
+var SAVE_KEY='muse-clicker-line-alpha-save-v1', BEE_KEY='muse-clicker-line-alpha-bee-v1', FRUIT_KEY='muse-clicker-line-alpha-fruit-v1', BIRD_KEY='muse-clicker-line-alpha-bird-v1', PROBE_KEY='muse-clicker-beta-debug-probe-v1';
 var CRIT_LOG=250, CAP_LOG=308.2547;
 var SEED_IDS=['all','tsuru','spirit','flower','bee','soil','bird','tsuta'];
 var SEED_LABEL={all:'全増加',tsuru:'つる',spirit:'精霊',flower:'花',bee:'蜂',soil:'土',bird:'鳥',tsuta:'蔦'};
@@ -302,7 +302,7 @@ var FALLBACK_ACH=[
 ];
 DEFS.once=FALLBACK_ONCE; DEFS.msSteps=FALLBACK_MS; DEFS.achCats=FALLBACK_ACH;
 /* CSV定義の取得結果（理由の出し分け表示用）。state: loading/ok/missing/corrupt/shortage/version-mismatch */
-var DEFS_KEY='muse-clicker-beta-defs-v1';
+var DEFS_KEY='muse-clicker-line-alpha-defs-v1';
 /* このページが想定する本体のバージョン。本体 index.html の定義ブロックにある
    GAME_VERSION と同じビルドで配布される前提の期待値で、スナップショット側の
    バージョンと食い違う場合は、古い定義でCSVを作る事故を防ぐためCSVを無効にする。
@@ -379,7 +379,7 @@ function loadDefs(){
 }
 
 /* ---------- CSV書き出し用：定義スナップショットの適用 ----------
-   ゲーム本体が起動時に localStorage (muse-clicker-beta-defs-v1) へ置いた
+   ゲーム本体が起動時に localStorage (muse-clicker-line-alpha-defs-v1) へ置いた
    定義 JSON を、生産計算用 DEFS と CSV 用 CSV_DEFS の両方へ変換する。
    件数ゲートは従来どおり: 全カテゴリが下限を満たした時だけ有効化する。 */
 var CSV_DEFS=null;
@@ -1181,7 +1181,7 @@ $('btnFrameStop').addEventListener('click', function(){ frameOn=false; $('btnFra
    ドライランはプローブ内で状態のクローンに対してだけ実行され、
    実行前後の本体セーブ文字列の一致をこのページ側でも照合します。 */
 var COST_HIST_KEY='muse-clicker-beta-cost-history-v1';
-var COST_FLAG_KEY='muse-clicker-beta-cost-measure';
+var COST_FLAG_KEY='muse-clicker-line-alpha-cost-measure';
 var probeFrame=null, probeAPI=null, probeLoading=false, probeWaiters=[];
 var costRows={}, costOrder=[], costPrevRows={}, costPrevAt=null, costSummaryCache=null;
 try{

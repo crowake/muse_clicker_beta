@@ -7,7 +7,7 @@
      The debug page reads that snapshot to build its CSV exports.
      This writes ONLY the key below; the save keys are untouched and
      nothing here mutates game state. */
-  var DEFS_KEY = "muse-clicker-beta-defs-v1";
+  var DEFS_KEY = LINE_KEY_PREFIX + "defs-v1";
   function publishDefsSnapshot(){
     try{
       var treeFlat = [];

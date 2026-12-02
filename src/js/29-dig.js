@@ -182,8 +182,12 @@
      it is a reading marker, not game state, so it never enters
      exports, imports or the save-compat surface. A save migrated
      from before the marker existed simply shows the badge until
-     its first soil visit, like the existing news tags behave. */
-  var DIG_SEEN_KEY = 'muse-clicker-beta-digseen-v1';
+     its first soil visit, like the existing news tags behave.
+     alpha.88: the key is composed from the line prefix like the
+     save keys — it is per-line UI state, and on a shared origin
+     one line's visit should not settle another line's first-run
+     marker. (Under prod the composed value is unchanged.) */
+  var DIG_SEEN_KEY = LINE_KEY_PREFIX + 'digseen-v1';
   function digSeenGet(){ try { return !!localStorage.getItem(DIG_SEEN_KEY); } catch(e){ return true; } }
   function digSeenSet(){ try { localStorage.setItem(DIG_SEEN_KEY, '1'); } catch(e){} }
   function digUnseen(){ return digUnlocked() && !digSeenGet(); }

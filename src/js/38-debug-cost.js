@@ -115,7 +115,7 @@
      never touched, not even in the probe. The live state object
      is never mutated (no rev / savedAt bump, no alloc sync), and
      the bench verifies both facts before returning. */
-  var COST_SCRATCH_KEYS = ['muse-clicker-beta-cost-scratch-main-v1', 'muse-clicker-beta-cost-scratch-bee-v1', 'muse-clicker-beta-cost-scratch-fruit-v1'];
+  var COST_SCRATCH_KEYS = [LINE_KEY_PREFIX + 'cost-scratch-main-v1', LINE_KEY_PREFIX + 'cost-scratch-bee-v1', LINE_KEY_PREFIX + 'cost-scratch-fruit-v1'];
   function costPhaseStat(times){
     var r = costAvgMax(times);
     return { avgMs: Math.round(r.avgMs * 1000) / 1000, maxMs: Math.round(r.maxMs * 1000) / 1000, totalMs: Math.round(r.totalMs * 100) / 100 };

@@ -487,7 +487,55 @@
   function evacuateRawSave(raw){
     try{ localStorage.setItem(RAW_SAVE_KEY, raw); saveRawEvacuated = true; }catch(e){}
   }
+  /* alpha.88, the one-time adoption behind the per-line keys:
+     before the separation, every line read and wrote the legacy
+     key set, so on a shared origin (the three GitHub Pages
+     deployments) the legacy keys may hold the player's only
+     save. The first boot of an alpha/beta build adopts that save
+     by COPYING the whole key set to this line's keys. The rules:
+     - prod never runs this (its prefix IS the legacy prefix).
+     - The copy happens only while this line's main key is
+       absent, and a marker key settles the question the first
+       time it is answered — either "copied" or "this line
+       already had a save of its own" — so later progress under
+       this line's keys is never overwritten by a re-copy, and a
+       hard reset of this line (which keeps the marker) cannot
+       resurrect the legacy save.
+     - The legacy keys are only ever read here, never written
+       or removed: they remain the production line's save.
+     - If the main copy cannot be verified (storage trouble),
+       nothing settles and the next boot retries.
+     - Probe instances (the debug page's measuring frame) never
+       adopt: they must not write storage at all. */
+  var LINE_ADOPT_SUFFIXES = ["save-v1", "bee-v1", "fruit-v1", "bird-v1", "save-prev-v1", "save-raw-v1", "digseen-v1"];
+  function migrateLegacyLineKeys(){
+    if(LINE_KEY_PREFIX === LEGACY_KEY_PREFIX) return;
+    if(PROBE_MODE) return;
+    try{
+      var marker = LINE_KEY_PREFIX + "migrated-v1";
+      if(localStorage.getItem(marker)) return;
+      if(localStorage.getItem(SAVE_KEY) != null){
+        try{ localStorage.setItem(marker, "1"); }catch(e){}
+        return;
+      }
+      var legacyMain = localStorage.getItem(LEGACY_KEY_PREFIX + "save-v1");
+      if(legacyMain == null) return; /* nothing to adopt yet — stay unsettled */
+      try{ localStorage.setItem(SAVE_KEY, legacyMain); }catch(e){}
+      if(localStorage.getItem(SAVE_KEY) !== legacyMain) return; /* unverified — retry next boot */
+      for(var i = 1; i < LINE_ADOPT_SUFFIXES.length; i++){
+        var suf = LINE_ADOPT_SUFFIXES[i];
+        try{
+          var v = localStorage.getItem(LEGACY_KEY_PREFIX + suf);
+          if(v != null && localStorage.getItem(LINE_KEY_PREFIX + suf) == null){
+            localStorage.setItem(LINE_KEY_PREFIX + suf, v);
+          }
+        }catch(e){}
+      }
+      try{ localStorage.setItem(marker, "1"); }catch(e){}
+    }catch(e){}
+  }
   function loadGame(){
+    migrateLegacyLineKeys();
     var raw = null;
     try{ raw = localStorage.getItem(SAVE_KEY); }catch(e){}
     var prevRaw = null;
