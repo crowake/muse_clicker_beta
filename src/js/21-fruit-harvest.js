@@ -554,20 +554,43 @@
          the next loop pass, exactly like the株 it replaced. */
       if(replantActive()){
         var planted = 0;
+        var replants = {}; /* pre-split plot index -> the株 planted back into that plot */
         done.forEach(function(d){
           var cfg = replantCfgAt(d.idx);
           if(!cfg || !cfg.on || !seedTypeKnown(cfg.t)) return;
-          if(state.fruit.plants.length >= fruitSlots()) return;
+          if(alive.length + planted >= fruitSlots()) return;
           if(cfg.sp){ if(spStockCount(cfg.t) <= 0) return; }
           else if(seedStockCount(cfg.t) <= 0) return;
           if(cfg.sp) addSpStock(cfg.t, -1); else addSeedStock(cfg.t, -1);
           var pl = makePlant(cfg.t, d.p.u);
           if(cfg.sp) pl.sp = 1;
-          state.fruit.plants.push(pl);
+          replants[d.idx] = pl;
           var key = cfg.t + (cfg.sp ? ':s' : '');
           total.replantedBy[key] = (total.replantedBy[key] || 0) + 1;
           planted++;
         });
+        if(planted){
+          /* A replanted株 goes back INTO the plot it freed, never
+             onto the end of the array: the plants array is a FIFO
+             queue (株 are only ever appended, and removal compacts
+             it), so appending here meant nearly every expiry took
+             the株 at index 0 and replanted it with PLOT 1's config
+             — the garden converged to that one seed no matter what
+             the other plots were set to （ツグミ report, 2026-12-02,
+             reproduced in replant-bug-verification). Merging the
+             survivors and the replants back in pre-split index
+             order keeps every plot's lineage on its own config. */
+          var merged = [];
+          var ai = 0;
+          var doneIdx = {};
+          done.forEach(function(d){ doneIdx[d.idx] = true; });
+          var total0 = alive.length + done.length;
+          for(var oi = 0; oi < total0; oi++){
+            if(doneIdx[oi]){ if(replants[oi]) merged.push(replants[oi]); }
+            else merged.push(alive[ai++]);
+          }
+          state.fruit.plants = merged;
+        }
         total.replanted += planted;
         if(!planted) break;
       }else break;
