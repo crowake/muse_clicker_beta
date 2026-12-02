@@ -163,7 +163,14 @@
     /* vine2 (beta.16): the flower family's thin-and-wide bloom
        channel joins this same supply product, beside the 花
        harvest passive's factor */
-    if(beeUnlocked()) state.bee.unpollinated += bloomMult() * onceBloomMult() * passiveMult('flower') * spBloomMult() * vine2ChanMult('flower', 'bloom');
+    /* alpha.77: the pool accumulates through dblAddSat — the
+       supply product's factors saturate individually, but their
+       product can still pass the double ceiling, and an
+       Infinity pool exported as null and read back as an empty
+       pool that instantly re-broke (ツグミ, 2026-12-02). The
+       pool is consumed demand-first, so saturation at the
+       ceiling changes nothing in the finite range. */
+    if(beeUnlocked()) state.bee.unpollinated = dblAddSat(state.bee.unpollinated, bloomMult() * onceBloomMult() * passiveMult('flower') * spBloomMult() * vine2ChanMult('flower', 'bloom'));
     gainDew(flowerBonus());
     chime();
     checkStage();

@@ -56,7 +56,11 @@
     });
     return m;
   }
-  function beeCap(){ return (state.bee ? (state.bee.hives || 1) : 1) * 120 * passiveMult('bee'); }
+  /* alpha.77: the capacity saturates at the double ceiling
+     (dblSat) — an Infinity capacity displayed as 0 through
+     fmt's non-finite drop; the effective cap is the flower
+     cap's min() either way. */
+  function beeCap(){ return dblSat((state.bee ? (state.bee.hives || 1) : 1) * 120 * passiveMult('bee')); }
   /* Flowers decide how many bees the forest can hold: the flower
      capacity grows with the flowers bloomed this run, and the
      effective capacity is the smaller of the hive capacity and the
@@ -162,6 +166,11 @@
     if(n <= 0) return 1;
     var effN = n * beeFieldMult('auto') * passiveMult('bee');
     if(!(effN > 0)) return 1;
+    /* alpha.77: past the double ceiling effN is Infinity and
+       the ratio below is Infinity / Infinity = NaN, which
+       silently killed every bee timer. The divisor's own
+       limit as effN grows is exactly 3 — return it. */
+    if(!isFinite(effN)) return 3;
     return 1 + 2 * effN / (effN + BEE_TIMER_DISCOUNT_K);
   }
   function beeTimerDurationMs(baseMs){
@@ -189,12 +198,17 @@
        the garden timers is a duration discount baked in when
        each timer starts (see beeTimerDivisor), so there is
        nothing per-tick to settle here. */
-    b.autoAcc = (b.autoAcc || 0) + n * 0.1 * beeFieldMult('auto') * passiveMult('bee') * dt;
+    /* alpha.77: the accumulator and the click counters
+       saturate (dblAddSat) — an Infinity rate here used to
+       bank Infinity taps, which exported the click counters
+       as null. taps stays a finite double, so bnMulNum below
+       keeps working at any magnitude. */
+    b.autoAcc = dblAddSat(b.autoAcc, n * 0.1 * beeFieldMult('auto') * passiveMult('bee') * dt);
     var taps = Math.floor(b.autoAcc);
     if(taps <= 0) return;
     b.autoAcc -= taps;
-    state.clicks += taps;
-    state.stats.totalClicks += taps;
+    state.clicks = dblAddSat(state.clicks, taps);
+    state.stats.totalClicks = dblAddSat(state.stats.totalClicks, taps);
     gainDew(bnMulNum(clickGain(), taps));
     var steps = Math.min(taps, 6);
     for(var j = 0; j < steps; j++) growStep();
@@ -265,12 +279,18 @@
       /* vine2 (beta.16): the bee family's thin-and-wide honey and
          pollination channels multiply their own side's yield,
          beside the field / seed / passive factors already here */
-      b.honey = (b.honey || 0) + vG * beeFieldMult('gather') * seedMult('bee') * passiveMult('bee') * spBeeGatherMult() * vine2ChanMult('bee', 'honey');
+      /* alpha.77: honey / pollinated / lifePollinated accumulate
+         through dblAddSat — all three are read back through
+         log10(1 + x) (beeBoostLog, bloomMult, honeyBuffMult) or
+         spent in bounded amounts, so the saturated ceiling is
+         the finite continuation; the pre-fix Infinity exported
+         as null and re-broke production on the next tick. */
+      b.honey = dblAddSat(b.honey, vG * beeFieldMult('gather') * seedMult('bee') * passiveMult('bee') * spBeeGatherMult() * vine2ChanMult('bee', 'honey'));
       var gainP = vP * beeFieldMult('pollinate') * passiveMult('bee') * vine2ChanMult('bee', 'poll');
-      b.pollinated = (b.pollinated || 0) + gainP;
+      b.pollinated = dblAddSat(b.pollinated, gainP);
       /* every pollinated flower also lands in the lifetime total,
          which never resets — it is what bloomMult() reads */
-      b.lifePollinated = (b.lifePollinated || 0) + gainP;
+      b.lifePollinated = dblAddSat(b.lifePollinated, gainP);
     }
   }
   function checkBeeActive(){
@@ -350,7 +370,11 @@
     var off = (state.bee && state.bee.offered) || 0;
     /* vine2 (beta.16): the bee family's thin-and-wide blessing
        channel multiplies the multiplier an offering earns */
-    return Math.pow(10, 0.78 * Math.log10(1 + off)) * vine2ChanMult('bee', 'hbuff');
+    /* alpha.77: the product saturates (dblSat) — the buff's
+       multiplier is read back through log10 in buffLog, so an
+       Infinity here would zero production for the buff's whole
+       duration; offered itself now saturates upstream. */
+    return dblSat(Math.pow(10, 0.78 * Math.log10(1 + off)) * vine2ChanMult('bee', 'hbuff'));
   }
   /* β時間加速 (BetaCheat, β only — never port to production):
      the cheat's speed multiplier as a property of the game's
@@ -419,7 +443,8 @@
     /* the offline half-strength relation is kept against the
        live blessing INCLUDING the beta.16 blessing channel:
        the square root of its (1 + acc) factor */
-    return Math.pow(10, 0.39 * Math.log10(1 + off)) * Math.sqrt(vine2ChanMult('bee', 'hbuff'));
+    /* alpha.77: saturates like honeyBuffMult (see there). */
+    return dblSat(Math.pow(10, 0.39 * Math.log10(1 + off)) * Math.sqrt(vine2ChanMult('bee', 'hbuff')));
   }
   function findHoneyBuff(){
     for(var i = 0; i < activeBuffs.length; i++){ if(activeBuffs[i].honey) return activeBuffs[i]; }
@@ -461,7 +486,7 @@
     var H = Math.min(Math.floor(b.honey || 0), amount);
     if(H <= 0) return;
     b.honey -= H;
-    b.offered = (b.offered || 0) + H;
+    b.offered = dblAddSat(b.offered, H);
     var fullOffering = H >= 100;
     var mult = honeyBuffMult();
     collapseHoneyBuffs();

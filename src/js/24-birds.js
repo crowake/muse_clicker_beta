@@ -97,10 +97,15 @@
        (beta.16): the bird family's thin-and-wide work channel
        joins this same whole-category factor */
     var bMult = seedMult('bird') * passiveMult('bird') * vine2ChanMult('bird', 'work');
-    /* chirping accumulates with the flock */
-    b.song = (b.song || 0) + n * dt * bMult;
+    /* chirping accumulates with the flock. alpha.77: both
+       accumulations saturate at the double ceiling (dblAddSat)
+       — song is read back only through log10(1 + song), so the
+       saturated value is the finite continuation of the same
+       curve, where the pre-fix Infinity poisoned birdBoostLog
+       and vinePoints and zeroed all production. */
+    b.song = dblAddSat(b.song, n * dt * bMult);
     /* seed carrying spends flock-time; the tree wing halves the trip */
-    b.carryAcc = (b.carryAcc || 0) + n * dt * (state.tree.bd_carry ? 2 : 1) * bMult;
+    b.carryAcc = dblAddSat(b.carryAcc, n * dt * (state.tree.bd_carry ? 2 : 1) * bMult);
     while(b.carryAcc >= BIRD_CARRY_SECONDS){
       if(!birdCarryTrip()){ b.carryAcc = 0; break; }
       b.carryAcc -= BIRD_CARRY_SECONDS;

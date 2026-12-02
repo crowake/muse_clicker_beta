@@ -103,7 +103,7 @@
         text = '露の雫：小さな雫の恵みが降り注いだ';
       }else if(kind === 'song'){
         var sadd = vine2GrowthRate(false) * 300 * 0.1 * (1 + vine2EvtBoost('song')) * signF;
-        v2.growth = (v2.growth || 0) + sadd;
+        v2.growth = dblAddSat(v2.growth, sadd);
         res.added = sadd;
         text = '鳥の歌：蔦が歌に合わせて伸びた（+' + (Math.round(sadd * 10) / 10) + 'm）';
       }else if(kind === 'bloom'){
@@ -124,7 +124,7 @@
           text = '気配の兆し：小さな雫の恵みが降り注いだ';
         }else{
           var sgadd = vine2GrowthRate(false) * 300 * 0.1 * (1 + vine2EvtBoost('song'));
-          v2.growth = (v2.growth || 0) + sgadd;
+          v2.growth = dblAddSat(v2.growth, sgadd);
           res.added = sgadd;
           text = '気配の兆し：蔦がかすかに伸びた（+' + (Math.round(sgadd * 10) / 10) + 'm）';
         }
@@ -132,7 +132,7 @@
     }else if(kind === 'burst'){
       var bsecs = hi ? 600 : 300;
       var add = vine2GrowthRate(false) * bsecs;
-      v2.growth = (v2.growth || 0) + add;
+      v2.growth = dblAddSat(v2.growth, add);
       res.added = add; res.seconds = bsecs;
       text = '蔦の急成長：蔦がぐんと伸びた（+' + (Math.round(add * 10) / 10) + 'm）';
     }else{
@@ -183,7 +183,7 @@
        unlock moment. autoTried makes every later call a no-op,
        so a main the player unchecked is never re-checked. */
     vine2TryAutoCheckMain();
-    v2.growth = (v2.growth || 0) + vine2GrowthRate(false) * dt;
+    v2.growth = dblAddSat(v2.growth, vine2GrowthRate(false) * dt);
     var qm = vine2QuestMult();
     for(var i = 0; i < VINE_QUESTS.length; i++){
       var q = VINE_QUESTS[i];
@@ -235,7 +235,7 @@
        than the single grow-type completion here */
     v2BatchBegin();
     vine2TapSync();
-    v2.growth = (v2.growth || 0) + vine2GrowthRate(true) * sec;
+    v2.growth = dblAddSat(v2.growth, vine2GrowthRate(true) * sec);
     /* STAGE 3: excavation also surveys offline, over the same
        capped span the caller already applied (provisional) */
     digSurveyAccrue(sec);

@@ -900,7 +900,7 @@
       if((v2.growth || 0) < VINE2_MILESTONES[hit]) return;
       var choices = vine2MilestoneChoices(hit);
       if(choices.length){ v2.pendingSkill = choices; return; }
-      v2.growth = (v2.growth || 0) + 500;
+      v2.growth = dblAddSat(v2.growth, 500);
       v2.milestonesHit = hit + 1;
     }
   }
@@ -932,7 +932,7 @@
   function vine2GrantSkillChoice(){
     var v2 = vine2();
     var choices = vine2DrawSkillChoices();
-    if(!choices.length){ v2.growth = (v2.growth || 0) + 500; return 'growth'; }
+    if(!choices.length){ v2.growth = dblAddSat(v2.growth, 500); return 'growth'; }
     v2.bonusSkill = choices;
     return 'choice';
   }
@@ -1023,8 +1023,8 @@
        BEFORE this completion's own depth grant lands */
     var rootsDepthBefore = (q.dynReq === 'roots') ? digDepth() : 0;
     var rootsGrowth = (q.dynReq === 'roots') ? vine2RootsGrowth(rootsDepthBefore) : 0;
-    if(r.growth) v2.growth = (v2.growth || 0) + r.growth * rm;
-    if(rootsGrowth) v2.growth = (v2.growth || 0) + rootsGrowth * rm;
+    if(r.growth) v2.growth = dblAddSat(v2.growth, r.growth * rm);
+    if(rootsGrowth) v2.growth = dblAddSat(v2.growth, rootsGrowth * rm);
     /* beta.14: an environment-family repeatable (q.layer set)
        banks its envLog ladder into that family's OWN layer
        accumulation instead of the generic pool. Every other

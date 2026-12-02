@@ -132,12 +132,14 @@
        cycles — already carry it, and timers that were running
        when the player left keep the length fixed at their
        start, exactly as online. */
-    b.autoAcc = (b.autoAcc || 0) + n * 0.1 * beeFieldMult('auto') * passiveMult('bee') * dt;
+    /* alpha.77: same saturating accumulation as the online
+       beeAutoTap (19-bees.js) — see the note there. */
+    b.autoAcc = dblAddSat(b.autoAcc, n * 0.1 * beeFieldMult('auto') * passiveMult('bee') * dt);
     var taps = Math.floor(b.autoAcc);
     if(taps <= 0) return BN_ZERO;
     b.autoAcc -= taps;
-    state.clicks += taps;
-    state.stats.totalClicks += taps;
+    state.clicks = dblAddSat(state.clicks, taps);
+    state.stats.totalClicks = dblAddSat(state.stats.totalClicks, taps);
     return bnMulNum(clickGain(), taps);
   }
   /* Offline process OFF （設定の offlineEnabled）: instead of

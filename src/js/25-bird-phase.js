@@ -195,9 +195,13 @@
   function spTapLog(){ var pt = spPassivePt('tsuru'); return pt > 0 ? softCapLogTail(0.0015 * pt) : 0; }
   function spSpiritOfflineLog(){ var pt = spPassivePt('spirit'); return pt > 0 ? softCapLogTail(0.0010 * pt) : 0; }
   function spBloomLog(){ var pt = spPassivePt('flower'); return pt > 0 ? softCapLogTail(0.0004 * pt) : 0; }
-  function spTapMult(){ var L = spTapLog(); return L > 0 ? Math.pow(10, L) : 1; }
-  function spSpiritOfflineMult(){ var L = spSpiritOfflineLog(); return L > 0 ? Math.pow(10, L) : 1; }
-  function spBloomMult(){ var L = spBloomLog(); return L > 0 ? Math.pow(10, L) : 1; }
+  /* alpha.77: the Mult forms (display text and the bloomAt
+     supply product) materialise through pow10Sat like every
+     other log factor — finite-identical, saturating past the
+     double ceiling instead of Infinity. */
+  function spTapMult(){ var L = spTapLog(); return L > 0 ? pow10Sat(L) : 1; }
+  function spSpiritOfflineMult(){ var L = spSpiritOfflineLog(); return L > 0 ? pow10Sat(L) : 1; }
+  function spBloomMult(){ var L = spBloomLog(); return L > 0 ? pow10Sat(L) : 1; }
   function spBeeGatherMult(){ var pt = spPassivePt('bee'); return pt > 0 ? 1 + 1.0 * Math.log10(1 + pt / 100) : 1; }
   function spSoilMaturationDiv(){ var pt = spPassivePt('soil'); return pt > 0 ? 1 + 0.4 * Math.log10(1 + pt / 100) : 1; }
   function spBirdIntervalDiv(){ var pt = spPassivePt('bird'); return pt > 0 ? 1 + 0.15 * Math.log10(1 + pt / 50) : 1; }

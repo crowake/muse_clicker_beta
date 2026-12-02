@@ -83,7 +83,12 @@
      factors, the display) shares. For any finite banked pt
      this is always a finite log. */
   function passiveLog(id){ return softCapLogTail(passiveLogRaw(id)); }
-  function passiveMult(id){ return Math.pow(10, passiveLog(id)); }
+  /* alpha.77: materialised through pow10Sat (02-numbers.js) —
+     the effective log's tail is unbounded by design, so past
+     the double ceiling the factor saturates at DBL_MAX instead
+     of returning Infinity into the double-domain channels.
+     Identical for every finite power. */
+  function passiveMult(id){ return pow10Sat(passiveLog(id)); }
   /* 土 passive, power side: compressed extra steps, the passive's
      half of the effective soil level (see soilEffectiveLevel).
      Grows without bound but only logarithmically —
@@ -103,7 +108,7 @@
      A time-domain-specific tuning of the knee / tail is a
      separate later decision — the shared placeholder is used
      here so the overflow path closes now. */
-  function soilPassiveTimeMult(){ return Math.pow(10, passiveLog('soil')); }
+  function soilPassiveTimeMult(){ return pow10Sat(passiveLog('soil')); }
   function fmtPt(v){
     var r = Math.round(v * 10) / 10;
     return (r % 1 === 0) ? String(Math.round(r)) : r.toFixed(1);

@@ -63,7 +63,12 @@
        lifetime woven alike — this one accumulation feeds both)
        as a separate frame. */
     var g = vineRate() * passiveMult('tsuta') * spTsutaSpeedMult() * dt;
-    if(g > 0){ v.web = (v.web || 0) + g; v.woven = (v.woven || 0) + g; }
+    /* alpha.77: web / woven accumulate through dblAddSat —
+       their readers are log10(1 + x) (vineBoostLog), so the
+       saturated ceiling value is the finite continuation;
+       the pre-fix Infinity here fed straight back into
+       vineBoostLog and zeroed production. */
+    if(g > 0){ v.web = dblAddSat(v.web, g); v.woven = dblAddSat(v.woven, g); }
     /* beta.18: track the high-water mark, then apply the return
        bonus to the WEB ONLY. The bonus must never land in woven:
        woven counts only the base growth, so the lifetime total
@@ -73,7 +78,7 @@
     if((v.web || 0) > (v.peak || 0)) v.peak = v.web;
     if((v.web || 0) < (v.peak || 0) && dt > 0){
       var bonus = (v.peak - v.web) * vineReturnN() * dt;
-      if(bonus > 0) v.web = v.web + bonus;
+      if(bonus > 0) v.web = dblAddSat(v.web, bonus);
     }
   }
   function vineBoostLog(othersLog){

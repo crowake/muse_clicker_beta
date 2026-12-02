@@ -107,6 +107,58 @@
     if(deltaLog === 0) return a;
     return bnFromLog10(bnLog10(a) + deltaLog);
   }
+  /* alpha.77: the double-domain boundary. beta.54 closed the
+     BN-side boundaries (bnMulNum / bnMulLog / bnFromLog10 drop
+     non-finite values instead of fabricating amounts), but a
+     second family of paths stayed open: factors that ARE logs by
+     definition (the harvest / specialized passives' effective
+     logs — soft-capped by softCapLogTail, whose tail is
+     deliberately unbounded) were still materialised as doubles
+     by Math.pow(10, L) in the channel factors, and the
+     double-domain stocks those factors feed (bird song, the
+     unpollinated pool, honey / pollinated, the vine web, vine2
+     growth, the bee auto-tap accumulator) accumulated with no
+     brake at all. Past the double ceiling (~10^308.2547) the
+     factor came back Infinity, the stock followed within a
+     tick, and the stock's log readers (birdBoostLog /
+     vineBoostLog / beeBoostLog / vinePoints) carried Infinity
+     into finishProd, whose non-finite guard then zeroed ALL
+     production (ツグミ, 2026-12-02: bird bank pt 1,811,249 ->
+     effective log 314.8 -> passiveMult('bird') = Infinity ->
+     song = Infinity -> per-second / tap / flower bonus all 0;
+     six stock fields exported as null).
+     The three helpers below are the structural close, in the
+     same spirit as beta.54 — saturate at the ceiling, never
+     fabricate, never zero a live value:
+       pow10Sat(L)      10^L as a double factor: bit-identical
+         to Math.pow(10, L) for every L whose power is a finite
+         double, DBL_MAX instead of Infinity past the ceiling.
+       dblSat(v)        a double stock / capacity value clamped
+         to [0, DBL_MAX]; NaN and non-positive read as 0 (the
+         sanitize landing for a broken stock).
+       dblAddSat(cur, add)  saturating accumulation: identical
+         while the sum is a finite double; a non-finite current
+         value restarts from 0, exactly as sanitize reads it.
+     Saturation is NOT a balance cap: every consumer of these
+     stocks reads them through log10(1 + x) (whose value at
+     DBL_MAX is ~308.2547, the natural continuation of the
+     finite range) or through demand-limited consumption, and
+     below the ceiling every result is bit-identical to the
+     pre-fix game — the soft cap's shape, the banked pt and
+     all finite production / growth values are untouched. */
+  var DBL_MAX = 1.7976931348623157e308; /* === Number.MAX_VALUE */
+  function pow10Sat(L){
+    var v = Math.pow(10, L);
+    return v > DBL_MAX ? DBL_MAX : v;
+  }
+  function dblSat(v){
+    if(!(v > 0)) return 0;
+    return v > DBL_MAX ? DBL_MAX : v;
+  }
+  function dblAddSat(cur, add){
+    var base = (typeof cur === 'number' && isFinite(cur)) ? cur : 0;
+    return dblSat(base + add);
+  }
   function bnCmp(a, b){
     if(COST_ON) COST.bnOps++;
     a = toBN(a); b = toBN(b);
