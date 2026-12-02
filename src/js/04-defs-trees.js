@@ -308,11 +308,16 @@
      and TWO different roads to the same limit break. They are now
      ONE tree: a single map, a single ownership map (state.primal),
      a single entry whose purchase is the limit break.
-     The layout is a PROVISIONAL STRAIGHT LINE (あけ, 2026-12-02):
-     every node in prerequisite order on one vertical chain. The
-     map's real structure (branches / radial design) is undecided
-     and belongs to the primal-mastery design phase; nothing here
-     pre-empts it.
+     The layout is PROVISIONAL (あけ, 2026-12-02): alpha.87 first
+     flattened every node onto one straight chain; alpha.89 splits
+     the chain back into separate lines by origin — the MTREE
+     segment on its own line, the PTREE segment on another with
+     its original fan shape restored, the repeatable samples on a
+     short line of their own — while the logical chain (order /
+     req / costs / effects) stays exactly as alpha.87 defined it.
+     The map's real structure (branches / radial design) is
+     undecided and belongs to the primal-mastery design phase;
+     nothing here pre-empts it.
      The chain order is derived from the two existing routes, not
      invented: the entry first, then the MTREE segment in its
      definition order (which was already the list's topological
@@ -343,12 +348,39 @@
   });
   var PRIMAL_BY_ID = {};
   PRIMAL.forEach(function(n){ PRIMAL_BY_ID[n.id] = n; });
-  /* Provisional straight-line layout: the entry sits at the
-     bottom of a 1200-wide world and the chain climbs in order,
-     92px a step. The world height follows the chain length. */
-  var PRIMAL_WORLD = { w: 1200, h: 130 + 92 * (PRIMAL.length - 1) + 122 };
-  var PRIMAL_POS = {};
-  PRIMAL.forEach(function(n, i){ PRIMAL_POS[n.id] = { x: 600, y: 130 + 92 * (PRIMAL.length - 1 - i) }; });
+  /* Provisional layout (alpha.89): coordinates ONLY — the chain
+     above (order, req, costs, effects, visibility) is untouched,
+     and visibility is graph distance on the req graph, so where a
+     node sits never changes what can be seen. Three separate
+     lines by origin, in a 1200x2920 world:
+       - the entry (ptree_entry) at the bottom centre, the common
+         origin of the whole map;
+       - the MTREE segment on one vertical line (x=280), climbing
+         from m_seed just above the entry to m_prod3;
+       - the PTREE segment on its own ground above, with the
+         pre-unification fan restored (the original PTREE_POS
+         offsets: two branches fanning up from a virtual base,
+         joining at ptree_mid, ptree_deep at the top);
+       - the six repeatable samples on one short horizontal line
+         across the top.
+     Links are drawn between req pairs wherever they sit, so the
+     chain's joints between lines (entry -> m_seed, m_prod3 ->
+     ptree_a1, ptree_deep -> r_lin) read as long connectors. */
+  var PRIMAL_WORLD = { w: 1200, h: 2920 };
+  var PRIMAL_POS = {
+    ptree_entry:{ x:600, y:2798 },
+    m_seed:{ x:280, y:2620 }, m_bee:{ x:280, y:2534 }, m_replant:{ x:280, y:2448 },
+    m_prod1:{ x:280, y:2362 }, m_core1:{ x:280, y:2276 }, m_cd1:{ x:280, y:2190 },
+    m_cd2:{ x:280, y:2104 }, m_cd3:{ x:280, y:2018 }, m_exp1:{ x:280, y:1932 },
+    m_prod2:{ x:280, y:1846 }, m_off1:{ x:280, y:1760 }, m_exp2:{ x:280, y:1674 },
+    m_exp3:{ x:280, y:1588 }, m_core2:{ x:280, y:1502 }, m_mys:{ x:280, y:1416 },
+    m_event1:{ x:280, y:1330 }, m_prod3:{ x:280, y:1244 },
+    ptree_a1:{ x:390, y:970 }, ptree_b1:{ x:810, y:970 },
+    ptree_a2:{ x:230, y:770 }, ptree_b2:{ x:970, y:770 },
+    ptree_mid:{ x:600, y:750 }, ptree_deep:{ x:600, y:560 },
+    r_lin:{ x:140, y:300 }, r_geo:{ x:324, y:300 }, r_dim:{ x:508, y:300 },
+    r_cap:{ x:692, y:300 }, r_soft:{ x:876, y:300 }, r_free:{ x:1060, y:300 }
+  };
   var PRIMAL_GLYPH = {
     ptree_entry:'破', ptree_a1:'夢', ptree_b1:'脈', ptree_a2:'芽', ptree_b2:'影', ptree_mid:'蕾', ptree_deep:'心',
     m_seed:'原', m_bee:'蜂', m_replant:'植', m_prod1:'核', m_core1:'環', m_cd1:'帰', m_cd2:'改', m_cd3:'極',
