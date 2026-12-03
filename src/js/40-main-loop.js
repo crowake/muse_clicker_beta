@@ -128,14 +128,21 @@
   /* if another screen writes a newer save while this one is open,
      this screen is stale from that moment: flag it at once, so
      its next autosave is already stopped (saveGame double-checks
-     before every write regardless) */
+     before every write regardless).
+     alpha.104 (multitab probe): the judgement reads the save
+     that is stored NOW (peekStoredSave), not the event payload.
+     Events arrive in write order but are handled after the
+     fact: when two screens land a write back to back, the
+     surviving screen also receives the overwritten write's
+     event, and judging that historical payload by the same-
+     revision clause would flag the survivor too — the probe
+     measured both screens latching stale with nobody left
+     saving. What storage holds now is the only ordering that
+     matters: if it is this screen's own write, the foreign
+     write was already superseded; if it is not, this screen
+     is the stale one. */
   window.addEventListener('storage', function(ev){
     if(saveStale || !ev || ev.key !== SAVE_KEY || !ev.newValue) return;
-    try{
-      var d = JSON.parse(ev.newValue);
-      if(!d || typeof d !== 'object') return;
-      var r = (typeof d.rev === 'number' && isFinite(d.rev)) ? d.rev : -1;
-      var at = (typeof d.savedAt === 'number' && isFinite(d.savedAt)) ? d.savedAt : 0;
-      if(saveGuardTripped(r, at)){ saveStale = true; noteSaveStale(); }
-    }catch(e){}
+    var stored = peekStoredSave();
+    if(stored && saveGuardTripped(stored.rev, stored.savedAt)){ saveStale = true; noteSaveStale(); }
   });
