@@ -68,6 +68,27 @@
       return { rev: (typeof d.rev === 'number' && isFinite(d.rev)) ? d.rev : -1, savedAt: (typeof d.savedAt === 'number' && isFinite(d.savedAt)) ? d.savedAt : 0 };
     }catch(e){ return null; }
   }
+  /* alpha.104 (multitab probe, 2026-12-03): the stale test,
+     shared by both peeks in saveGame and the storage listener
+     in 40-main-loop.js. The third clause is the concurrent-
+     write signature: two screens that shared a baseline mint
+     the SAME next revision, and savedAt is stamped when
+     serialization starts, so the write that lands last can
+     carry the EARLIER stamp — the two older clauses then
+     order the pair wrongly (the screen whose state survived
+     is flagged stale while the overwritten screen stays free
+     to overwrite back; the probe measured exactly that in
+     2-3 of 8 forced-simultaneous rounds). A stored save whose
+     revision equals this screen's but whose stamp is not this
+     screen's own is a foreign write of the same revision:
+     what storage holds is not this screen's state, so this
+     screen is the stale one. The screen whose write IS stored
+     matches its baseline exactly and never trips the clause,
+     and a deliberate restore re-baselines the restoring
+     screen before it writes, so it is unaffected. */
+  function saveGuardTripped(r, at){
+    return r > saveRev || at > saveStamp || (r === saveRev && at !== saveStamp);
+  }
   function noteSaveStale(){
     setSaveMsg('別の画面で新しい保存が進んでいたから、この画面からの保存は止めたわ。最新の森で遊ぶなら、この画面を再読み込みしてね。');
     toast('<b>保存を止めたわ</b> 別の画面の方が新しい森みたい。この画面は古い状態だから、再読み込みして最新で遊んでね。');
@@ -249,7 +270,7 @@
       return false;
     }
     var stored = peekStoredSave();
-    if(stored && (stored.rev > saveRev || stored.savedAt > saveStamp)){
+    if(stored && saveGuardTripped(stored.rev, stored.savedAt)){
       saveStale = true;
       noteSaveStale();
       return false;
@@ -287,7 +308,7 @@
          screen actually wrote (an export taken from a stale
          screen must not carry a revision it never landed). */
       var stored2 = peekStoredSave();
-      if(stored2 && (stored2.rev > saveRev || stored2.savedAt > saveStamp)){
+      if(stored2 && saveGuardTripped(stored2.rev, stored2.savedAt)){
         state.rev = preStampRev;
         state.savedAt = preStampAt;
         saveStale = true;

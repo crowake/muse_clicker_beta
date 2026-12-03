@@ -136,6 +136,6 @@
       if(!d || typeof d !== 'object') return;
       var r = (typeof d.rev === 'number' && isFinite(d.rev)) ? d.rev : -1;
       var at = (typeof d.savedAt === 'number' && isFinite(d.savedAt)) ? d.savedAt : 0;
-      if(r > saveRev || at > saveStamp){ saveStale = true; noteSaveStale(); }
+      if(saveGuardTripped(r, at)){ saveStale = true; noteSaveStale(); }
     }catch(e){}
   });
