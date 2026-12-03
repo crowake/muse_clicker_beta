@@ -262,10 +262,38 @@
     var prevRaw = null;
     try{ prevRaw = localStorage.getItem(SAVE_KEY); }catch(e0){}
     try{
+      var preStampRev = state.rev, preStampAt = state.savedAt;
       state.rev = saveRev + 1;
       state.savedAt = Date.now();
       if(state.bee) syncBeeAlloc();
       var json = JSON.stringify(state);
+      /* alpha.104 (multitab probe, 2026-12-03): the peek at the
+         top of this function is separated from the write below
+         by this stringify — up to ~200ms on a multi-MB save —
+         and the probe showed two screens sharing a baseline
+         both landing a write inside that window (16/16 forced-
+         simultaneous rounds): the later write silently replaced
+         the earlier screen's state, and when a third write
+         interleaved, the screen whose state survived could be
+         the one flagged stale, leaving the stale screen free
+         to overwrite again. Peek once more, immediately before
+         the write, with the same comparison: a screen that was
+         overtaken while it serialized stops here instead of
+         landing. A check-then-write race cannot be closed
+         entirely in localStorage, but the unguarded span
+         shrinks from the stringify to this peek's own read.
+         The stamp above is rolled back on this path, so the
+         live state stays byte-identical to the last save this
+         screen actually wrote (an export taken from a stale
+         screen must not carry a revision it never landed). */
+      var stored2 = peekStoredSave();
+      if(stored2 && (stored2.rev > saveRev || stored2.savedAt > saveStamp)){
+        state.rev = preStampRev;
+        state.savedAt = preStampAt;
+        saveStale = true;
+        noteSaveStale();
+        return false;
+      }
       localStorage.setItem(SAVE_KEY, json);
       /* read-back verification: what is stored must be the save
          just written — a silent short write must never pass for
