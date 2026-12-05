@@ -243,13 +243,25 @@
 
      Formatter family (beta.44 inventory — pick from these; do not
      grow a new one without a display reason):
-       fmt(n)         quantities: 和風 units / exponent fallback.
+       fmt(n)         quantities: the notation setting's form —
+                      和風 units ('ja'), exponent ('sci'), TRION
+                      suffixes ('trion'), alphabet suffixes ('abc');
+                      the suffix forms fall back to the exponent
+                      form when their suffixes run out (alpha.101).
        fmtTime(sec)   durations, coarse: top two units only.
-       fmtMult(m)     multipliers with ×, 2 decimals (30-stats.js).
+       fmtMult(m)     multipliers with × (30-stats.js), built on
+                      fmtMultCore below.
+       fmtMultCore(m) / fmtMultCoreBN(b)
+                      the multiplier VALUE form (card-4 rule,
+                      alpha.101): comma-grouped at or below 10^9,
+                      10^N above; independent of the notation
+                      setting by design.
        fmtPassiveMult(id)  harvest passive factors (21-fruit-harvest.js)
                       — deliberate 3-decimal rule so young passives do
-                      not read as ×1; do NOT fold into fmt.
-       fmtPt(v)       orchard pt, 1 decimal (21-fruit-harvest.js).
+                      not read as ×1; do NOT fold into fmt. Its large
+                      branch uses fmtMultCoreBN (alpha.101).
+       fmtPt(v)       orchard pt, 1 decimal below 10^4 — at and
+                      past it the value follows fmt (alpha.101).
        fmtPlain(n)    bare decimals for upgrade descriptions (14-shop.js).
        v2Num(x)       vine-2 quantities: sub-1万 truncated to 1 decimal
                       (28-vine2-events.js).
@@ -258,6 +270,45 @@
      same as fmtTime. fmtInt was a bare alias of fmt and was removed
      in beta.44; call fmt directly. */
   var JA_UNITS = ['','万','億','兆','京','垓','秭','穣','溝','澗','正','載','極','恒河沙','阿僧祇','那由他','不可思議','無量大数'];
+  /* alpha.101: the two suffix notations behind fmt's 'trion' and
+     'abc' settings. Both scale by thousands (one suffix step per
+     3 exponent digits), share the ja branch's mantissa style —
+     adaptive decimals on the scaled value (0 decimals at >= 100,
+     1 at >= 10, 2 below: three significant digits) — and give up
+     to the exponent form when their suffixes run out (Ake's
+     fallback rule, 2026-12-03). TRION_SUFFIXES is the static
+     -illion table from the clicker/idle wiki's 数詞 page
+     (entry k covers 10^3k, k = 1..102, ending at Uct = 10^306);
+     it is data, not a generation rule, so it is spelled out. */
+  var TRION_SUFFIXES = ['K','M','B','T','Qa','Qi','Sx','Sp','Oc','No','De','Ud','Dd','Td','Qad','Qid','Sxd','Spd','Ocd','Nod','Vg','Uvg','Dvg','Tvg','Qavg','Qivg','Sxvg','Spvg','Ocvg','Novg','Tg','Utg','Dtg','Ttg','Qatg','Qitg','Sxtg','Sptg','Octg','Notg','Qag','Uqag','Dqag','Tqag','Qaqag','Qiqag','Sxqag','Spqag','Ocqag','Noqag','Qig','Uqig','Dqig','Tqig','Qaqig','Qiqig','Sxqig','Spqig','Ocqig','Noqig','Sxg','Usxg','Dsxg','Tsxg','Qasxg','Qisxg','Sxsxg','Spsxg','Ocsxg','Nosxg','Spg','Uspg','Dspg','Tspg','Qaspg','Qispg','Sxspg','Spspg','Ocspg','Nospg','Ocg','Uocg','Docg','Tocg','Qaocg','Qiocg','Sxocg','Spocg','Ococg','Noocg','Nog','Unog','Dnog','Tnog','Qanog','Qinog','Sxnog','Spnog','Ocnog','Nonog','Ct','Uct'];
+  function trionSuffixAt(k){ return (k >= 1 && k <= TRION_SUFFIXES.length) ? TRION_SUFFIXES[k - 1] : null; }
+  /* 'abc' (Ake's from-the-start school, 2026-12-03): a = 10^3,
+     b = 10^6, ..., z = 10^78, then aa = 10^81, ab = 10^84, ... —
+     bijective base-26 over the step index, capped at 3 letters. */
+  function abcSuffixAt(k){
+    if(k < 1) return null;
+    var s = '', j = k;
+    while(j > 0){ j -= 1; s = String.fromCharCode(97 + (j % 26)) + s; j = Math.floor(j / 26); }
+    return s.length <= 3 ? s : null;
+  }
+  /* Scaled-suffix rendering shared by both notations; returns
+     null when the step index is outside the suffix table (the
+     caller then falls back to the exponent form). A scaled value
+     that rounds up to 1000 carries into the next suffix, so the
+     printed mantissa never reads 1000.x. */
+  function fmtSuffixForm(b, suffixAt){
+    var k = Math.floor(b.e / 3);
+    var sfx = suffixAt(k);
+    if(sfx === null) return null;
+    var v = b.m * Math.pow(10, b.e - 3 * k);
+    var txt = v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2);
+    if(parseFloat(txt) >= 1000){
+      sfx = suffixAt(k + 1);
+      if(sfx === null) return null;
+      txt = '1.00';
+    }
+    return txt + sfx;
+  }
   /* Print an exponent as plain integer digits (beta.53). String(x)
      switches to exponent form at |x| >= 1e21, so a naive 'e' + e
      doubles the exponent (7.25e1e+21) once a value's exponent
@@ -294,11 +345,46 @@
     var mVal = Math.round(b.m * 100) / 100, eVal = b.e;
     if(mVal >= 10){ mVal /= 10; eVal += 1; }
     var mTxt = mVal.toFixed(2);
-    if(state && state.settings.notation === 'sci') return mTxt + 'e' + expStr(eVal);
+    var notation = state && state.settings.notation;
+    if(notation === 'sci') return mTxt + 'e' + expStr(eVal);
+    if(notation === 'trion' || notation === 'abc'){
+      var sfxTxt = fmtSuffixForm(b, notation === 'trion' ? trionSuffixAt : abcSuffixAt);
+      if(sfxTxt !== null) return sfxTxt;
+      return mTxt + 'e' + expStr(eVal);
+    }
     var idx = Math.floor(b.e / 4);
     if(idx >= JA_UNITS.length || idx < 0) return mTxt + 'e' + expStr(eVal);
     var v = b.m * Math.pow(10, b.e - idx * 4);
     return (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)) + JA_UNITS[idx];
+  }
+  /* alpha.101: the multiplier value form (ヒトマチBOX card 4,
+     decided 2026-12-02): at or below 10^9 the value prints
+     comma-grouped (the ×1,000,000 style), above 10^9 it prints
+     as a power of ten (10^N, N = floor of log10 — the floor
+     convention the reach displays already use). This axis is
+     deliberately INDEPENDENT of the notation setting: a
+     multiplier reads the same in every notation. fmtMult
+     (30-stats.js) adds the ×; the BN form serves the log-space
+     boosts (soil / bee / bird / vine, harvest passives), whose
+     factors live past the double range. Decimals follow the old
+     fmtMult rule: rounded to 2 places, trailing zeros trimmed. */
+  function fmtMultCore(m){
+    if(typeof m !== 'number' || isNaN(m)) return String(m);
+    if(!isFinite(m)) return m > 0 ? '∞' : '-∞';
+    var a = Math.abs(m);
+    if(a > 1e9) return (m < 0 ? '-10^' : '10^') + expStr(Math.floor(Math.log10(a)));
+    var s = (Math.round(a * 100) / 100).toFixed(2);
+    var dot = s.indexOf('.');
+    var fp = s.slice(dot + 1).replace(/0+$/, '');
+    return (m < 0 ? '-' : '') + Number(s.slice(0, dot)).toLocaleString('ja-JP') + (fp ? '.' + fp : '');
+  }
+  function fmtMultCoreBN(b){
+    b = toBN(b);
+    if(!b.m) return '0';
+    if(b.m < 0) return '-' + fmtMultCoreBN({ m: -b.m, e: b.e });
+    /* floor(log10(value)) is b.e itself (mantissa in [1, 10)) */
+    if(b.e > 9 || (b.e === 9 && b.m > 1)) return '10^' + expStr(b.e);
+    return fmtMultCore(bnNumCapped(b, 1e9));
   }
   function fmtTime(sec){
     sec = Math.floor(sec);

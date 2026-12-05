@@ -3,8 +3,9 @@
      The unified second-layer tree (alpha.87): the old list-form
      mystery tree (MTREE) and this map's placeholder skeleton
      (PTREE) were merged into ONE map (PRIMAL) with ONE ownership
-     map (state.primal). The layout is a provisional straight
-     line — the map's real structure is a design-phase question.
+     map (state.primal). The layout is the provisional figure
+     draft (alpha.93, PRIMAL_LAYOUT in 04-defs-trees.js) — the
+     map's real structure is a design-phase question.
      The card appears once the place itself is known: after the
      discovery (stats.primalDiscovered), after the first ceiling
      reach, while holding the mystery currency, or after the
@@ -21,13 +22,30 @@
        (stats.mysteryTotal), never the balance, so spending can
        never shrink the view: each node's cheapest prerequisite
        path cost (its own cost included) defines the frontier,
-       and a node is visible when it lies within graph distance 3
-       of a frontier node or an owned node.
-     - A visible node whose prerequisites are not all owned is a
-       silhouette: shape and links only — its name, effect and
-       cost appear NOWHERE in the DOM.
+       and a node is visible when it lies within graph distance 2
+       of a frontier node or an owned node (alpha.98: the
+       real-design shape narrowed the reach from 3 to 2).
+     - Past that reach, LARGE nodes only may show as an AURA: a
+       faint glow above the fog at the landmark's position, with
+       no glyph, no name, nothing buyable. Per direction, only
+       the nearest still-unowned large node shows one — the
+       larges of that direction nearer the entry must all be
+       owned first — so each large taken advances the aura
+       horizon one landmark further (alpha.98). The automation
+       hub is its own direction's first large, so its aura
+       stands from the moment of the break, as designed.
+     - A visible node whose prerequisites are not met is
+       not rendered at all (alpha.93): the black fog mask (see
+       rebuildPrimalFog) covers everything outside its clearings,
+       and neither the node layer nor the mask may carry a marker
+       at a hidden node's position — its name, effect, cost and
+       even its location appear NOWHERE in the DOM.
      - A node whose prerequisites are met shows everything and
-       can be bought, exactly like the root tree. Repeatable
+       can be bought. "Met" follows the tree's declared mode
+       (alpha.106): this tree is OR (PRIMAL_REQ_MODE — any one
+       prerequisite owned), the root tree is AND (TREE_REQ_MODE
+       — all of them); the judgment itself is the shared reqsMet
+       in 04-defs-trees.js. Repeatable
        (level) nodes follow the same rules; owning one means
        level >= 1, and further levels are bought one at a time
        from the same detail panel. */
@@ -50,24 +68,50 @@
   }
   function fmtFxNum(v){ return String(Math.round(v * 1000) / 1000); }
   function repeatCapped(n){ return !!(n.repeat && n.repeat.maxLevel && primalLevel(n.id) >= n.repeat.maxLevel); }
-  /* Cheapest prerequisite path from the entry, own cost included:
-     a node's reqs are AND-gates for buying, but the fog measures
-     the cheapest road that reaches it. */
+  /* The road cost from the entry, own cost included — the fog's
+     frontier measure. The road a node demands follows its
+     declared prerequisite mode (alpha.106, PRIMAL_REQ_MODE):
+     under OR it is the CHEAPEST single route (the road set is
+     the cheapest prerequisite's road, plus the node itself);
+     under AND it is every prerequisite's road at once (the set
+     union, shared ancestors counted once). With the current
+     shape's single-prerequisite chains both readings coincide
+     with the historical cheapest-path numbers. */
   function ptreePathCost(id){
     var memo = {};
-    function cost(nid){
-      if(memo[nid] != null) return memo[nid];
+    function road(nid){
+      if(memo[nid]) return memo[nid];
       var n = PRIMAL_BY_ID[nid];
-      if(!n) return Infinity;
-      var base = 0;
+      if(!n) return null;
+      var set = {};
+      set[nid] = 1;
+      memo[nid] = set; /* set before expanding: a cyclic def would
+                          read the partial road instead of looping */
       if(n.req.length){
-        base = Infinity;
-        n.req.forEach(function(r){ var c = cost(r); if(c < base) base = c; });
+        if(reqModeOf(n, PRIMAL_REQ_MODE) === 'or'){
+          var best = null, bestCost = Infinity;
+          n.req.forEach(function(r){
+            var rs = road(r);
+            if(!rs) return;
+            var c = 0;
+            for(var k in rs) c += PRIMAL_BY_ID[k].cost;
+            if(c < bestCost){ bestCost = c; best = rs; }
+          });
+          if(best) for(var k2 in best) set[k2] = 1;
+        }else{
+          n.req.forEach(function(r){
+            var rs = road(r);
+            if(rs) for(var k in rs) set[k] = 1;
+          });
+        }
       }
-      memo[nid] = n.cost + base;
-      return memo[nid];
+      return set;
     }
-    return cost(id);
+    var rs = road(id);
+    if(!rs) return Infinity;
+    var total = 0;
+    for(var k in rs) total += PRIMAL_BY_ID[k].cost;
+    return total;
   }
   function ptreeNeighbors(id){
     var out = [];
@@ -86,7 +130,7 @@
     });
     while(queue.length){
       var cur = queue.shift();
-      if(dist[cur] >= 3) continue;
+      if(dist[cur] >= 2) continue;
       ptreeNeighbors(cur).forEach(function(nb){
         if(dist[nb] == null){ dist[nb] = dist[cur] + 1; queue.push(nb); }
       });
@@ -94,10 +138,283 @@
     for(var id in dist) vis[id] = 1;
     return vis;
   }
+  /* Hop distance from the entry over the prerequisite graph
+     (children direction), for the aura rule below. */
+  var ptreeHopMemo = null;
+  function ptreeHopDist(){
+    if(ptreeHopMemo) return ptreeHopMemo;
+    var dist = { ptree_entry: 0 }, queue = ['ptree_entry'];
+    while(queue.length){
+      var cur = queue.shift();
+      PRIMAL.forEach(function(m){
+        if(m.req.indexOf(cur) >= 0 && dist[m.id] == null){ dist[m.id] = dist[cur] + 1; queue.push(m.id); }
+      });
+    }
+    ptreeHopMemo = dist;
+    return dist;
+  }
+  /* The aura set (alpha.98): unowned LARGE nodes outside the
+     visible set whose direction has no nearer unowned large —
+     the lighthouse rule from the design notes. Grouping is by
+     the node's `dir` (04-defs-trees.js): within a direction the
+     larges form a route from the entry outward, and only the
+     first unowned one glows. Cross-direction prerequisites do
+     not block an aura (the automation hub's road runs through
+     the breeding hub, yet the automation direction's first
+     large is the automation hub itself — its aura is the
+     landmark the design wants standing from the break). */
+  function ptreeAuraSet(){
+    var aura = {};
+    if(!state.limitBroken) return aura;
+    var vis = ptreeVisibleSet();
+    var hop = ptreeHopDist();
+    PRIMAL.forEach(function(n){
+      if(n.size !== 'L' || ptreeOwned(n.id) || vis[n.id]) return;
+      var blocked = false;
+      for(var i = 0; i < PRIMAL.length; i++){
+        var m = PRIMAL[i];
+        if(m === n || m.size !== 'L' || m.dir !== n.dir) continue;
+        if(!ptreeOwned(m.id) && (hop[m.id] || 0) < (hop[n.id] || 0)){ blocked = true; break; }
+      }
+      if(!blocked) aura[n.id] = 1;
+    });
+    return aura;
+  }
   function ptreeDispState(n){
     if(ptreeOwned(n.id)) return 'owned';
-    if(!n.req.every(function(r){ return ptreeOwned(r); })) return 'fogged';
+    if(!reqsMet(n, PRIMAL_REQ_MODE, function(r){ return ptreeOwned(r); })) return 'fogged';
     return (state.mystery || 0) >= n.cost ? 'ready' : 'short';
+  }
+  /* ---- Black fog (alpha.93): one mask layer over the tree ----
+     The fog is a single canvas the size of the world, laid OVER
+     the map (nodes included): a near-opaque black grain field
+     with the revealed region punched out of it. The punch is the
+     union of soft circular gradients centred on every node of
+     the visible set (ptreeVisibleSet — the lifetime-total rule
+     above, unchanged); adjacent circles overlap far past their
+     rims, so the union reads as one organic clearing, never as
+     per-node discs. Nodes the fog still hides are not rendered
+     at all (renderPtree skips the 'fogged' state), and the mask
+     itself carries no marker at any hidden node's position —
+     past the clearing's edge there is only grain. (The old
+     per-node silhouette discs were shadows, not fog: they told
+     the player something was there. あけ, 2026-12-02.)
+     The radius (215) reaches about one node spacing past each
+     visible node: the visible SET is what the distance-2 rule
+     decides; the radius only softens its boundary by roughly one
+     step, so the clearing's edge breathes a little beyond the
+     outermost visible node instead of tracing it. The aura
+     landmarks (ptreeAuraSet) are NOT part of this mask: they are
+     a separate layer of faint glows laid OVER the fog
+     (renderPtree), so the fog itself still carries no position
+     information — the glow is the landmark's own light, by
+     design, not a hole in the fog.
+     Rebuilds happen ONLY when the pane opens and when a node is
+     bought (the call sites in openPtree / buyPtreeNode /
+     buyPrimalRepeat) — never per frame, never on pan / zoom:
+     the canvas rides the world's transform like everything
+     else in it. */
+  var PRIMAL_FOG_R = 215;
+  /* alpha.98: the mask is RASTERISED at reduced scale (the
+     canvas element is stretched to the world by CSS). The
+     3000x3000 world made a full-scale mask a 9M-pixel bitmap
+     whose compositing cost showed up while panning (measured in
+     the software-rendered harness: pan FPS 45 with the
+     full-scale mask vs 55 with it hidden, static FPS 60 either
+     way); at 0.4 scale the bitmap is 1.44M pixels — well under
+     the provisional layout's 3.5M — and the fog's soft gradients
+     and grain (hundreds of world units across) lose nothing the
+     eye can catch. All drawing below stays in world coordinates
+     via the context transform. */
+  var PRIMAL_FOG_SCALE = 0.4;
+  var primalFogCanvas = null, primalFogGrain = null;
+  function primalFogGrainPattern(ctx){
+    if(!primalFogGrain){
+      primalFogGrain = document.createElement('canvas');
+      primalFogGrain.width = 512; primalFogGrain.height = 512;
+      var g = primalFogGrain.getContext('2d');
+      g.fillStyle = '#060806'; g.fillRect(0, 0, 512, 512);
+      /* soft blotches first, so the field is not flat. Every mark
+         is drawn at all nine wrap offsets, which makes the tile
+         seamless — a repeating pattern whose edges show as a grid
+         is exactly the tile-seam failure this fog replaces. */
+      var seed = 987654321;
+      function rnd(){ seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+      var WRAP = [-512, 0, 512];
+      /* alpha.111: more, smaller, softer blotches. The old mix
+         (110 blotches, light ones at 0.10 with radii to 140) let
+         a few big pale clouds dominate the tile, and at small
+         zooms their repetition read as wallpaper — visible now
+         that the same grain also fields the view outside the
+         world. No single blotch should be recognisable enough
+         to spot its own repeat. */
+      for(var j = 0; j < 190; j++){
+        var bx = rnd() * 512, by = rnd() * 512, br = 22 + rnd() * 78;
+        var bc = rnd() < 0.55 ? 'rgba(0,0,0,0.26)' : 'rgba(158,168,158,0.06)';
+        for(var wx = 0; wx < 3; wx++) for(var wy = 0; wy < 3; wy++){
+          var bg = g.createRadialGradient(bx + WRAP[wx], by + WRAP[wy], 0, bx + WRAP[wx], by + WRAP[wy], br);
+          bg.addColorStop(0, bc);
+          bg.addColorStop(1, 'rgba(0,0,0,0)');
+          g.fillStyle = bg;
+          g.beginPath(); g.arc(bx + WRAP[wx], by + WRAP[wy], br, 0, 6.2832); g.fill();
+        }
+      }
+      /* deterministic speckle (seeded, so the grain is identical
+         on every rebuild — no shimmering between purchases) */
+      for(var i = 0; i < 16000; i++){
+        var v = rnd();
+        g.fillStyle = v < 0.72 ? 'rgba(0,0,0,' + (0.12 + rnd() * 0.25) + ')'
+          : 'rgba(168,178,168,' + (0.04 + rnd() * 0.09) + ')';
+        var sx = Math.floor(rnd() * 512), sy = Math.floor(rnd() * 512), sw = 1 + Math.floor(rnd() * 2);
+        for(var px = 0; px < 3; px++) for(var py = 0; py < 3; py++){
+          g.fillRect(sx + WRAP[px], sy + WRAP[py], sw, sw);
+        }
+      }
+    }
+    return ctx.createPattern(primalFogGrain, 'repeat');
+  }
+  function rebuildPrimalFog(){
+    var fog = $('ptreeFog');
+    if(!fog) return;
+    drawPrimalGhost(); /* alpha.111: the motif under the fog, painted once */
+    syncPtreeViewGrain(); /* alpha.111: the same grain beyond the world's edge */
+    if(!primalFogCanvas){
+      primalFogCanvas = document.createElement('canvas');
+      primalFogCanvas.className = 'ptree-fog-mask';
+      primalFogCanvas.width = Math.round(PRIMAL_WORLD.w * PRIMAL_FOG_SCALE);
+      primalFogCanvas.height = Math.round(PRIMAL_WORLD.h * PRIMAL_FOG_SCALE);
+      primalFogCanvas.setAttribute('aria-hidden', 'true');
+      fog.appendChild(primalFogCanvas);
+    }
+    var ctx = primalFogCanvas.getContext('2d');
+    ctx.setTransform(PRIMAL_FOG_SCALE, 0, 0, PRIMAL_FOG_SCALE, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, PRIMAL_WORLD.w, PRIMAL_WORLD.h);
+    ctx.fillStyle = 'rgba(4,6,5,0.985)';
+    ctx.fillRect(0, 0, PRIMAL_WORLD.w, PRIMAL_WORLD.h);
+    ctx.fillStyle = primalFogGrainPattern(ctx);
+    ctx.fillRect(0, 0, PRIMAL_WORLD.w, PRIMAL_WORLD.h);
+    ctx.globalCompositeOperation = 'destination-out';
+    var vis = ptreeVisibleSet();
+    PRIMAL.forEach(function(n){
+      if(!vis[n.id]) return;
+      var p = PRIMAL_POS[n.id];
+      if(!p) return;
+      var gr = ctx.createRadialGradient(p.x, p.y, 30, p.x, p.y, PRIMAL_FOG_R);
+      gr.addColorStop(0, 'rgba(0,0,0,1)');
+      gr.addColorStop(0.55, 'rgba(0,0,0,0.97)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath(); ctx.arc(p.x, p.y, PRIMAL_FOG_R, 0, 6.2832); ctx.fill();
+    });
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  /* ---- Ghost motif + beyond-the-edge grain (alpha.111,
+     presentation only) ----
+     Two pieces close the provisional look without touching any
+     state or rule:
+     (1) The inverted tree's ghost: a procedurally drawn tree
+     hanging from the top of the world, painted ONCE onto the
+     #ptreeGhost canvas under the links. It is a motif, not the
+     map — its branches follow no node and mark no position —
+     and the fog mask (z 3) lies over it like everything else,
+     so it reads only where the fog has cleared, faint and
+     ominous as designed （薄っすら）. Seeded, so it is the same
+     tree on every visit.
+     (2) The view outside the world wears the fog's own grain:
+     #ptreeView gets the grain tile as its background, with the
+     tile's size and phase driven by the pan transform (see
+     syncPtreeViewGrain), so the grain plane is CONTINUOUS
+     across the world's edge — panning to any edge no longer
+     finds the textured field ending against flat black. */
+  var primalGhostDrawn = false;
+  function drawPrimalGhost(){
+    if(primalGhostDrawn) return;
+    var cv = $('ptreeGhost');
+    if(!cv) return;
+    primalGhostDrawn = true;
+    var g = cv.getContext('2d');
+    if(!g) return;
+    var SC = cv.width / PRIMAL_WORLD.w; /* canvas is 750px for the 3000 world */
+    g.setTransform(SC, 0, 0, SC, 0, 0);
+    g.clearRect(0, 0, PRIMAL_WORLD.w, PRIMAL_WORLD.h);
+    var seed = 20261202;
+    function rnd(){ seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+    /* a breath of light behind the crown, so the branches have
+       something to be silhouetted against */
+    var glow = g.createRadialGradient(1500, 1250, 60, 1500, 1250, 1450);
+    glow.addColorStop(0, 'rgba(176,190,164,0.04)');
+    glow.addColorStop(1, 'rgba(176,190,164,0)');
+    g.fillStyle = glow;
+    g.fillRect(0, 0, PRIMAL_WORLD.w, PRIMAL_WORLD.h);
+    /* The strokes are kept VERY faint (core alpha at most ~0.06):
+       the motif must read as 薄っすら — a first full-strength
+       pass (alpha ~0.13, depth 9) rendered as a dense web that
+       covered the map, nothing like a ghost. Density, width and
+       spread were all cut with it, and the crown's angles are
+       pulled gently back toward straight-down so the silhouette
+       stays a tree's, not a dandelion's. */
+    function segment(x, y, ang, len, wdt, depth, down){
+      var bend = (rnd() - 0.5) * 0.3;
+      var mx = x + Math.cos(ang + bend) * len * 0.55, my = y + Math.sin(ang + bend) * len * 0.55;
+      var ex = x + Math.cos(ang) * len, ey = y + Math.sin(ang) * len;
+      var a = 0.016 + 0.04 * (depth / 8);
+      g.lineCap = 'round';
+      g.strokeStyle = 'rgba(198,210,190,' + (a * 0.3) + ')';
+      g.lineWidth = wdt * 2.4;
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my, ex, ey); g.stroke();
+      g.strokeStyle = 'rgba(206,216,196,' + a + ')';
+      g.lineWidth = wdt;
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my, ex, ey); g.stroke();
+      if(depth <= 0 || len < 16) return;
+      var kids = depth > 4 ? 2 : (rnd() < 0.6 ? 2 : 3);
+      for(var i = 0; i < kids; i++){
+        var spread = (i - (kids - 1) / 2) * (0.24 + rnd() * 0.22) + (rnd() - 0.5) * 0.12;
+        var na = ang + spread;
+        if(down) na += (Math.PI / 2 - na) * 0.10; /* gravity: stay a tree */
+        segment(ex, ey, na, len * (0.7 + rnd() * 0.13), Math.max(0.7, wdt * 0.6), depth - 1, down);
+      }
+      if(depth >= 3 && rnd() < 0.25) segment(ex, ey, ang + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.25), len * 0.42, Math.max(0.6, wdt * 0.45), depth - 2, down);
+    }
+    /* the crown grows DOWNWARD from a root flare near the top —
+       the inverted tree. Main limbs first, then the upward
+       rootlets that betray the inversion (their origins fanned
+       a little so the strokes do not stack at one point). */
+    segment(1500, 150, Math.PI / 2, 380, 15, 8, true);
+    segment(1478, 150, Math.PI / 2 - 0.34, 300, 9.5, 7, true);
+    segment(1522, 150, Math.PI / 2 + 0.34, 300, 9.5, 7, true);
+    for(var r = 0; r < 7; r++){
+      var ra = -Math.PI / 2 + (r - 3) * 0.3 + (rnd() - 0.5) * 0.12;
+      segment(1500 + (r - 3) * 16, 152, ra, 100 + rnd() * 140, 3.6, 3, false);
+    }
+    /* spores / motes drifting in the lower crown */
+    for(var d = 0; d < 150; d++){
+      var dx = 300 + rnd() * 2400, dy = 1000 + rnd() * 1750;
+      g.fillStyle = 'rgba(200,212,192,' + (0.02 + rnd() * 0.028) + ')';
+      g.beginPath(); g.arc(dx, dy, 1.6 + rnd() * 3.2, 0, 6.2832); g.fill();
+    }
+  }
+  var primalViewGrainSet = false;
+  function syncPtreeViewGrain(){
+    if(!ptreeViewEl) return;
+    if(!primalViewGrainSet){
+      var probe = document.createElement('canvas').getContext('2d');
+      primalFogGrainPattern(probe); /* ensures the tile exists */
+      if(primalFogGrain){
+        try{ ptreeViewEl.style.backgroundImage = 'url("' + primalFogGrain.toDataURL() + '")'; }catch(e){}
+        ptreeViewEl.style.backgroundColor = '#050605';
+        primalViewGrainSet = true;
+      }
+    }
+    if(!primalViewGrainSet) return;
+    /* the fog's grain plane is anchored at the world origin with
+       a tile the size of the grain canvas; giving the view's
+       background the same tile at the pan scale, offset by the
+       pan itself, makes the plane continuous across the world's
+       edge */
+    var t = Math.round(primalFogGrain.width * ptreePan.s * 10) / 10;
+    ptreeViewEl.style.backgroundSize = t + 'px ' + t + 'px';
+    ptreeViewEl.style.backgroundPosition = ptreePan.x + 'px ' + ptreePan.y + 'px';
   }
   function renderPtreeCard(){
     var card = $('ptreeCard');
@@ -121,7 +438,10 @@
   var lastPtreeSig = '';
   function renderPtree(){
     if(!primalCardRevealed()) return;
-    rfBuildFog(); /* beta.74: animated tile fog, built once (12a-render-framework.js) */
+    /* alpha.93: the fog mask is NOT rebuilt here — it is rebuilt
+       only when the pane opens and when a node is bought (see
+       rebuildPrimalFog). This render pass touches nodes / links
+       only, and the canvas inside #ptreeFog survives it. */
     if(ptreeWorldEl){
       ptreeWorldEl.style.width = PRIMAL_WORLD.w + 'px';
       ptreeWorldEl.style.height = PRIMAL_WORLD.h + 'px';
@@ -135,7 +455,6 @@
     if(sig === lastPtreeSig && nodesBox.children.length){ updatePtreeDetail(); return; }
     lastPtreeSig = sig;
     renderPtreeCard();
-    $('ptreeFog').classList.toggle('dense', !state.limitBroken);
     if(!selectedPtree || !PRIMAL_BY_ID[selectedPtree] || !vis[selectedPtree]){
       selectedPtree = 'ptree_entry';
       for(var i = 0; i < PRIMAL.length; i++){
@@ -143,12 +462,17 @@
         if(vis[cand.id] && !ptreeOwned(cand.id) && ptreeDispState(cand) !== 'fogged'){ selectedPtree = cand.id; break; }
       }
     }
+    /* A node is RENDERED only when the fog has lifted from it:
+       visible AND (owned or prerequisites met). A link is drawn
+       only between two rendered nodes — a line ending in the fog
+       would point at a hidden node's position. */
+    function ptreeRendered(n){ return !!(vis[n.id] && ptreeDispState(n) !== 'fogged'); }
     var links = $('ptreeLinks');
     links.innerHTML = '';
     PRIMAL.forEach(function(n){
-      if(!vis[n.id]) return;
+      if(!ptreeRendered(n)) return;
       n.req.forEach(function(r){
-        if(!vis[r]) return;
+        if(!ptreeRendered(PRIMAL_BY_ID[r])) return;
         var a = PRIMAL_POS[n.id], b = PRIMAL_POS[r];
         if(!a || !b) return;
         var line = document.createElementNS(SVGNS, 'line');
@@ -161,7 +485,7 @@
     });
     nodesBox.innerHTML = '';
     PRIMAL.forEach(function(n){
-      if(!vis[n.id]) return;
+      if(!ptreeRendered(n)) return;
       var p = PRIMAL_POS[n.id];
       if(!p) return;
       var st = ptreeDispState(n);
@@ -172,21 +496,16 @@
       b.style.top = p.y + 'px';
       var g = document.createElement('span');
       g.className = 'tglyph';
-      if(st === 'fogged'){
-        /* silhouette: shape only — no name, no label, nothing
-           about the node enters the DOM */
-        b.className = 'tnode fogged' + (n.id === selectedPtree ? ' sel' : '');
-        b.setAttribute('aria-label', '靄の向こうの何か');
-        b.appendChild(g);
-      }else{
-        b.className = 'tnode ' + st + (n.id === 'ptree_entry' ? ' key' : '') + (n.id === selectedPtree ? ' sel' : '');
-        b.setAttribute('aria-label', n.name);
-        g.textContent = PRIMAL_GLYPH[n.id] || '✦';
-        var l = document.createElement('span');
-        l.className = 'tlabel';
-        l.textContent = n.name + (n.repeat && primalLevel(n.id) > 0 ? ' Lv.' + primalLevel(n.id) : '');
-        b.appendChild(g); b.appendChild(l);
-      }
+      /* size is presentation only (alpha.93): sz-l / sz-m / sz-s
+         scale the glyph, the hit area and the label in the
+         primal CSS; an unsized node renders as sz-m. */
+      b.className = 'tnode ' + st + ' sz-' + (n.size ? n.size.toLowerCase() : 'm') + ' dir-' + (n.dir || 'primal') + (n.id === 'ptree_entry' ? ' key' : '') + (n.id === selectedPtree ? ' sel' : '');
+      b.setAttribute('aria-label', n.name);
+      g.textContent = PRIMAL_GLYPH[n.id] || '✦';
+      var l = document.createElement('span');
+      l.className = 'tlabel';
+      l.textContent = n.name + (n.repeat && primalLevel(n.id) > 0 ? ' Lv.' + primalLevel(n.id) : '');
+      b.appendChild(g); b.appendChild(l);
       (function(id){ b.addEventListener('click', function(){
         if(ptreeSuppressClick){
           ptreeSuppressClick = false;
@@ -196,6 +515,28 @@
       }); })(n.id);
       nodesBox.appendChild(b);
     });
+    /* Aura landmarks (alpha.98): faint glows over the fog at the
+       positions of the nearest unowned large node of each
+       direction (ptreeAuraSet). A glow is all they are — no
+       glyph, no label, no button, nothing to select — the
+       目玉 landmarks hazily visible in the far fog. Rebuilt
+       with the node layer (same signature gate). */
+    var auraBox = $('ptreeAura');
+    if(auraBox){
+      var aura = ptreeAuraSet();
+      auraBox.innerHTML = '';
+      PRIMAL.forEach(function(n){
+        if(!aura[n.id]) return;
+        var p = PRIMAL_POS[n.id];
+        if(!p) return;
+        var g = document.createElement('div');
+        g.className = 'paura';
+        g.style.left = p.x + 'px';
+        g.style.top = p.y + 'px';
+        g.setAttribute('aria-hidden', 'true');
+        auraBox.appendChild(g);
+      });
+    }
     updatePtreeDetail();
   }
   function selectPtreeNode(id){
@@ -251,18 +592,18 @@
         btn.textContent = '上限到達'; btn.disabled = true; btn.classList.add('done'); glyph.classList.remove('cannot');
       }else{
         var nc = repeatCostAt(n, lv);
-        costEl.textContent = '次のレベル：' + label + ' ' + nc + ' 個（所持 ' + fmt(state.mystery || 0) + ' 個）';
-        if((state.mystery || 0) >= nc){ btn.textContent = label + ' ' + nc + (lv > 0 ? ' でレベルを上げる' : ' で解放する'); btn.disabled = false; glyph.classList.remove('cannot'); }
-        else { btn.textContent = '購入できない（' + label + ' ' + nc + '・あと ' + (nc - (state.mystery || 0)) + ' 個足りない）'; btn.disabled = true; glyph.classList.add('cannot'); }
+        costEl.textContent = '次のレベル：' + label + ' ' + fmt(nc) + ' 個（所持 ' + fmt(state.mystery || 0) + ' 個）';
+        if((state.mystery || 0) >= nc){ btn.textContent = label + ' ' + fmt(nc) + (lv > 0 ? ' でレベルを上げる' : ' で解放する'); btn.disabled = false; glyph.classList.remove('cannot'); }
+        else { btn.textContent = '購入できない（' + label + ' ' + fmt(nc) + '・あと ' + fmt(nc - (state.mystery || 0)) + ' 個足りない）'; btn.disabled = true; glyph.classList.add('cannot'); }
       }
       return;
     }
     nameEl.textContent = named(n.name);
-    costEl.textContent = '価格：' + label + ' ' + n.cost + ' 個（所持 ' + fmt(state.mystery || 0) + ' 個）';
+    costEl.textContent = '価格：' + label + ' ' + fmt(n.cost) + ' 個（所持 ' + fmt(state.mystery || 0) + ' 個）';
     var st = ptreeDispState(n);
     if(st === 'owned'){ btn.textContent = '解放済み'; btn.disabled = true; btn.classList.add('done'); glyph.classList.remove('cannot'); }
-    else if(st === 'ready'){ btn.textContent = label + ' ' + n.cost + ' で解放する'; btn.disabled = false; glyph.classList.remove('cannot'); }
-    else { btn.textContent = '購入できない（' + label + ' ' + n.cost + '・あと ' + (n.cost - (state.mystery || 0)) + ' 個足りない）'; btn.disabled = true; glyph.classList.add('cannot'); }
+    else if(st === 'ready'){ btn.textContent = label + ' ' + fmt(n.cost) + ' で解放する'; btn.disabled = false; glyph.classList.remove('cannot'); }
+    else { btn.textContent = '購入できない（' + label + ' ' + fmt(n.cost) + '・あと ' + fmt(n.cost - (state.mystery || 0)) + ' 個足りない）'; btn.disabled = true; glyph.classList.add('cannot'); }
   }
   $('ptreeBuyBtn').addEventListener('click', function(){
     var n = selectedPtree ? PRIMAL_BY_ID[selectedPtree] : null;
@@ -272,10 +613,11 @@
     if(n.repeat){ buyPrimalRepeat(n); return; }
     if(!state.primal) state.primal = {};
     if(state.primal[n.id]) return;
-    if(!n.req.every(function(r){ return state.primal[r]; })) return;
+    if(!reqsMet(n, PRIMAL_REQ_MODE, function(r){ return state.primal[r]; })) return;
     if((state.mystery || 0) < n.cost) return;
     state.mystery -= n.cost;
     state.primal[n.id] = true;
+    grantPrimalPts(n); /* alpha.108: masked affinity points, if the node declares any */
     if(n.id === 'ptree_entry' && !state.limitBroken){
       /* the limit break itself: the existing flag is the single
          source of truth, so the post-e250 blessing seal (which
@@ -297,6 +639,7 @@
     fanfare();
     refresh();
     saveGame(true);
+    rebuildPrimalFog(); /* alpha.93: purchase is one of the two fog rebuild timings */
   }
   /* Repeatable nodes buy ONE level per tap (the standard's rule:
      no bulk levelling). Level 1 is also the ownership grant —
@@ -304,13 +647,14 @@
   function buyPrimalRepeat(n){
     if(!state.primal) state.primal = {};
     if(!state.primalLv) state.primalLv = {};
-    if(!n.req.every(function(r){ return state.primal[r]; })) return;
+    if(!reqsMet(n, PRIMAL_REQ_MODE, function(r){ return state.primal[r]; })) return;
     var lv = primalLevel(n.id);
     if(n.repeat.maxLevel && lv >= n.repeat.maxLevel) return;
     var cost = repeatCostAt(n, lv);
     if((state.mystery || 0) < cost) return;
     state.mystery -= cost;
     state.primalLv[n.id] = lv + 1;
+    grantPrimalPts(n); /* alpha.108: masked affinity points, per level bought */
     if(lv === 0){
       state.primal[n.id] = true;
       say('原初掌握「' + n.name + '」が開いたわ。');
@@ -321,17 +665,18 @@
     }
     refresh();
     saveGame(true);
+    rebuildPrimalFog(); /* alpha.93: purchase is one of the two fog rebuild timings */
   }
   /* ---- ptree screen: pan & zoom, the root tree's wiring in
-     miniature (1200-wide world, height follows the chain — see
-     PRIMAL_WORLD — same drag dead-zone rules so a tap never
-     turns into a pan) ---- */
+     miniature (3000x3000 world — see PRIMAL_WORLD — same drag
+     dead-zone rules so a tap never turns into a pan) ---- */
   var ptreePan = { x:0, y:0, s:0.6 };
   var ptreeSuppressClick = false;
   var ptreeDragEndAt = 0;
   var ptreeViewEl = $('ptreeView'), ptreeWorldEl = $('ptreeWorld');
   function applyPtreeTransform(){
     if(ptreeWorldEl) ptreeWorldEl.style.transform = 'translate(' + ptreePan.x + 'px,' + ptreePan.y + 'px) scale(' + ptreePan.s + ')';
+    syncPtreeViewGrain(); /* alpha.111: keep the beyond-edge grain on the same plane */
   }
   function clampPtreePan(){
     if(!ptreeViewEl) return;
@@ -366,6 +711,7 @@
     sc.classList.add('open');
     document.body.style.overflow = 'hidden';
     renderPtree();
+    rebuildPrimalFog(); /* alpha.93: pane-open is one of the two fog rebuild timings */
     ptreePan.s = Math.max(0.4, Math.min(0.75, ptreeViewEl.clientWidth / 800));
     var ep = PRIMAL_POS.ptree_entry;
     centerPtreeOn(ep.x, ep.y);
@@ -586,7 +932,7 @@
   var selectedNode = null;
   function treeNodeState(n){
     if(state.tree[n.id]) return 'owned';
-    if(!n.req.every(function(r){ return state.tree[r]; })) return 'locked';
+    if(!reqsMet(n, TREE_REQ_MODE, function(r){ return state.tree[r]; })) return 'locked';
     return state.cores >= n.cost ? 'ready' : 'short';
   }
   /* Every transitive prerequisite of a node — the road a bulk
@@ -636,7 +982,7 @@
     setHtmlIf(tdg, treeGlyphHTML(n.id));
     tdg.className = 'td-glyph br-' + treeBranchOf(n.id);
     setTxt($('tdName'), n.name);
-    setTxt($('tdCost'), '価格：森の核 ' + n.cost + ' 個（所持 ' + fmt(state.cores) + ' 個）');
+    setTxt($('tdCost'), '価格：森の核 ' + fmt(n.cost) + ' 個（所持 ' + fmt(state.cores) + ' 個）');
     setTxt($('tdDesc'), n.desc);
     var reqEl = $('tdReq');
     if(!n.req.length){
@@ -658,17 +1004,17 @@
     btn.classList.remove('done');
     var st = treeNodeState(n);
     if(st === 'owned'){ btn.textContent = '解放済み'; btn.disabled = true; btn.classList.add('done'); tdg.classList.remove('cannot'); }
-    else if(st === 'ready'){ btn.textContent = '核 ' + n.cost + ' で解放する'; btn.disabled = false; tdg.classList.remove('cannot'); }
-    else if(st === 'short'){ btn.textContent = '購入できない（核 ' + n.cost + ' ・あと ' + (n.cost - state.cores) + ' 個足りない）'; btn.disabled = true; tdg.classList.add('cannot'); }
+    else if(st === 'ready'){ btn.textContent = '核 ' + fmt(n.cost) + ' で解放する'; btn.disabled = false; tdg.classList.remove('cannot'); }
+    else if(st === 'short'){ btn.textContent = '購入できない（核 ' + fmt(n.cost) + ' ・あと ' + fmt(n.cost - state.cores) + ' 個足りない）'; btn.disabled = true; tdg.classList.add('cannot'); }
     else{
       var plan = treeChainPlan(TREE, state.tree, n.id, function(x){ return nodeRevealed(x); });
       if(plan.chain.length > 1 && !plan.blocked){
         if(state.cores >= plan.total){
-          btn.textContent = '前提込みでここまで解放（' + plan.chain.length + ' ノード・合計 ' + plan.total + ' 核）';
+          btn.textContent = '前提込みでここまで解放（' + plan.chain.length + ' ノード・合計 ' + fmt(plan.total) + ' 核）';
           btn.disabled = false;
           tdg.classList.remove('cannot');
         } else {
-          btn.textContent = '購入できない（前提込み ' + plan.chain.length + ' ノード・合計 ' + plan.total + ' 核・あと ' + (plan.total - state.cores) + ' 個足りない）';
+          btn.textContent = '購入できない（前提込み ' + plan.chain.length + ' ノード・合計 ' + fmt(plan.total) + ' 核・あと ' + fmt(plan.total - state.cores) + ' 個足りない）';
           btn.disabled = true;
           tdg.classList.add('cannot');
         }
@@ -688,7 +1034,7 @@
        changed, so the 250ms refresh loop never churns the buttons. */
     var sigParts = [String(state.cores), String(selectedNode || '')];
     TREE_ROWS.forEach(function(rd){ rd.forEach(function(n){
-      sigParts.push(n.id + (state.tree[n.id] ? ':1' : ':0') + (n.req.every(function(r){ return state.tree[r]; }) ? 'r' : '') + (state.cores >= n.cost ? 'c' : '') + (nodeRevealed(n) ? 'v' : 'h') + (state.news && state.news['tree:' + n.id] ? 'n' : ''));
+      sigParts.push(n.id + (state.tree[n.id] ? ':1' : ':0') + (reqsMet(n, TREE_REQ_MODE, function(r){ return state.tree[r]; }) ? 'r' : '') + (state.cores >= n.cost ? 'c' : '') + (nodeRevealed(n) ? 'v' : 'h') + (state.news && state.news['tree:' + n.id] ? 'n' : ''));
     }); });
     var sig = sigParts.join('|');
     var nodesBox = $('treeNodes');
@@ -914,7 +1260,7 @@
   });
   function buyNode(n){
     if(state.tree[n.id]) return;
-    if(!n.req.every(function(r){ return state.tree[r]; })) return;
+    if(!reqsMet(n, TREE_REQ_MODE, function(r){ return state.tree[r]; })) return;
     if(state.cores < n.cost) return;
     state.cores -= n.cost;
     state.tree[n.id] = true;

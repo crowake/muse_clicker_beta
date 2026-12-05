@@ -138,6 +138,57 @@
       sayPriority('ねえ{PlayerName}、足もとを見て。土が、静かに深くなり始めたわ。急がせられないもの——時間だけが育てるの。離れている間も、土は森を待っていてくれるわ。');
     }
   }
+  /* alpha.128: the soil pane's subtabs （土壌／発掘／装備）,
+     declared in PANEL_SUBTABS (33-panels) and persisted as
+     the settings key soilTab — the shopTab pattern. The
+     selection only flips which section wrapper is shown:
+     the soil section proper (#soilSecSoil), the dig wrapper
+     (#soilSecDig around #digBox) and the equipment wrapper
+     (#soilSecEquip around #equipBox). The dig/equip boxes
+     keep their own unlock-driven display management inside
+     renderDig untouched — the wrappers are a second,
+     independent gate, so nothing in 29-dig had to change
+     and the equipment UI moves into its tab exactly as it
+     stands (its mail-pattern rework is a later flight).
+     While excavation is locked the 発掘／装備 buttons hide
+     and the effective tab falls back to 土壌 (the vine
+     pane's locked-side mould). All three sections keep
+     rendering underneath exactly as before, so changes
+     that happen while a tab is hidden are already
+     reflected when the player switches over. */
+  function soilTabNow(){
+    var t = state.settings && state.settings.soilTab;
+    if(t !== 'dig' && t !== 'equip') return 'soil';
+    return digUnlocked() ? t : 'soil';
+  }
+  function applySoilTab(){
+    var t = soilTabNow();
+    var unl = digUnlocked();
+    var secs = { soil: $('soilSecSoil'), dig: $('soilSecDig'), equip: $('soilSecEquip') };
+    Object.keys(secs).forEach(function(k){
+      if(secs[k]) secs[k].style.display = (t === k) ? '' : 'none';
+    });
+    var bar = $('soilSubtabs');
+    if(bar) bar.querySelectorAll('button[data-soiltab]').forEach(function(b){
+      var v = b.getAttribute('data-soiltab');
+      var on = v === t;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if(v !== 'soil') b.style.display = unl ? '' : 'none';
+    });
+  }
+  (function initSoilSubtabs(){
+    var bar = $('soilSubtabs');
+    if(!bar) return;
+    bar.querySelectorAll('button[data-soiltab]').forEach(function(b){
+      b.addEventListener('click', function(){
+        var v = b.getAttribute('data-soiltab');
+        setSetting('soilTab', (v === 'dig' || v === 'equip') ? v : 'soil');
+        applySoilTab();
+        saveGame(true);
+      });
+    });
+  })();
   function renderSoil(force){
     var card = $('soilCard');
     if(!card) return;
@@ -145,9 +196,11 @@
     card.style.display = unl ? '' : 'none';
     var tile = $('statSoilTile');
     if(tile) tile.style.display = unl ? '' : 'none';
-    /* STAGE 3: the excavation / equipment sections live at the
-       top of this card and render on the same cadence */
+    /* STAGE 3: the excavation / equipment sections live in
+       this card (in their own subtabs since alpha.128) and
+       render on the same cadence */
     renderDig(force);
+    applySoilTab();
     if(!unl) return;
     var lv = soilLevel(), cap = soilCap();
     var extraSteps = soilPassiveExtraSteps(), effLv = soilEffectiveLevel();
@@ -185,7 +238,7 @@
       var sb = soilSeedBonus();
       var sMult = seedMult('soil');
       var soilPt = passivePt('soil');
-      setTxtIf(boostEl, '土の力：全生産 ×' + fmt(bnFromLog10(soilBoostLog())) + '（1段ごとに ×' + fmt(bnFromLog10(SOIL_LOG_PER_STEP)) + '）' + (sb > 0 ? '・果実園の収穫で種 +' + sb + '（土の実り）' : '・土が ' + SOIL_STEPS_PER_SEED + ' 段に届くと、果実園の収穫で種が増え始めるわ') + (sMult > 1 ? '・土の種で成長速度 ×' + sMult.toFixed(2) : '') + (soilPt > 0 ? '・土パッシブ ' + fmtPt(soilPt) + 'pt：深さへ追加 +' + soilPassiveExtraSteps().toFixed(2) + ' 段／時間側 ×' + fmtPassiveMult('soil') : '') + ((state.tree && state.tree.so_home) ? '・常駐化済み（自然転輪でも土は残る）' : '・常駐化していない間は、自然転輪で土は森に還るわ'));
+      setTxtIf(boostEl, '土の力：全生産 ×' + fmtMultCoreBN(bnFromLog10(soilBoostLog())) + '（1段ごとに ×' + fmtMultCoreBN(bnFromLog10(SOIL_LOG_PER_STEP)) + '）' + (sb > 0 ? '・果実園の収穫で種 +' + sb + '（土の実り）' : '・土が ' + SOIL_STEPS_PER_SEED + ' 段に届くと、果実園の収穫で種が増え始めるわ') + (sMult > 1 ? '・土の種で成長速度 ×' + sMult.toFixed(2) : '') + (soilPt > 0 ? '・土パッシブ ' + fmtPt(soilPt) + 'pt：深さへ追加 +' + soilPassiveExtraSteps().toFixed(2) + ' 段／時間側 ×' + fmtPassiveMult('soil') : '') + ((state.tree && state.tree.so_home) ? '・常駐化済み（自然転輪でも土は残る）' : '・常駐化していない間は、自然転輪で土は森に還るわ'));
     }
   }
 

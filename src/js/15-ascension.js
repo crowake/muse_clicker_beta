@@ -129,7 +129,10 @@
     var bought = 0;
     for(var i = 0; i < plan.chain.length; i++){
       var n = plan.chain[i];
-      if(!n.req.every(function(r){ return ownedMap[r]; })) break;
+      /* the per-node gate reads the root tree's declared mode
+         (alpha.106): the chain walk serves the AND root tree,
+         whose road is the full prerequisite closure above. */
+      if(!reqsMet(n, TREE_REQ_MODE, function(r){ return ownedMap[r]; })) break;
       if(!opts.pay(n)) break;
       ownedMap[n.id] = true;
       bought++;

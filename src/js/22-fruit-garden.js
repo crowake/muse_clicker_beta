@@ -327,6 +327,37 @@
   /* which plot's auto-replant seed picker is expanded in the
      garden panel (-1 = none); part of renderGarden's signature */
   var replantEditIdx = -1;
+  /* alpha.116: which seed rows have their detail expanded in
+     the garden panel, keyed per list ('pass:' / 'stock:' /
+     'stocksp:' + type id). In-memory only, like replantEditIdx
+     — rows reopen closed on a fresh boot, which is the point
+     of the accordion: the summary line always carries the
+     type's total (multiplier / effect value), and the breakdown
+     (.sdesc) renders only while the row is open. Part of
+     renderGarden's signature so a toggle tap rebuilds. The
+     toggle itself follows the vine pane's collapse manners
+     (a small ▸/▾ button with aria-expanded). */
+  var gardenDetailOpen = {};
+  function gardenDetailIsOpen(key){ return !!gardenDetailOpen[key]; }
+  function gardenDetailHead(nm, key, label){
+    var head = document.createElement('div');
+    head.className = 'shead';
+    head.appendChild(nm);
+    var open = gardenDetailIsOpen(key);
+    var tg = document.createElement('button');
+    tg.type = 'button';
+    tg.className = 'stoggle';
+    tg.textContent = open ? '▾' : '▸';
+    tg.setAttribute('aria-expanded', open ? 'true' : 'false');
+    tg.setAttribute('aria-label', label + 'の詳細を開閉');
+    tg.addEventListener('click', function(){
+      if(gardenDetailOpen[key]) delete gardenDetailOpen[key]; else gardenDetailOpen[key] = true;
+      lastGardenSig = null;
+      renderFruit();
+    });
+    head.appendChild(tg);
+    return head;
+  }
   /* ---- vacant-plot seed-pick modal: tapping a vacant plot opens
      #plantModal (markup beside the other modals), listing every
      visible type that still has stock, with its count. Picking one
@@ -384,6 +415,57 @@
     $('plantModalClose').addEventListener('click', closePlantModal);
     plantModalEl.addEventListener('click', function(ev){ if(ev.target === plantModalEl) closePlantModal(); });
   }
+  /* alpha.127: the orchard pane's subtabs （区画／所持種／
+     パッシブ）, declared in PANEL_SUBTABS (33-panels) and
+     persisted as the settings key fruitTab — the shopTab
+     pattern. renderGarden builds the pane's three sections
+     into per-tab containers (gardenSecPlots / gardenSecStock /
+     gardenSecPassive); the selection only steers which
+     container is shown. The pane's own header — the 果実園
+     title and the fruit status strip (fruitBox) — stays
+     outside the tabs, and every block keeps its content and
+     update behaviour: the passive tab still opens onto the
+     per-type rows whose summary lines carry each type's total
+     (the alpha.116 accordion rule). */
+  function fruitTabNow(){
+    var t = state.settings.fruitTab;
+    return (t === 'stock' || t === 'passive') ? t : 'plots';
+  }
+  function applyFruitTabSections(){
+    var t = fruitTabNow();
+    var map = { plots: 'gardenSecPlots', stock: 'gardenSecStock', passive: 'gardenSecPassive' };
+    Object.keys(map).forEach(function(k){
+      var el = $(map[k]);
+      if(el) el.style.display = (k === t) ? '' : 'none';
+    });
+  }
+  function applyFruitTab(){
+    var bar = $('fruitSubtabs');
+    if(bar){
+      var t = fruitTabNow();
+      bar.querySelectorAll('button[data-fruittab]').forEach(function(b){
+        var on = b.getAttribute('data-fruittab') === t;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+    applyFruitTabSections();
+  }
+  (function initFruitSubtabs(){
+    var bar = $('fruitSubtabs');
+    if(!bar) return;
+    bar.querySelectorAll('button[data-fruittab]').forEach(function(b){
+      b.addEventListener('click', function(){
+        var v = b.getAttribute('data-fruittab');
+        setSetting('fruitTab', (v === 'stock' || v === 'passive') ? v : 'plots');
+        /* the three sections are all built already; a switch
+           only flips which one is shown, so nothing rebuilds
+           and no accordion / picker state is disturbed */
+        applyFruitTab();
+        saveGame(true);
+      });
+    });
+  })();
   function renderGarden(force){
     var box = $('gardenManage');
     if(!box || !fruitUnlocked()) return;
@@ -400,7 +482,8 @@
       (birdUnlocked() ? 'B' : '') + (vineUnlocked() ? 'V' : '') + '|' +
       SEED_TYPE_IDS.map(function(id){ return spStockCount(id); }).join(',') + '|' +
       SEED_TYPE_IDS.map(function(id){ return varietyLevel(id); }).join(',') + '|' +
-      (state.fruit.lastLayout || []).map(function(e){ return e.t + (e.sp ? 's' : ''); }).join(',') + '|' + (gardenReplantUnlocked() ? 'U' : '');
+      (state.fruit.lastLayout || []).map(function(e){ return e.t + (e.sp ? 's' : ''); }).join(',') + '|' + (gardenReplantUnlocked() ? 'U' : '') + '|' +
+      Object.keys(gardenDetailOpen).filter(function(k){ return gardenDetailOpen[k]; }).sort().join(',') + '|tab:' + fruitTabNow();
     if(sig === lastGardenSig && box.children.length) return;
     lastGardenSig = sig;
     box.innerHTML = '';
@@ -441,15 +524,26 @@
       var body = document.createElement('div'); body.className = 'sbody';
       var nm = document.createElement('div'); nm.className = 'sname';
       nm.textContent = def.short + 'のパッシブ';
-      var cnt = document.createElement('span'); cnt.className = 'scount'; cnt.textContent = fmtPt(pt) + ' pt';
+      /* alpha.116: the summary line carries the passive's total
+         (the factor itself, or for soil the extra steps and the
+         time factor); the formula moves into the tap-opened
+         detail below. The values are the same fmtPassiveMult /
+         soilPassiveExtraSteps the old line showed inline. */
+      var cnt = document.createElement('span'); cnt.className = 'scount';
+      cnt.textContent = def.id === 'soil'
+        ? fmtPt(pt) + ' pt・追加 +' + soilPassiveExtraSteps().toFixed(2) + ' 段・時間側 ×' + fmtPassiveMult('soil')
+        : fmtPt(pt) + ' pt・倍率 ×' + fmtPassiveMult(def.id);
       nm.appendChild(cnt);
-      var ds = document.createElement('div'); ds.className = 'sdesc';
-      if(def.id === 'soil'){
-        ds.textContent = '土壌の実効段数への追加 +' + soilPassiveExtraSteps().toFixed(2) + ' 段（2.0×log10(1＋pt/50)・実効段数＝通常段数＋この追加で、生産・成熟・収穫の種ボーナスに効くわ）・時間側の倍率 ×' + fmtPassiveMult('soil') + '（10^(0.0001×pt)・成長速度は乗算／成熟時間は除算）';
-      }else{
-        ds.textContent = def.target + 'まわり全部への倍率 ×' + fmtPassiveMult(def.id) + '（10^(' + passiveK(def.id).toFixed(4) + '×pt)）';
+      body.appendChild(gardenDetailHead(nm, 'pass:' + def.id, def.short + 'のパッシブ'));
+      if(gardenDetailIsOpen('pass:' + def.id)){
+        var ds = document.createElement('div'); ds.className = 'sdesc';
+        if(def.id === 'soil'){
+          ds.textContent = '土壌の実効段数への追加（2.0×log10(1＋pt/50)・実効段数＝通常段数＋この追加で、生産・成熟・収穫の種ボーナスに効くわ）・時間側の倍率（10^(0.0001×pt)・成長速度は乗算／成熟時間は除算）';
+        }else{
+          ds.textContent = def.target + 'まわり全部への倍率（式：10^(' + passiveK(def.id).toFixed(4) + '×pt)）';
+        }
+        body.appendChild(ds);
       }
-      body.appendChild(nm); body.appendChild(ds);
       row.appendChild(ic); row.appendChild(body);
       pBox.appendChild(row);
     });
@@ -661,20 +755,27 @@
       var body = document.createElement('div'); body.className = 'sbody';
       var nm = document.createElement('div'); nm.className = 'sname';
       nm.textContent = def.name;
-      var cnt = document.createElement('span'); cnt.className = 'scount'; cnt.textContent = '× ' + n;
+      /* alpha.116: the summary line carries the type's total
+         multiplier (seedMult — the same 'この種類の合計' the
+         plot cells quote); the description moves into the
+         tap-opened detail below. */
+      var cnt = document.createElement('span'); cnt.className = 'scount'; cnt.textContent = '× ' + n + '・合計 ×' + seedMult(def.id).toFixed(2);
       nm.appendChild(cnt);
-      var ds = document.createElement('div'); ds.className = 'sdesc';
-      if(def.id === 'all'){
-        /* 全増加の種だけは固定の基本値ではなく現在の実効値を出す:
-           1株あたりの増分 = (株ブースト plantMult − 1) × 果樹園倍率 G。
-           表示専用で、倍率そのものは seedMult('all') の従来式のまま。 */
-        var pmNow = plantMult();
-        var perPct = Math.round((pmNow - 1) * G * 1000) / 10;
-        ds.textContent = '全生産が 1株ごとに +' + perPct + '%（株ブースト×' + (Math.round(pmNow * 100) / 100) + '・果樹園倍率×' + (Math.round(G * 100) / 100) + '）';
-      }else{
-        ds.textContent = def.desc + (G > 1 ? '（果樹園倍率 ×' + G + ' がボーナスにかかっているわ）' : '');
+      body.appendChild(gardenDetailHead(nm, 'stock:' + def.id, def.name));
+      if(gardenDetailIsOpen('stock:' + def.id)){
+        var ds = document.createElement('div'); ds.className = 'sdesc';
+        if(def.id === 'all'){
+          /* 全増加の種だけは固定の基本値ではなく現在の実効値を出す:
+             1株あたりの増分 = (株ブースト plantMult − 1) × 果樹園倍率 G。
+             表示専用で、倍率そのものは seedMult('all') の従来式のまま。 */
+          var pmNow = plantMult();
+          var perPct = Math.round((pmNow - 1) * G * 1000) / 10;
+          ds.textContent = '全生産が 1株ごとに +' + perPct + '%（株ブースト×' + (Math.round(pmNow * 100) / 100) + '・果樹園倍率×' + (Math.round(G * 100) / 100) + '）';
+        }else{
+          ds.textContent = def.desc + (G > 1 ? '（果樹園倍率 ×' + G + ' がボーナスにかかっているわ）' : '');
+        }
+        body.appendChild(ds);
       }
-      body.appendChild(nm); body.appendChild(ds);
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = full ? '区画が満杯' : '植える';
@@ -696,13 +797,23 @@
       var body = document.createElement('div'); body.className = 'sbody';
       var nm = document.createElement('div'); nm.className = 'sname';
       nm.textContent = spSeedName(def.id);
-      var cnt = document.createElement('span'); cnt.className = 'scount'; cnt.textContent = '× ' + n;
+      /* alpha.116: the summary line carries the specialized
+         effect's current value (per-plant bonus, or the planted
+         Δe for 'all'); the long description moves into the
+         tap-opened detail below. */
+      var cnt = document.createElement('span'); cnt.className = 'scount';
+      cnt.textContent = def.id === 'all'
+        ? '× ' + n + '・Δe 植株分 +' + spDeltaEPlants().toFixed(4)
+        : '× ' + n + '・特化ボーナス +' + spBonusOf(def.id).toFixed(2) + '／株';
       nm.appendChild(cnt);
-      var ds = document.createElement('div'); ds.className = 'sdesc';
-      ds.textContent = def.id === 'all'
-        ? '鳥たちが仕上げてきた特化型。植えると生産指数の源泉になるわ（Δe ＝ 0.0018×ln(1＋品種Lv) × 株数/(株数＋2)・今の植株分 +' + spDeltaEPlants().toFixed(4) + '）。実りを終えると特化型の種が戻ってくるわ。'
-        : '鳥たちが仕上げてきた特化型。植えると ' + def.target + ' へ特化ボーナス +' + spBonusOf(def.id).toFixed(2) + '／株（ルーツの品種Lvで伸びる）で効くわ。実りを終えると特化型の種が戻ってくるわ。';
-      body.appendChild(nm); body.appendChild(ds);
+      body.appendChild(gardenDetailHead(nm, 'stocksp:' + def.id, spSeedName(def.id)));
+      if(gardenDetailIsOpen('stocksp:' + def.id)){
+        var ds = document.createElement('div'); ds.className = 'sdesc';
+        ds.textContent = def.id === 'all'
+          ? '鳥たちが仕上げてきた特化型。植えると生産指数の源泉になるわ（Δe ＝ 0.0018×ln(1＋品種Lv) × 株数/(株数＋2)・今の植株分 +' + spDeltaEPlants().toFixed(4) + '）。実りを終えると特化型の種が戻ってくるわ。'
+          : '鳥たちが仕上げてきた特化型。植えると ' + def.target + ' へ特化ボーナス +' + spBonusOf(def.id).toFixed(2) + '／株（ルーツの品種Lvで伸びる）で効くわ。実りを終えると特化型の種が戻ってくるわ。';
+        body.appendChild(ds);
+      }
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = full ? '区画が満杯' : '植える';
@@ -788,17 +899,31 @@
        The blocks above are still built in their historical order;
        re-appending each root here relocates it into this final
        order (appendChild moves a node already in the tree). The
-       displayed content and the update behaviour are unchanged. */
-    box.appendChild(h2); box.appendChild(grid);
-    if(groves.length) box.appendChild(gl);
-    if(lastPlantReturnNote) box.appendChild(prn);
-    if(lastAutoPlantNote) box.appendChild(apn);
-    box.appendChild(h1); box.appendChild(stockBox);
-    if(state.primal && state.primal.m_replant){ box.appendChild(rh); box.appendChild(rIntro); box.appendChild(rList); }
-    if(llH){ box.appendChild(llH); box.appendChild(llLine); box.appendChild(llRow); }
-    box.appendChild(gLine);
-    box.appendChild(ph); box.appendChild(pIntro); box.appendChild(pBox);
-    if(spH){ box.appendChild(spH); box.appendChild(spIntro); box.appendChild(spBox); }
+       displayed content and the update behaviour are unchanged.
+       alpha.127: the four groups now land in the pane's three
+       subtab sections instead of one long scroll — ①③ (the
+       field and its planting controls: auto-replant, the
+       last-layout restore, the planting notes) in 区画， ② in
+       所持種， ④ (with the 果樹園倍率 note that introduces it)
+       in パッシブ. applyFruitTab shows the remembered section;
+       the hidden ones keep their freshly built content, so a
+       harvest landing while another tab is up is already
+       reflected when the player switches over. */
+    var secPlots = document.createElement('div'); secPlots.id = 'gardenSecPlots';
+    var secStock = document.createElement('div'); secStock.id = 'gardenSecStock';
+    var secPassive = document.createElement('div'); secPassive.id = 'gardenSecPassive';
+    secPlots.appendChild(h2); secPlots.appendChild(grid);
+    if(groves.length) secPlots.appendChild(gl);
+    if(lastPlantReturnNote) secPlots.appendChild(prn);
+    if(lastAutoPlantNote) secPlots.appendChild(apn);
+    if(state.primal && state.primal.m_replant){ secPlots.appendChild(rh); secPlots.appendChild(rIntro); secPlots.appendChild(rList); }
+    if(llH){ secPlots.appendChild(llH); secPlots.appendChild(llLine); secPlots.appendChild(llRow); }
+    secStock.appendChild(h1); secStock.appendChild(stockBox);
+    secPassive.appendChild(gLine);
+    secPassive.appendChild(ph); secPassive.appendChild(pIntro); secPassive.appendChild(pBox);
+    if(spH){ secPassive.appendChild(spH); secPassive.appendChild(spIntro); secPassive.appendChild(spBox); }
+    box.appendChild(secPlots); box.appendChild(secStock); box.appendChild(secPassive);
+    applyFruitTab();
   }
   var fruitBtn = $('fruitHarvest');
   if(fruitBtn) fruitBtn.addEventListener('click', harvestFruit);

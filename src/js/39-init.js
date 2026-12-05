@@ -72,48 +72,78 @@
   scheduleNextEvent(Date.now());
   renderFruit();
   renderBuffBar();
-  if(offlineFrozen) saveGame(true);
-  else applyOffline(loadedSave);
-  /* the ceiling hold also normalises whatever the load / import /
-     offline settle left above the old ceiling */
-  clampRunAtCeiling();
-  /* plants that reached the end of their life during the absence
-     were settled silently above (the offline report carries the
-     tally when one is owed) — say it out loud too, so an emptied
-     畝 is never a silent surprise on load */
-  if(bootPlantReturn && bootPlantReturn.plants > 0){
-    toast('留守の間に株が実りを終えてた <b>' + bootPlantReturn.plants + ' 株</b>（種 +' + bootPlantReturn.seeds + ' 戻ってきたわ）', 'ntBootReturn');
+  /* alpha.118: the boot tail — the offline settlement and
+     everything that reads its results. When a report-producing
+     settlement is about to run (offlineCalcWanted), the
+     crystal "calculating" overlay is shown first and the tail
+     is deferred past a paint, so the overlay is genuinely seen
+     before the settlement's synchronous work begins; the
+     overlay is hidden in a finally, so it can never outlive
+     the settlement. A plain timer fallback covers a tab whose
+     requestAnimationFrame is throttled (background boot): the
+     tail still runs, once, and the absence is settled exactly
+     once either way — nothing is written before the tail runs,
+     so a boot abandoned mid-defer simply settles the same
+     absence on the next load. Every other boot (fresh forest,
+     short absence, frozen process) runs the tail inline,
+     exactly as before. */
+  var bootTail = function(){
+    if(offlineFrozen) saveGame(true);
+    else applyOffline(loadedSave);
+    /* the ceiling hold also normalises whatever the load / import /
+       offline settle left above the old ceiling */
+    clampRunAtCeiling();
+    /* plants that reached the end of their life during the absence
+       were settled silently above (the offline report carries the
+       tally when one is owed) — say it out loud too, so an emptied
+       畝 is never a silent surprise on load */
+    if(bootPlantReturn && bootPlantReturn.plants > 0){
+      toast('留守の間に株が実りを終えてた <b>' + bootPlantReturn.plants + ' 株</b>（種 +' + bootPlantReturn.seeds + ' 戻ってきたわ）', 'ntBootReturn');
+    }
+    if(loadedSave) say('おかえりなさい。森は' + playerName() + 'の帰りを待ってたわ。');
+    /* beta.64 (C/D): a boot that recovered the forest from the
+       previous generation — or had to evacuate an unreadable save
+       and start fresh — says so out loud. A silent recovery would
+       be its own kind of surprise, and a silent fresh start after
+       a loss is exactly the failure this flight exists to end. */
+    if(saveRecoveredFromPrev){
+      toast('<b>前の保存から復旧したわ</b> 最新の保存が読み込めなかったみたいだから、ひとつ前の保存で森を戻したの。');
+      say('最新の保存が読み込めなかったみたい。ひとつ前の保存から森を戻したわ。');
+    }else if(saveRawEvacuated){
+      toast('<b>前の保存が読み込めなかったわ</b> 読み込めなかったデータは控えてあるの。新しい森から始めるわ。');
+      say('前の保存データが読み込めなかったわ……。読み込めなかったデータは控えてあるから、新しい森から始めましょ。');
+      setSaveMsg('前の保存データが読み込めなかったから、新しい森から始めたわ。読み込めなかったデータは端末に控えてあるの。');
+    }
+    /* beta.64 (B): the size warning is measured once at boot too,
+       so a bloated save is flagged before the first autosave. The
+       storage estimate half lands asynchronously and re-renders
+       the warning + the settings diagnostics line when it does. */
+    checkSaveSize();
+    refreshStorageEstimate();
+    checkAchievements();
+    /* beta.69: re-open a forced-ascension presentation that was
+       left open when the page went away. The ascension itself
+       settled before that save was written, so this only
+       re-stages the dark, silent moment — it never settles twice
+       (see resumeCapStoryOnBoot in 17-ceiling.js). */
+    resumeCapStoryOnBoot();
+    /* initialisation (incl. the offline simulation above) is done:
+       sounds from here on are live play, so the boot mute lifts.
+       Pre-gesture sounds are still dropped by the unlock gate in
+       tone() until the player's first tap. */
+    sfxBootMute = false;
+  };
+  if(!offlineFrozen && offlineCalcWanted(loadedSave)){
+    showOfflineCalc();
+    var calcTailRan = false;
+    var runCalcTail = function(){
+      if(calcTailRan) return;
+      calcTailRan = true;
+      try{ bootTail(); } finally { hideOfflineCalc(); }
+    };
+    if(typeof requestAnimationFrame === 'function') requestAnimationFrame(function(){ setTimeout(runCalcTail, 30); });
+    setTimeout(runCalcTail, 600);
+  }else{
+    bootTail();
   }
-  if(loadedSave) say('おかえりなさい。森は' + playerName() + 'の帰りを待ってたわ。');
-  /* beta.64 (C/D): a boot that recovered the forest from the
-     previous generation — or had to evacuate an unreadable save
-     and start fresh — says so out loud. A silent recovery would
-     be its own kind of surprise, and a silent fresh start after
-     a loss is exactly the failure this flight exists to end. */
-  if(saveRecoveredFromPrev){
-    toast('<b>前の保存から復旧したわ</b> 最新の保存が読み込めなかったみたいだから、ひとつ前の保存で森を戻したの。');
-    say('最新の保存が読み込めなかったみたい。ひとつ前の保存から森を戻したわ。');
-  }else if(saveRawEvacuated){
-    toast('<b>前の保存が読み込めなかったわ</b> 読み込めなかったデータは控えてあるの。新しい森から始めるわ。');
-    say('前の保存データが読み込めなかったわ……。読み込めなかったデータは控えてあるから、新しい森から始めましょ。');
-    setSaveMsg('前の保存データが読み込めなかったから、新しい森から始めたわ。読み込めなかったデータは端末に控えてあるの。');
-  }
-  /* beta.64 (B): the size warning is measured once at boot too,
-     so a bloated save is flagged before the first autosave. The
-     storage estimate half lands asynchronously and re-renders
-     the warning + the settings diagnostics line when it does. */
-  checkSaveSize();
-  refreshStorageEstimate();
-  checkAchievements();
-  /* beta.69: re-open a forced-ascension presentation that was
-     left open when the page went away. The ascension itself
-     settled before that save was written, so this only
-     re-stages the dark, silent moment — it never settles twice
-     (see resumeCapStoryOnBoot in 17-ceiling.js). */
-  resumeCapStoryOnBoot();
-  /* initialisation (incl. the offline simulation above) is done:
-     sounds from here on are live play, so the boot mute lifts.
-     Pre-gesture sounds are still dropped by the unlock gate in
-     tone() until the player's first tap. */
-  sfxBootMute = false;
 

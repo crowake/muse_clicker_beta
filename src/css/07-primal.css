@@ -1,62 +1,175 @@
-  /* ---- Primal mastery tree （原初掌握）: fog & silhouettes ----
+  /* ---- Primal mastery tree （原初掌握）: the black fog ----
      The ptree map reuses the root tree's screen classes; only the
-     world size, the mist layer and the silhouette node look are
-     its own. The fog is pure CSS: layered soft veils over the map.
-     Nodes render above it (z-index 2), so the single visible node
-     floats in the mist while everything else stays drowned. */
-  /* alpha.87: the unified tree is a provisional straight line in
-     a 1200x2920 world (height follows PRIMAL_WORLD in
-     04-defs-trees.js; renderPtree also sizes the element from
-     PRIMAL_WORLD, so this is the pre-script fallback) */
-  .ptree-world{width:1200px;height:2920px;}
-  /* beta.74 (render framework, type B): the fog is now an animated
-     tile layer (built by rfBuildFog in 12a-render-framework.js)
-     over a flat theme veil. What the old 4-gradient stack did with
-     colour alone, the replacement splits in two: the VEIL keeps
-     the theme-linked tint (color-mix of --bg, so light/dark still
-     follows the theme) and the TILES carry the mist texture
-     itself — grayscale, drifting by transform on per-tile phases.
-     The fine radial falloff of the gradient era is the known
-     trade-off; density is still the same two states, driven by
-     the same .dense toggle in renderPtree. */
-  /* alpha.90 (fog audit fix): the beta.74 pilot shipped at pilot
-     strength — its own report recorded the mist as weaker than the
-     gradient era and left the final density to the unification
-     pass, which then carried the pilot over unchanged. On the
-     light theme the near-white texture over a pale background had
-     almost no contrast, so the whole system read as a flat
-     gray-out (あけ, 2026-12-02). Tuning applied here: the veil is
-     denser, the tile texture is baked darker (a mid mist tone
-     instead of near-white) at full opacity, the tile grid follows
-     the world so cells stay square (rfBuildFog), and a silhouette
-     node now sits inside its own drifting mist puff (below)
-     instead of wearing a dashed UI-style ring. */
-  .ptree-fog{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden;background:
-    linear-gradient(color-mix(in srgb, var(--bg) 44%, transparent), color-mix(in srgb, var(--bg) 44%, transparent));}
-  .ptree-fog.dense{background:
-    linear-gradient(color-mix(in srgb, var(--bg) 80%, transparent), color-mix(in srgb, var(--bg) 80%, transparent));}
-  .fog-grid{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);}
-  .fog-cell{position:relative;overflow:hidden;}
-  .fog-tile{position:absolute;inset:-22%;background-size:300% 300%;background-repeat:no-repeat;opacity:1;animation:fogDrift 34s ease-in-out infinite alternate;will-change:transform;}
-  .fog-tile.rev{animation-direction:alternate-reverse;}
-  @keyframes fogDrift{from{transform:translate(-4.5%,-3%) rotate(-1.2deg) scale(1.02);}to{transform:translate(4.5%,3.4%) rotate(1.2deg) scale(1.1);}}
-  /* Silhouette (visible but prerequisites unmet): a soft dark
-     disc with no border and no glyph, wrapped in a pale mist puff
-     that drifts slowly — the shape reads as something inside the
-     mist, not as a disabled button. The puff is a gradient disc
-     (no asset path needed) laid over the disc by ::after; the
-     disc's centre is the glyph centre (~26px from the button's
-     top edge: 2px padding + half the 46px glyph). */
-  .tnode.fogged .tglyph{border-color:transparent;background:color-mix(in srgb, var(--ink) 45%, transparent);filter:blur(2.4px);opacity:.5;}
-  .tnode.fogged::after{content:'';position:absolute;left:50%;top:26px;width:124px;height:124px;border-radius:50%;pointer-events:none;
-    background:radial-gradient(closest-side, color-mix(in srgb, var(--bg) 88%, transparent), color-mix(in srgb, var(--bg) 52%, transparent) 55%, transparent 74%);
-    filter:blur(3px);animation:fogPuff 11s ease-in-out infinite alternate;}
-  .tnode.fogged:nth-child(odd)::after{animation-duration:13.5s;animation-delay:-6s;}
-  .tnode.fogged:nth-child(3n)::after{animation-duration:9.5s;animation-delay:-3s;}
-  @keyframes fogPuff{from{transform:translate(-56%,-50%);}to{transform:translate(-44%,-54%);}}
-  @media (prefers-reduced-motion: reduce){
-    .tnode.fogged::after{animation:none;}
-  }
+     world size, the dark ground and the fog mask are its own. */
+  /* alpha.98: the unified tree follows the real-design shape in
+     a 3000x3000 world (PRIMAL_WORLD in 04-defs-trees.js;
+     renderPtree also sizes the element from PRIMAL_WORLD, so
+     this is the pre-script fallback) */
+  .ptree-world{width:3000px;height:3000px;}
+  /* The primal ground is darkness (あけ, 2026-12-02): a near-black
+     field under the map, whatever the forest's theme is doing. */
+  #ptreeView{background:#050605;}
+  .ptree-world{background:radial-gradient(1900px 1900px at 50% 50%, #0c110c, #060706 72%);}
+  /* alpha.111: link strokes tuned for the dark ground — the plain
+     lines a shade more present (they are the outline bleed at the
+     fog's edge), the available road pale bone-green, the owned
+     road a muted gold. Widths stay close to the shared tree's so
+     the two maps still read as one family. */
+  #ptreeScreen svg.tlinks line{stroke:#55645a;stroke-width:3.5;opacity:.55;}
+  #ptreeScreen svg.tlinks line.avail{stroke:#93ac84;stroke-width:4;opacity:.8;}
+  #ptreeScreen svg.tlinks line.on{stroke:#d8b25a;stroke-width:5.5;opacity:.95;}
+  /* alpha.111: the inverted tree's ghost （薄っすら） — a canvas
+     under the links, painted once by drawPrimalGhost in
+     16-tree.js. A motif, not the map: it follows no node and
+     marks no position, and the fog (z 3) lies over it, so it
+     shows only where the fog has cleared. */
+  .ptree-ghost{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;}
+  /* alpha.111: beyond the world's edge the view itself wears the
+     fog's grain (set from JS by syncPtreeViewGrain, phased to the
+     pan transform), so the textured field never ends against
+     flat black. The colour here is the pre-JS fallback. */
+  /* alpha.111: name labels become dark chips on the dark ground
+     (the shared tree's light card pill read as pasted paper). */
+  #ptreeScreen .tnode .tlabel{background:rgba(8,11,9,.86);color:#c9d1c2;border-color:rgba(205,215,195,.22);box-shadow:0 1px 5px rgba(0,0,0,.45);}
+  #ptreeScreen .tnode.owned .tlabel{color:#e8cf8f;border-color:rgba(216,178,90,.45);}
+  #ptreeScreen .tnode.sel .tlabel{color:#eef2e6;border-color:rgba(190,220,180,.65);}
+  #ptreeScreen .tnode.short .tlabel{opacity:.75;}
+  /* alpha.93 (black fog): the fog is ONE canvas mask laid over
+     the whole tree (z-index 3, above the nodes), painted by
+     rebuildPrimalFog in 16-tree.js — a black grain field with the
+     revealed region punched out by circular gradients, rebuilt
+     only when the pane opens and when a node is bought. It
+     replaces the beta.74 animated tile layer and the old CSS
+     veils outright: nothing here animates, and the mask never
+     carries a marker at a hidden node's position. */
+  .ptree-fog{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;}
+  .ptree-fog-mask{display:block;width:100%;height:100%;}
+  /* Aura landmarks (alpha.98): one layer OVER the fog (z-index 4).
+     Each .paura is a soft, pale glow with no glyph and no label —
+     the hazy light of the nearest unowned large node of a
+     direction, nothing more. It never takes pointer events. */
+  .ptree-aura{position:absolute;inset:0;z-index:4;pointer-events:none;}
+  .paura{position:absolute;width:110px;height:110px;transform:translate(-50%,-50%);border-radius:50%;
+    background:radial-gradient(circle, rgba(216,226,205,0.34) 0%, rgba(190,205,180,0.13) 42%, rgba(190,205,180,0) 70%);}
+  /* Node sizes (alpha.93, presentation only): L / M / S scale the
+     glyph, the hit area (the button wraps the glyph) and the
+     label. M equals the historical default size, so unsized
+     nodes — every root-tree node — render exactly as before;
+     these rules are scoped to the primal screen regardless. */
+  #ptreeScreen .tnode.sz-l .tglyph{width:60px;height:60px;font-size:24px;border-width:2.5px;}
+  #ptreeScreen .tnode.sz-l .tlabel{font-size:11.5px;}
+  #ptreeScreen .tnode.sz-s .tglyph{width:34px;height:34px;font-size:14px;}
+  #ptreeScreen .tnode.sz-s .tlabel{font-size:9.5px;padding:0 5px;}
+
+  /* ---- Node faces and frames (alpha.111) ----
+     The flat light disc read as a pasted sticker on the dark
+     ground. Primal glyphs are now dark medallions — a radial
+     face, an engraved rim, a drop shadow — and owned ones fill
+     with a gold gradient instead of a flat swatch. State reading
+     is unchanged (ready = pale rim, short = greyed, owned =
+     gold, selected = pale ring). */
+  #ptreeScreen .tnode .tglyph{background:radial-gradient(circle at 34% 28%, #262c26, #12150f 68%, #0b0d0a);border-color:#3d463d;color:#b9c2b0;box-shadow:inset 0 1px 2px rgba(230,240,220,.14), inset 0 -3px 6px rgba(0,0,0,.55), 0 2px 7px rgba(0,0,0,.5);}
+  #ptreeScreen .tnode.ready .tglyph{border-color:#7d9b6d;color:#dfe8d2;}
+  #ptreeScreen .tnode.short .tglyph{border-color:#333a33;color:#7e877c;}
+  #ptreeScreen .tnode.owned .tglyph{background:radial-gradient(circle at 34% 28%, #f0d488, #c39a35 62%, #8a6a1d);border-color:#e8cf8f;color:#33270a;box-shadow:inset 0 1px 2px rgba(255,246,214,.65), inset 0 -3px 6px rgba(84,60,8,.5), 0 0 14px rgba(216,178,90,.30);}
+  #ptreeScreen .tnode.sel .tglyph{box-shadow:0 0 0 3px #050605, 0 0 0 6px #a9c79b, 0 0 18px rgba(169,199,155,.35);}
+
+  /* Frames （外枠）: the frame AROUND the medallion carries the
+     node's size tier and — for 中 (M) and 大 (L) — its direction
+     (dir). 小 (S) wears one common thin ring for every direction.
+     M and L each have a per-direction design in the frame's
+     SHAPE, layering and ornament, not colour alone; the accent
+     colour (--dc) only supports the shape. Frames are the
+     glyph's ::before / ::after, scoped to the primal screen, so
+     the root tree is untouched; they never take pointer events,
+     and their reach (at most ~50px from the centre, on L ticks
+     and dots) stays well inside the layout's minimum node
+     spacing (~87px), so neighbouring frames never collide. */
+  #ptreeScreen .tnode{--dc:#b9c2b0;}
+  #ptreeScreen .tnode.dir-primal{--dc:#d8c98a;}
+  #ptreeScreen .tnode.dir-vine{--dc:#7fae6d;}
+  #ptreeScreen .tnode.dir-soil{--dc:#b08b57;}
+  #ptreeScreen .tnode.dir-vine2{--dc:#7d9bb3;}
+  #ptreeScreen .tnode.dir-spirit{--dc:#a58fc7;}
+  #ptreeScreen .tnode.dir-bird{--dc:#7fb3c8;}
+  #ptreeScreen .tnode.dir-bee{--dc:#d9a83c;}
+  #ptreeScreen .tnode.dir-dig{--dc:#c47b4a;}
+  #ptreeScreen .tnode.dir-breed{--dc:#c77d9e;}
+  #ptreeScreen .tnode.dir-auto{--dc:#9aa3a8;}
+  #ptreeScreen .tnode .tglyph::before,
+  #ptreeScreen .tnode .tglyph::after{content:'';position:absolute;pointer-events:none;}
+
+  /* 小： every direction wears the same single thin ring. */
+  #ptreeScreen .tnode.sz-s .tglyph::before{inset:-5px;border-radius:50%;border:1.5px solid var(--dc);opacity:.5;}
+
+  /* 中 (base): each direction's frame hangs on ::before at
+     inset -7px (a 60px frame box on the 46px medallion);
+     ::after carries the direction's ornament where it has one. */
+  /* primal 中： double ring (border + outline). */
+  #ptreeScreen .tnode.sz-m.dir-primal .tglyph::before{inset:-7px;border-radius:50%;border:2px solid var(--dc);outline:1px solid var(--dc);outline-offset:3px;opacity:.6;}
+  /* vine 中： two side arcs (top and bottom open — a curling
+     vine that does not close), with a leaf dot at the top. */
+  #ptreeScreen .tnode.sz-m.dir-vine .tglyph::before{inset:-7px;border-radius:50%;border:2.5px solid var(--dc);border-top-color:transparent;border-bottom-color:transparent;opacity:.65;}
+  #ptreeScreen .tnode.sz-m.dir-vine .tglyph::after{width:6px;height:6px;border-radius:50%;background:var(--dc);left:50%;top:-10px;transform:translateX(-50%);opacity:.85;}
+  /* soil 中： a rounded-square ring (tilled earth, not a disc). */
+  #ptreeScreen .tnode.sz-m.dir-soil .tglyph::before{inset:-7px;border-radius:32%;border:2.5px solid var(--dc);opacity:.6;}
+  /* vine2 中： a wheel — ring with four spokes' dots on it. */
+  #ptreeScreen .tnode.sz-m.dir-vine2 .tglyph::before{inset:-7px;border-radius:50%;border:2px solid var(--dc);opacity:.55;}
+  #ptreeScreen .tnode.sz-m.dir-vine2 .tglyph::after{width:5px;height:5px;border-radius:50%;background:var(--dc);left:50%;top:50%;margin:-2.5px 0 0 -2.5px;box-shadow:0 -30px 0 var(--dc),0 30px 0 var(--dc),-30px 0 0 var(--dc),30px 0 0 var(--dc);opacity:.8;}
+  /* spirit 中： ring with a diamond finial at the top. */
+  #ptreeScreen .tnode.sz-m.dir-spirit .tglyph::before{inset:-7px;border-radius:50%;border:2px solid var(--dc);opacity:.55;}
+  #ptreeScreen .tnode.sz-m.dir-spirit .tglyph::after{width:9px;height:9px;background:var(--dc);left:50%;top:-12px;transform:translateX(-50%) rotate(45deg);opacity:.85;}
+  /* bird 中： wing arcs at the sides, a faint brow arc above. */
+  #ptreeScreen .tnode.sz-m.dir-bird .tglyph::before{inset:-7px;border-radius:50%;border:2.5px solid transparent;border-left-color:var(--dc);border-right-color:var(--dc);opacity:.7;}
+  #ptreeScreen .tnode.sz-m.dir-bird .tglyph::after{inset:-12px;border-radius:50%;border:1.5px solid transparent;border-top-color:var(--dc);opacity:.4;}
+  /* bee 中： six honeycomb dots on a hexagon around a thin ring. */
+  #ptreeScreen .tnode.sz-m.dir-bee .tglyph::before{inset:-7px;border-radius:50%;border:1.5px solid var(--dc);opacity:.45;}
+  #ptreeScreen .tnode.sz-m.dir-bee .tglyph::after{width:5px;height:5px;border-radius:50%;background:var(--dc);left:50%;top:50%;margin:-2.5px 0 0 -2.5px;box-shadow:30px 0 0 var(--dc),15px 26px 0 var(--dc),-15px 26px 0 var(--dc),-30px 0 0 var(--dc),-15px -26px 0 var(--dc),15px -26px 0 var(--dc);opacity:.85;}
+  /* dig 中： a dashed survey ring (depth ticks). */
+  #ptreeScreen .tnode.sz-m.dir-dig .tglyph::before{inset:-7px;border-radius:50%;border:2px dashed var(--dc);opacity:.6;}
+  /* breed 中： a hybrid ring — solid lower-left half, dashed
+     upper-right half (two natures in one frame). */
+  #ptreeScreen .tnode.sz-m.dir-breed .tglyph::before{inset:-7px;border-radius:50%;border:2.5px solid transparent;border-left-color:var(--dc);border-bottom-color:var(--dc);opacity:.7;}
+  #ptreeScreen .tnode.sz-m.dir-breed .tglyph::after{inset:-7px;border-radius:50%;border:2px solid transparent;border-right:2px dashed var(--dc);border-top:2px dashed var(--dc);opacity:.55;}
+  /* auto 中： a squared machinery ring. */
+  #ptreeScreen .tnode.sz-m.dir-auto .tglyph::before{inset:-7px;border-radius:22%;border:2.5px solid var(--dc);opacity:.6;}
+
+  /* 大 (base): the direction's frame grows a second layer —
+     inset -8px on the 60px medallion, with the outer layer at
+     -13px / ornaments out to ~47px. Each design extends its 中
+     motif rather than replacing it, so a direction reads the
+     same at both tiers, only grander. */
+  /* primal 大： double ring + four cardinal ticks (the seat). */
+  #ptreeScreen .tnode.sz-l.dir-primal .tglyph::before{inset:-8px;border-radius:50%;border:2.5px solid var(--dc);outline:1.5px solid var(--dc);outline-offset:4px;opacity:.7;}
+  #ptreeScreen .tnode.sz-l.dir-primal .tglyph::after{width:6px;height:6px;border-radius:50%;background:var(--dc);left:50%;top:50%;margin:-3px 0 0 -3px;box-shadow:0 -45px 0 var(--dc),0 45px 0 var(--dc),-45px 0 0 var(--dc),45px 0 0 var(--dc);opacity:.85;}
+  /* vine 大： side arcs inside, top/bottom arcs outside — the
+     vine woven through two rings. */
+  #ptreeScreen .tnode.sz-l.dir-vine .tglyph::before{inset:-8px;border-radius:50%;border:3px solid var(--dc);border-top-color:transparent;border-bottom-color:transparent;opacity:.75;}
+  #ptreeScreen .tnode.sz-l.dir-vine .tglyph::after{inset:-14px;border-radius:50%;border:2px solid var(--dc);border-left-color:transparent;border-right-color:transparent;opacity:.45;}
+  /* soil 大： rounded square with a diamond laid over it. */
+  #ptreeScreen .tnode.sz-l.dir-soil .tglyph::before{inset:-8px;border-radius:32%;border:3px solid var(--dc);opacity:.7;}
+  #ptreeScreen .tnode.sz-l.dir-soil .tglyph::after{inset:-5px;border-radius:26%;border:1.5px solid var(--dc);transform:rotate(45deg);opacity:.4;}
+  /* vine2 大： wheel with eight dots and a double rim. */
+  #ptreeScreen .tnode.sz-l.dir-vine2 .tglyph::before{inset:-8px;border-radius:50%;border:2.5px solid var(--dc);outline:1px solid var(--dc);outline-offset:3px;opacity:.6;}
+  #ptreeScreen .tnode.sz-l.dir-vine2 .tglyph::after{width:5px;height:5px;border-radius:50%;background:var(--dc);left:50%;top:50%;margin:-2.5px 0 0 -2.5px;box-shadow:0 -47px 0 var(--dc),33px -33px 0 var(--dc),47px 0 0 var(--dc),33px 33px 0 var(--dc),0 47px 0 var(--dc),-33px 33px 0 var(--dc),-47px 0 0 var(--dc),-33px -33px 0 var(--dc);opacity:.8;}
+  /* spirit 大： double ring, a larger diamond finial. */
+  #ptreeScreen .tnode.sz-l.dir-spirit .tglyph::before{inset:-8px;border-radius:50%;border:2.5px solid var(--dc);outline:1px solid var(--dc);outline-offset:4px;opacity:.6;}
+  #ptreeScreen .tnode.sz-l.dir-spirit .tglyph::after{width:11px;height:11px;background:var(--dc);left:50%;top:-15px;transform:translateX(-50%) rotate(45deg);opacity:.9;}
+  /* bird 大： wing arcs inside, brow and keel arcs outside. */
+  #ptreeScreen .tnode.sz-l.dir-bird .tglyph::before{inset:-8px;border-radius:50%;border:3px solid transparent;border-left-color:var(--dc);border-right-color:var(--dc);opacity:.8;}
+  #ptreeScreen .tnode.sz-l.dir-bird .tglyph::after{inset:-14px;border-radius:50%;border:1.5px solid transparent;border-top-color:var(--dc);border-bottom-color:var(--dc);opacity:.45;}
+  /* bee 大： ring with six larger honeycomb dots. */
+  #ptreeScreen .tnode.sz-l.dir-bee .tglyph::before{inset:-8px;border-radius:50%;border:2px solid var(--dc);opacity:.55;}
+  #ptreeScreen .tnode.sz-l.dir-bee .tglyph::after{width:6px;height:6px;border-radius:50%;background:var(--dc);left:50%;top:50%;margin:-3px 0 0 -3px;box-shadow:46px 0 0 var(--dc),23px 40px 0 var(--dc),-23px 40px 0 var(--dc),-46px 0 0 var(--dc),-23px -40px 0 var(--dc),23px -40px 0 var(--dc);opacity:.9;}
+  /* dig 大： dashed survey ring with a solid outer measure. */
+  #ptreeScreen .tnode.sz-l.dir-dig .tglyph::before{inset:-8px;border-radius:50%;border:2.5px dashed var(--dc);opacity:.7;}
+  #ptreeScreen .tnode.sz-l.dir-dig .tglyph::after{inset:-14px;border-radius:50%;border:1.5px solid var(--dc);opacity:.4;}
+  /* breed 大： solid half inside, a full dashed ring outside. */
+  #ptreeScreen .tnode.sz-l.dir-breed .tglyph::before{inset:-8px;border-radius:50%;border:3px solid transparent;border-left-color:var(--dc);border-bottom-color:var(--dc);opacity:.8;}
+  #ptreeScreen .tnode.sz-l.dir-breed .tglyph::after{inset:-14px;border-radius:50%;border:2px dashed var(--dc);opacity:.4;}
+  /* auto 大： squared ring with four corner bolts. */
+  #ptreeScreen .tnode.sz-l.dir-auto .tglyph::before{inset:-8px;border-radius:22%;border:3px solid var(--dc);opacity:.7;}
+  #ptreeScreen .tnode.sz-l.dir-auto .tglyph::after{width:5px;height:5px;border-radius:50%;background:var(--dc);left:50%;top:50%;margin:-2.5px 0 0 -2.5px;box-shadow:38px -38px 0 var(--dc),38px 38px 0 var(--dc),-38px 38px 0 var(--dc),-38px -38px 0 var(--dc);opacity:.85;}
 
   .stat-table{width:100%;border-collapse:collapse;font-size:14px;}
   .stat-table th{text-align:left;color:var(--ink-soft);font-weight:500;padding:8px 6px;border-bottom:1px solid var(--card-line);}
@@ -108,6 +221,31 @@
      behind it goes dark. Pointer events stay with the modal. */
   #capDark{position:fixed;inset:0;background:#010403;opacity:0;pointer-events:none;transition:opacity 1.4s ease;z-index:115;}
   body.cap-dark #capDark{opacity:.96;}
+  /* alpha.99: the ceiling scene's fog (the pre-break forced
+     ascension only — beginCapPresentation in 17-ceiling.js).
+     A full-screen canvas painted ONCE per presentation with the
+     primal pane's black grain (primalFogGrainPattern), sitting
+     between the flat dark (#capDark, 115) and the story modal
+     (120): the forest is swallowed by grainy black fog while
+     Muse's figure stays hazily visible inside a soft clearing
+     punched over her frame — the same visual language as the
+     primal fog's clearings and auras. The spread is a pure CSS
+     opacity transition (2.6s in, .9s out); nothing is repainted
+     per frame, so the scene costs nothing while it stands.
+     While the fog stands, the flat dark steps back to .55: the
+     fog field itself (near-opaque grain) carries the darkness,
+     and the clearing must not sit on top of a second near-black
+     layer or her figure would drown in it. */
+  #capFog{position:fixed;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;transition:opacity .9s ease;z-index:117;}
+  body.cap-fog #capFog{opacity:1;transition:opacity 2.6s ease;}
+  body.cap-dark.cap-fog #capDark{opacity:.55;}
+  /* while the fog scene stands, the story card sits at the
+     bottom of the screen: the stage above it — her figure in
+     the fog's clearing — stays visible instead of being covered
+     by the centred card. Only the ceiling scene's modal moves;
+     every other story (the limit break included) keeps the
+     centred form. */
+  body.cap-fog #storyModal{align-items:flex-end;}
   /* beta.65: the notification settings modal reuses the settings
      rows (.setrow / .seg) under family headings; the rows read
      left-aligned like the settings tab, and the shared .modal

@@ -82,8 +82,89 @@
   .fruit-orb .fruit-orb-name{font-size:11px;font-weight:700;color:#7a5410;line-height:1.2;pointer-events:none;white-space:nowrap;}
   @keyframes fruitSway{0%,100%{transform:rotate(-3.5deg);}50%{transform:rotate(3.5deg);}}
   @keyframes orbBob{0%,100%{transform:translateY(0) scale(1);}50%{transform:translateY(-7px) scale(1.05);}}
-  .bee-bar{display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--track);margin-bottom:4px;}
-  .bee-bar > div{height:100%;transition:width .3s ease;}
+  /* alpha.115: the shared progress bar (.pbar), formerly .bee-bar —
+     the class was born in the bee pane and quietly became the bar
+     of the soil, bird, vine2 and dig panes too, so it now carries
+     the honest name. The body stays plain by design (2026-12-04):
+     a pale track and a flat fill in the caller's hue. What the
+     fill gains is a translucent diagonal stripe overlay (its
+     ::after) that drifts toward the leading edge — the barber-
+     pole flow — animated on a composited transform, so a pane
+     full of bars costs no per-frame paint. The overlay is one
+     stripe period wider than the fill and loops over exactly
+     that distance (a 45deg repeating gradient with a 14px axial
+     period repeats horizontally every 14/sin45 = 19.8px).
+     .pbar-done is the completed state: the fill turns gold and
+     the flow stops, so a finished bar reads at a glance. The
+     achievement bars (.bigbar / .abar in 04-help.css) share the
+     same stripe overlay via the combined ::after rule below.
+     alpha.123 adds the third state, .pbar-sat (vine2 quest
+     bars only): the fill stays full and a band of light
+     sweeps it left to right in a loop (alpha.124: over the
+     same stripes — see the .pbar-sat note below). The
+     animations read their delays from the --pbar-delay /
+     --pbar-sat-delay custom properties (default 0s): a
+     pane that rebuilds its bars as HTML —
+     the vine2 panel rebuilds at most once a second — stamps
+     each new fill with the phase the replaced node had
+     reached, so the motion continues across rebuilds as if
+     the node had never been swapped. Panes that update
+     their bars in place never set the property and are
+     untouched.
+     alpha.124: the bars split by MEANING (user decision,
+     2026-12-04). Progress bars — vine2 quests, achievements,
+     soil's next layer, bird jobs, breed progress, the dig
+     survey — advance toward a threshold, so they own the
+     motion vocabulary: the stripe flow and the states (sat /
+     done). Ratio bars show a proportion of this moment (the
+     bee composition bar: three segments whose widths are the
+     jobs' current shares) — nothing in them advances or
+     completes, so they wear .pbar-plain and drop the overlay
+     entirely: a flowing ratio bar would claim a progress
+     that is not happening. */
+  .pbar{display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--track);margin-bottom:4px;}
+  .pbar > div{height:100%;transition:width .3s ease;position:relative;overflow:hidden;}
+  .pbar > div::after, .bigbar > div::after, .ach .abar > div::after{
+    content:"";position:absolute;top:0;bottom:0;left:0;width:calc(100% + 20px);
+    background:repeating-linear-gradient(45deg, rgba(255,255,255,.30) 0 7px, rgba(255,255,255,0) 7px 14px);
+    animation:pbarFlow 1.15s linear infinite;
+    animation-delay:var(--pbar-delay, 0s);
+  }
+  @keyframes pbarFlow{from{transform:translateX(-19.8px);}to{transform:translateX(0);}}
+  /* alpha.124: ratio bars are plain — no stripe overlay at
+     all (see the split-by-meaning note above). */
+  .pbar.pbar-plain > div::after{display:none;}
+  .pbar.pbar-done > div{background-color:var(--gold-bright) !important;}
+  .pbar.pbar-done > div::after{animation:none;}
+  /* alpha.123: the saturated state — a band of light
+     sweeping the full bar left to right and looping.
+     alpha.124 (user decision, 2026-12-04): the stripes are
+     UNIFORM across every progress-bar state, so the sat
+     fill keeps the shared ::after stripe flow like any
+     in-progress bar, and the light band rides OVER it on
+     ::before (z-index lifts the band above the stripes).
+     The states then read: in progress = stripes flow;
+     saturated = stripes flow + the band sweeps; done =
+     gold, both still. translateX is relative to the band's
+     own width, so -115% parks it just off the left edge
+     and +235% just off the right. The fill keeps the
+     caller's hue (the vine2 rows pass emerald): gold is
+     .pbar-done's word for finished, and a saturated quest
+     is the opposite of finished — it is completing on
+     every tick. The sweep reads its phase from
+     --pbar-sat-delay, the stripes from --pbar-delay, so
+     the vine panel's phase keeper can stamp both.
+     Composited transforms, like the stripes. */
+  .pbar.pbar-sat > div::before{
+    content:"";position:absolute;top:0;bottom:0;left:0;width:45%;z-index:1;
+    background:linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.65) 50%, rgba(255,255,255,0) 100%);
+    animation:pbarSatSweep 1.6s linear infinite;
+    animation-delay:var(--pbar-sat-delay, 0s);
+  }
+  @keyframes pbarSatSweep{from{transform:translateX(-115%);}to{transform:translateX(235%);}}
+  @media (prefers-reduced-motion: reduce){
+    .pbar > div::after, .bigbar > div::after, .ach .abar > div::after, .pbar.pbar-sat > div::before{animation:none;}
+  }
   .fruit-box{margin-top:16px;display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--card-line);border-radius:18px;padding:10px 10px 10px 18px;font-size:13.5px;max-width:400px;width:100%;justify-content:space-between;flex-wrap:wrap;}
   .fruit-box .btn{padding:7px 14px;flex:0 0 auto;}
   .fruit-box .fruit-btns{display:flex;gap:6px;flex-wrap:wrap;}
@@ -102,6 +183,13 @@
   .seed-row .sdesc{font-size:12px;color:var(--ink-soft);line-height:1.5;}
   .seed-row button{flex:0 0 auto;font-family:inherit;font-weight:700;font-size:13px;border:none;border-radius:10px;padding:9px 13px;cursor:pointer;background:var(--emerald);color:#fff;}
   .seed-row button:disabled{background:var(--btn-disabled);cursor:not-allowed;opacity:.75;}
+  /* alpha.116: seed-row accordion — the name line carries a
+     small ▸/▾ toggle (the vine pane's collapse manners); the
+     detail (.sdesc) renders only while the row is open, and the
+     summary line always carries the type's total. */
+  .seed-row .shead{display:flex;align-items:flex-start;gap:6px;}
+  .seed-row .shead .sname{flex:1;min-width:0;}
+  .seed-row .stoggle{flex:0 0 auto;font-family:inherit;background:none;border:none;border-radius:0;padding:0 2px;cursor:pointer;color:var(--ink-soft);font-weight:700;font-size:12.5px;line-height:1.5;}
   .seed-row.empty{opacity:.55;}
   .plot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;}
   .plot-cell{border:1px solid var(--card-line);border-radius:12px;padding:10px;background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;}
@@ -138,7 +226,7 @@
   .bird-row .bname{font-weight:700;font-size:14px;}
   .bird-row .btime{color:var(--ink-soft);font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap;}
   .bird-row .bjob{font-size:12.5px;color:var(--ink-soft);line-height:1.5;margin:2px 0 6px;}
-  .bird-row .bee-bar{margin-bottom:0;}
+  .bird-row .pbar{margin-bottom:0;}
   .bird-modal-sec{margin-bottom:14px;}
   .bird-modal-sec .bm-label{font-size:12.5px;font-weight:700;color:var(--ink-soft);margin-bottom:6px;}
 

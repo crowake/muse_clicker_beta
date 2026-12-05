@@ -56,22 +56,52 @@
      is unchanged; only the representation moved. */
   function digReqBN(tier){
     var dbl = digReqFor(tier);
-    if(isFinite(dbl)) return bnFromNumber(dbl);
-    var n = digTierN(tier);
-    return bnFromLog10(2 + (n - 1) * Math.log10(3));
+    var req;
+    if(isFinite(dbl)) req = bnFromNumber(dbl);
+    else {
+      var n = digTierN(tier);
+      req = bnFromLog10(2 + (n - 1) * Math.log10(3));
+    }
+    /* alpha.98: the survey discount node （浅く掘る知恵， sv_disc)
+       scales the requirement — one of the three survey knobs in
+       the orchard+dig fan of the primal tree. The factor is read
+       from the node's level every call, so the loop, the bar and
+       the readouts all see the same discounted requirement; at
+       level 0 the requirement is the old value, untouched. */
+    var disc = digSurveyDiscMult();
+    if(disc !== 1) req = bnMulNum(req, disc);
+    return req;
   }
-  /* alpha.90: the survey readouts' number rendering. Below
-     1e21 the old raw-digit form is kept exactly (a double
-     prints full digits there, and the progress was floored);
-     at and past it — the range where the old code printed
-     exponent garbage or the literal word Infinity — the value
-     renders through fmt, which is finite at any magnitude the
-     BN domain can hold (和風 units, exponent form past
-     無量大数). */
+  /* alpha.98: the three survey-point multipliers of the primal
+     tree (placeholder rates, weak on purpose). They are separate
+     knobs by design — the conversion stage (strand count -> pt),
+     the requirement side (a discount), and the final gain stage —
+     each grown by its own repeatable node:
+       sv_conv: conversion efficiency, x(1 + 0.04 x level)
+       sv_disc: requirement discount,  x0.99 ^ level
+       sv_gain: final gain,            x(1 + 0.04 x level)     */
+  function digSurveyConvMult(){ return 1 + 0.04 * primalLevel('sv_conv'); }
+  function digSurveyGainMult(){ return 1 + 0.04 * primalLevel('sv_gain'); }
+  function digSurveyDiscMult(){ return Math.pow(0.99, primalLevel('sv_disc')); }
+  /* alpha.90: the survey readouts' number rendering.
+     alpha.92: the sub-1e21 raw-digit branch is gone. It kept
+     the old double print form below 1e21, but a progress of
+     e.g. 3.97e20 rendered as a 21-digit raw string while the
+     requirement beside it rendered through fmt (2.05e308) —
+     the pair could not be compared at a glance (Ake, live on
+     beta, 2026-12-02: 「調査の進みが指数じゃなくてわからん」),
+     and the two sides of the same readout flipped format
+     families at the 1e21 cliff. Both sides now render through
+     fmt at every magnitude — the same formatter the cost
+     already used past 1e21 and every other quantity readout
+     in the game uses (和風 units, exponent form past
+     無量大数, comma-grouped floored integers below 1e4,
+     finite at any magnitude the BN domain can hold). */
   function digNumText(b){
     b = toBN(b);
-    if(!b.m) return '0';
-    if(bnCmp(b, bnFromNumber(1e21)) < 0) return String(Math.floor(bnNumCapped(b, 1e21)));
+    /* sub-1 progress (the first fractional ticks of accrual)
+       keeps the old floored '0' instead of an e-5 style print */
+    if(!b.m || bnCmp(b, bnFromNumber(1)) < 0) return '0';
     return fmt(b);
   }
   /* alpha.90: the survey bar's fill, as a BN ratio read in log
@@ -443,6 +473,14 @@
     var inc = bnCmp(strands, bnFromNumber(1e15)) <= 0
       ? bnFromNumber(bnFloorNumCapped(strands, 1e15) * DIG_RATE * sec)
       : bnMulNum(strands, DIG_RATE * sec);
+    /* alpha.98: the survey knobs' income side — the conversion
+       efficiency (sv_conv) at the strand -> pt stage and the
+       final gain multiplier (sv_gain) on the composed increment.
+       Both are exactly 1 at level 0, and the increment is only
+       recomposed when a knob is actually grown. */
+    var convM = digSurveyConvMult(), gainM = digSurveyGainMult();
+    if(convM !== 1) inc = bnMulNum(inc, convM);
+    if(gainM !== 1) inc = bnMulNum(inc, gainM);
     d.prog = bnAdd(toBN(d.prog), inc);
     digProcessFinds();
   }
@@ -457,12 +495,125 @@
   }
   function digRateText(){
     var s = vine2Strands();
-    if(bnCmp(s, bnFromNumber(1e15)) <= 0) return String(Math.round(bnFloorNumCapped(s, 1e15) * DIG_RATE * 100) / 100);
-    return fmt(bnMulNum(s, DIG_RATE));
+    /* alpha.98: the readout carries the survey knobs' income
+       side (conversion x final gain), so the displayed rate is
+       the rate the survey actually accrues at. */
+    var m = digSurveyConvMult() * digSurveyGainMult();
+    if(bnCmp(s, bnFromNumber(1e15)) <= 0) return String(Math.round(bnFloorNumCapped(s, 1e15) * DIG_RATE * m * 100) / 100);
+    return fmt(bnMulNum(s, DIG_RATE * m));
   }
   function digTick(dt){
     if(!digUnlocked() || !(dt > 0)) return;
     digSurveyAccrue(dt);
+  }
+  /* alpha.121: the offline half of the finds conversion.
+     Online, digTick accrues every nominal tick and each
+     accrual converts at most 50 finds, so an hour online
+     converts at most 50 x 14,400. The historical offline
+     settlement accrued per chunk but converted only through
+     that accrual's own single pass — 50 finds per hour —
+     leaving the rest of the progress unconverted on the
+     player's return (the parity measurement, 2026-12-04:
+     3,600 finds converted against the online branch's
+     47,875,111 over 72h). This settles a chunk the online
+     way: accrue the chunk (whose own pass converts its first
+     50), then keep converting until the chunk's
+     tick-equivalent allowance is spent or the progress runs
+     out. The first finds of the settlement go through the
+     real digGrantFind path (real items fill the inventory as
+     they would online); past a plain-count bound the
+     remainder converts in bulk at the tier's expectations
+     (digBulkConvertFinds). A hidden tab converts nothing,
+     exactly as digProcessFinds already refuses there — the
+     accrued progress simply stays for the next pass. */
+  var DIG_OFFLINE_INDIVIDUAL = 1000; /* real grants per chunk before bulk conversion */
+  function digOfflineSettle(sec){
+    if(!digUnlocked() || !(sec > 0)) return;
+    var d = dig();
+    var allowance = 50 * Math.round(sec / 0.25);
+    var before = d.totalDug || 0;
+    digSurveyAccrue(sec);
+    var converted = (d.totalDug || 0) - before;
+    if(typeof document !== 'undefined' && document.hidden) return;
+    var individual = converted;
+    v2BatchBegin();
+    while(converted < allowance){
+      var req = digReqBN(d.tier || 1);
+      d.prog = toBN(d.prog);
+      if(bnCmp(d.prog, req) < 0) break;
+      if(individual < DIG_OFFLINE_INDIVIDUAL){
+        var b2 = d.totalDug || 0;
+        digProcessFinds();
+        var made = (d.totalDug || 0) - b2;
+        if(made <= 0) break;
+        converted += made;
+        individual += made;
+        continue;
+      }
+      var avail = digFloorDivCapped(d.prog, req, allowance - converted);
+      if(avail <= 0) break;
+      digBulkConvertFinds(avail);
+      converted += avail;
+    }
+    v2BatchEnd();
+  }
+  /* floor(a / b) for BNs, capped: returns cap when the true
+     quotient is at least cap. Log-space estimate, corrected
+     exactly against BN comparisons. */
+  function digFloorDivCapped(a, b, cap){
+    if(bnCmp(bnMulNum(b, cap), a) <= 0) return cap;
+    var q = Math.floor(Math.pow(10, bnLog10(a) - bnLog10(b)));
+    if(!(q >= 0)) q = 0;
+    if(q > cap) q = cap;
+    var guard = 0;
+    while(q < cap && bnCmp(bnMulNum(b, q + 1), a) <= 0 && guard++ < 8) q++;
+    while(q > 0 && bnCmp(bnMulNum(b, q), a) > 0 && guard++ < 16) q--;
+    return q;
+  }
+  /* Bulk conversion of n finds at the current tier, at the
+     exact expectations of the real draw: the kind split from
+     digFindWFor; seeds at their mean count (2 per find) and
+     the real type distribution (half 'all', else uniform
+     over the unlocked pool); items at the mean dismantle
+     yield — the rarity expectation over DIG_RARITY_W
+     truncated at the current cap, times the level
+     expectation over the tier's band, times 2 (the yield
+     formula itself). By the time bulk conversion runs, the
+     chunk's individual path has already filled the inventory
+     the way online play would; what remains would convert
+     to points at the item cap or through the auto-dismantle
+     filter, so the bulk books item finds as points. The
+     conversion count itself (totalDug) is exact; seeds,
+     points and totalFound are expectations — over the
+     counts involved, the real draw's own spread around them
+     is far below one part in a thousand. */
+  function digBulkConvertFinds(n){
+    var d = dig();
+    var t = digTierN(d.tier || 1);
+    d.prog = bnSub(toBN(d.prog), bnMulNum(digReqBN(t), n));
+    var w = digFindWFor(t);
+    var tot = w.seed + w.amber + w.fossil;
+    var seedFinds = n * (w.seed / tot);
+    var itemFinds = n * ((w.amber + w.fossil) / tot);
+    if(seedFinds > 0){
+      var seeds = seedFinds * 2;
+      addSeedStock('all', Math.round(seeds * 0.5));
+      var pool = seedPoolTypes();
+      for(var i = 0; i < pool.length; i++) addSeedStock(pool[i], Math.round(seeds * 0.5 / pool.length));
+    }
+    var itemCount = Math.round(itemFinds);
+    if(itemCount > 0){
+      var cap = digRarityCap(), wsum = 0, esum = 0;
+      for(var ri = 0; ri <= cap && ri < DIG_RARITY_W.length; ri++){ wsum += DIG_RARITY_W[ri]; esum += (ri + 1) * DIG_RARITY_W[ri]; }
+      var eYield = (esum / wsum) * (t + 3.5) * 2;
+      d.points = (Number(d.points) || 0) + Math.round(itemFinds * eYield);
+      d.totalFound = (d.totalFound || 0) + itemCount;
+      v2FindNotifyBulk(itemCount);
+    }
+    d.totalDug = (d.totalDug || 0) + n;
+    if(state.stats && t > (state.stats.digMaxTier || 0)) state.stats.digMaxTier = t;
+    digNoteFind('発掘で ' + n + ' 件の発見があった');
+    digSig = '';
   }
   function digSetTier(t){
     var d = dig();
@@ -960,9 +1111,9 @@
     var f = digFilterStage.f;
     var h = '';
     if(digFilterStage.target === 'auto'){
-      h += '<p class="note" style="margin:0 0 4px;">掘れた瞬間に、条件に合う物をその場で分解ポイントに変えるわ。判定は新規入手の時だけ。残したい物には先に<b>保護</b>を付けておいて——保護中と装備中は、ここに合っても分解されないの。条件を何も有効にしなければ、自動分解は働かないわ。極性で「一致だけ残す」を選んだ時は、条件に合わない新着が全部その場で分解されるの。残したいレア度や効果は、条件に入れ忘れないでね。</p>';
+      h += '<p class="note" style="margin:0 0 4px;">掘れた瞬間に、条件に合う物をその場で分解ポイントに変えるわ。判定は新規入手の時だけ。残したい物には先に<b>保護</b>を付けておいて——保護中と装備中は、ここに合っても分解されないの。条件を何も有効にしなければ、自動分解は働かないわ。対象で「一致だけ残す」を選んだ時は、条件に合わない新着が全部その場で分解されるの。残したいレア度や効果は、条件に入れ忘れないでね。</p>';
     } else if(digFilterStage.target === 'select'){
-      h += '<p class="note" style="margin:0 0 4px;">条件を決めるだけでは選択は変わらないわ。「該当を全選択」を押した時に、極性で決めた対象——条件に合う物、または合わない物——がまとめて選択されるの。</p>';
+      h += '<p class="note" style="margin:0 0 4px;">条件を決めるだけでは選択は変わらないわ。「該当を全選択」を押した時に、対象で決めた側——条件に合う物、または合わない物——がまとめて選択されるの。</p>';
     } else {
       h += '<p class="note" style="margin:0 0 4px;">所持品の表示を絞り込むわ。条件は他のフィルターとは別々に覚えるの。</p>';
     }
@@ -976,16 +1127,16 @@
        nothing in either polarity (see digFilterPicks). */
     var polMatchLabel, polExceptLabel;
     if(digFilterStage.target === 'auto'){
-      polMatchLabel = 'ブラックリスト（一致を分解）';
-      polExceptLabel = 'ホワイトリスト（一致だけ残す）';
+      polMatchLabel = '一致を分解';
+      polExceptLabel = '一致だけ残す';
     } else if(digFilterStage.target === 'select'){
-      polMatchLabel = 'ホワイトリスト（一致を全選択）';
-      polExceptLabel = 'ブラックリスト（一致以外を全選択）';
+      polMatchLabel = '一致を全選択';
+      polExceptLabel = '一致以外を全選択';
     } else {
-      polMatchLabel = 'ホワイトリスト（一致だけ表示）';
-      polExceptLabel = 'ブラックリスト（一致を隠す）';
+      polMatchLabel = '一致だけ表示';
+      polExceptLabel = '一致を隠す';
     }
-    h += '<div style="margin-top:12px;"><div style="font-weight:700;font-size:13.5px;">極性（リストの読み方）</div>'
+    h += '<div style="margin-top:12px;"><div style="font-weight:700;font-size:13.5px;">対象</div>'
       + '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:4px;font-size:13px;">'
       + '<label><input type="radio" name="digFPolarity" data-fpol="match"' + (f.polarity === 'except' ? '' : ' checked') + '> ' + polMatchLabel + '</label>'
       + '<label><input type="radio" name="digFPolarity" data-fpol="except"' + (f.polarity === 'except' ? ' checked' : '') + '> ' + polExceptLabel + '</label></div></div>';
@@ -1157,7 +1308,7 @@
        refreshed by digVolatileSync on every pass — the values
        written here are only the first paint */
     h += '<p class="note" style="margin-bottom:4px;">調査の進み <b id="digProgTxt">' + digNumText(d.prog) + ' / ' + digNumText(req) + ' pt</b>（深さ' + tier + '）・調査速度 <b id="digRateTxt">' + digRateText() + ' pt/秒</b>（蔦 <span id="digStrandTxt">' + digStrandText() + '</span> 本 × ' + DIG_RATE + '）</p>';
-    h += '<div class="bee-bar" aria-hidden="true"><div id="digSurveyFill" style="width:' + pct.toFixed(1) + '%;background:#6b8f4e;"></div></div>';
+    h += '<div class="pbar" aria-hidden="true"><div id="digSurveyFill" style="width:' + pct.toFixed(1) + '%;background:#6b8f4e;"></div></div>';
     h += '<p class="note" style="margin:6px 0 0;">調査回数 <b id="digDugTxt">' + (d.totalDug || 0) + '</b>・発掘数 <b id="digFoundTxt">' + (d.totalFound || 0) + '</b>（琥珀と化石の合計）</p>';
     h += '<div id="digRecentBox">' + digRecentHtml() + '</div>';
     /* beta.63: harvest the depth input's live text BEFORE the
@@ -1361,7 +1512,7 @@
     if(boostEl && vinePaneVis){
       var wLog = bnCmp(v.web || BN_ZERO, BN_ZERO) > 0 ? VINE_WEB_LOG * bnLog10p1(v.web || BN_ZERO) : 0;
       var tMult = seedMult('tsuta');
-      setTxtIf(boostEl, '蔦の力：巡りそのもので全生産 ×' + fmt(bnFromLog10(wLog)) + (tMult > 1 ? '（蔦の種で自前生産 ×' + tMult.toFixed(2) + '）' : '') + '。伸びた蔦は本数になって、重みでクエストへ配れるわ（生涯の巡りの常駐分も別に効いているの）');
+      setTxtIf(boostEl, '蔦の力：巡りそのもので全生産 ×' + fmtMultCoreBN(bnFromLog10(wLog)) + (tMult > 1 ? '（蔦の種で自前生産 ×' + tMult.toFixed(2) + '）' : '') + '。伸びた蔦は本数になって、重みでクエストへ配れるわ（生涯の巡りの常駐分も別に効いているの）');
     }
     /* beta.25: forceV2 marks a player-driven render — the vine2
        panel then rebuilds at once instead of waiting out its

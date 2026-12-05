@@ -560,7 +560,7 @@
           var tm = document.createElement('span'); tm.className = 'btime';
           head.appendChild(nm); head.appendChild(tm);
           var jb = document.createElement('div'); jb.className = 'bjob';
-          var bar = document.createElement('div'); bar.className = 'bee-bar'; bar.setAttribute('aria-hidden', 'true');
+          var bar = document.createElement('div'); bar.className = 'pbar'; bar.setAttribute('aria-hidden', 'true');
           var fill = document.createElement('div'); fill.style.background = '#7ec3e8';
           bar.appendChild(fill);
           row.appendChild(head); row.appendChild(jb); row.appendChild(bar);
@@ -594,6 +594,13 @@
   /* ---- variety improvement panel ---------------------------- */
   var lastBreedSig = null;
   var lastBreedBuiltAt = 0;
+  /* alpha.116: which breed rows have their detail expanded.
+     In-memory only (the seed accordion manners of the garden
+     panel): rows reopen closed on a fresh boot, and the summary
+     line always carries the type's current multiplier. Part of
+     the render signature below; a toggle tap also invalidates
+     lastBreedSig directly, like directImprove does. */
+  var breedDetailOpen = {};
   function renderBreedList(vis){
     var box = $('breedList');
     if(!box) return;
@@ -634,7 +641,7 @@
     var breedNow = Math.floor(Date.now() / 1000) * 1000;
     var sig = (state.settings.breedPay === 'sp' ? 'S' : state.settings.breedPay === 'mix' ? 'M' : 'B') + '|' + (unlocked ? 'U' : 'L' + Math.floor(maxRunLogOf(state.stats))) + '|' + SEED_TYPE_IDS.map(function(id){
       return varietyLevel(id) + ':' + Math.floor((Number(state.bphase.vprog[id]) || 0) * 10) + ':' + seedStockCount(id) + ':' + spStockCount(id) + ':' + spSeedCountOf(id, breedNow) + ':' + (seedTypeVisible(seedDef(id)) ? 1 : 0);
-    }).join(',');
+    }).join(',') + '|D' + Object.keys(breedDetailOpen).filter(function(k){ return breedDetailOpen[k]; }).sort().join(',');
     if(sig === lastBreedSig && box.children.length) return;
     if(lastBreedSig !== null && Date.now() - lastBreedBuiltAt < 1000) return;
     lastBreedSig = sig;
@@ -662,24 +669,48 @@
       var body = document.createElement('div'); body.className = 'sbody';
       var nm = document.createElement('div'); nm.className = 'sname';
       nm.textContent = def.name + ' 品種Lv ' + lv;
-      var cnt = document.createElement('span'); cnt.className = 'scount'; cnt.textContent = '在庫 × ' + stock + (spStock > 0 ? '（特化 × ' + spStock + '）' : '');
+      /* alpha.116: the summary line carries the type's current
+         multiplier （今の倍率 — the seedMult the breakdown used
+         to state inline); the breakdown itself moves into the
+         tap-opened detail below. */
+      var cnt = document.createElement('span'); cnt.className = 'scount'; cnt.textContent = '在庫 × ' + stock + (spStock > 0 ? '（特化 × ' + spStock + '）' : '') + '・今の倍率 ×' + seedMult(def.id).toFixed(2);
       nm.appendChild(cnt);
-      var ds = document.createElement('div'); ds.className = 'sdesc';
-      var effTxt;
-      if(def.id === 'all'){
-        effTxt = '実効ボーナス +' + ((plantMult() - 1) + varietyBonusAdd('all')).toFixed(2) + '／株（株ブースト分 +' + (plantMult() - 1).toFixed(2) + ' ＋ 改良 +' + varietyBonusAdd('all').toFixed(2) + '）・今の倍率 ×' + seedMult('all').toFixed(2) +
-          '・特化株は指数の源泉（Δe 植株分 +' + spDeltaEPlants().toFixed(4) + '）';
-      }else{
-        effTxt = '実効ボーナス +' + effBonusOf(def.id).toFixed(2) + '／株（基本 +' + def.bonus.toFixed(2) + ' ＋ 改良 +' + varietyBonusAdd(def.id).toFixed(2) + '）・今の倍率 ×' + seedMult(def.id).toFixed(2) +
-          (spSeedCountOf(def.id, breedNow) > 0 ? '・特化株 ' + spSeedCountOf(def.id, breedNow) + ' 株（特化ボーナス +' + spBonusOf(def.id).toFixed(2) + '／株）' : '');
-      }
+      var head = document.createElement('div'); head.className = 'shead';
+      head.appendChild(nm);
+      var rowOpen = !!breedDetailOpen[def.id];
+      var tg = document.createElement('button');
+      tg.type = 'button';
+      tg.className = 'stoggle';
+      tg.textContent = rowOpen ? '▾' : '▸';
+      tg.setAttribute('aria-expanded', rowOpen ? 'true' : 'false');
+      tg.setAttribute('aria-label', def.name + 'の詳細を開閉');
+      tg.addEventListener('click', function(){
+        if(breedDetailOpen[def.id]) delete breedDetailOpen[def.id]; else breedDetailOpen[def.id] = true;
+        lastBreedSig = null;
+        renderBreedList();
+      });
+      head.appendChild(tg);
+      body.appendChild(head);
+      /* seedCost also drives the 改良する button below, so it is
+         computed whether or not the detail is open */
       var discount = breedPointDiscount(def.id, cost);
       var seedCost = cost - discount;
-      ds.textContent = effTxt +
-        '・次のレベルまで あと ' + fmtPt(remain) + 'pt' +
-        '・直接改良は ' + seedCost + ' 個で即時（使う種：' + breedPayName() + (discount > 0 ? '・鳥の改良ポイント −' + discount : '') + '）';
-      body.appendChild(nm); body.appendChild(ds);
-      var bar = document.createElement('div'); bar.className = 'bee-bar'; bar.setAttribute('aria-hidden', 'true');
+      if(rowOpen){
+        var ds = document.createElement('div'); ds.className = 'sdesc';
+        var effTxt;
+        if(def.id === 'all'){
+          effTxt = '実効ボーナス +' + ((plantMult() - 1) + varietyBonusAdd('all')).toFixed(2) + '／株（株ブースト分 +' + (plantMult() - 1).toFixed(2) + ' ＋ 改良 +' + varietyBonusAdd('all').toFixed(2) + '）' +
+            '・特化株は指数の源泉（Δe 植株分 +' + spDeltaEPlants().toFixed(4) + '）';
+        }else{
+          effTxt = '実効ボーナス +' + effBonusOf(def.id).toFixed(2) + '／株（基本 +' + def.bonus.toFixed(2) + ' ＋ 改良 +' + varietyBonusAdd(def.id).toFixed(2) + '）' +
+            (spSeedCountOf(def.id, breedNow) > 0 ? '・特化株 ' + spSeedCountOf(def.id, breedNow) + ' 株（特化ボーナス +' + spBonusOf(def.id).toFixed(2) + '／株）' : '');
+        }
+        ds.textContent = effTxt +
+          '・次のレベルまで あと ' + fmtPt(remain) + 'pt' +
+          '・直接改良は ' + seedCost + ' 個で即時（使う種：' + breedPayName() + (discount > 0 ? '・鳥の改良ポイント −' + discount : '') + '）';
+        body.appendChild(ds);
+      }
+      var bar = document.createElement('div'); bar.className = 'pbar'; bar.setAttribute('aria-hidden', 'true');
       var fill = document.createElement('div'); fill.style.background = '#57b87e'; fill.style.width = (prog * 100).toFixed(1) + '%';
       bar.appendChild(fill);
       body.appendChild(bar);

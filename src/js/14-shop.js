@@ -1,7 +1,40 @@
 "use strict";
   /* ================= shop rendering ================= */
   var upgEls = {}, onceEls = {}, msEls = {};
+  /* alpha.105: the purchase panel's two subtabs. The selection
+     is the settings key shopTab ('upg' / 'once', schema in
+     06-state), so it persists across visits, reloads and
+     ascensions; applyShopTab only flips which of the two cards
+     is shown inside pane-shop and marks the active button —
+     both lists keep rendering exactly as before underneath.
+     alpha.109: the bar itself moved out of the pane, pinned
+     directly above the taskbar. alpha.112: it now lives in the
+     subtaskbar, the menu's second row, declared in PANEL_SUBTABS
+     (see 33-panels) and folded with the drawer itself; nothing
+     here depends on where the bar sits. */
+  function shopTabNow(){ return state.settings.shopTab === 'once' ? 'once' : 'upg'; }
+  function applyShopTab(){
+    var t = shopTabNow();
+    var up = $('shopUpgrades'), on = $('shopOnce'), bar = $('shopSubtabs');
+    if(up) up.style.display = (t === 'upg') ? '' : 'none';
+    if(on) on.style.display = (t === 'once') ? '' : 'none';
+    if(bar) bar.querySelectorAll('button[data-shoptab]').forEach(function(b){
+      var on2 = b.getAttribute('data-shoptab') === t;
+      b.classList.toggle('active', on2);
+      b.setAttribute('aria-pressed', on2 ? 'true' : 'false');
+    });
+  }
   function buildShop(){
+    var subBar = $('shopSubtabs');
+    if(subBar){
+      subBar.querySelectorAll('button[data-shoptab]').forEach(function(b){
+        b.addEventListener('click', function(){
+          setSetting('shopTab', b.getAttribute('data-shoptab') === 'once' ? 'once' : 'upg');
+          applyShopTab();
+          saveGame(true);
+        });
+      });
+    }
     var bulkBar = $('bulkBar');
     if(bulkBar){
       bulkBar.querySelectorAll('button[data-bulk]').forEach(function(b){
@@ -83,6 +116,7 @@
         msEls[def.id] = { row: row, btn: btn2, cost: row.querySelector('.cost'), newEl: row.querySelector('.newtag') };
       }
     });
+    applyShopTab();
   }
   /* The four late regular upgrades （露の収穫壺・星屑の精霊・菌糸の
      回路・太陽の共鳴, marked late:true) start locked: they wake only
@@ -598,6 +632,7 @@
     return map;
   }
   function refreshShop(){
+    applyShopTab();
     var unlocked = bulkUnlocked();
     if(unlocked) notifyNew('bulk', '纏め買い');
     var bulkBarEl = $('bulkBar');
@@ -640,7 +675,7 @@
       if(el.newEl) el.newEl.style.display = (state.news && state.news['upg:' + def.id]) ? '' : 'none';
       var mm = msMult(def.id);
       var emR = effMax(def);
-      setTxt(el.lv, 'Lv.' + state.lv[def.id] + (emR ? ' / ' + emR : '') + (mm > 1 ? '（生産×' + mm + '）' : ''));
+      setTxt(el.lv, 'Lv.' + state.lv[def.id] + (emR ? ' / ' + emR : '') + (mm > 1 ? '（生産' + fmtMult(mm) + '）' : ''));
       if(upgLocked(def)){
         el.row.classList.add('locked');
         el.row.classList.remove('maxed');

@@ -1,9 +1,12 @@
 "use strict";
   /* ================= stats ================= */
+  /* alpha.101: the value form is fmtMultCore (02-numbers.js) —
+     the card-4 rule (comma-grouped at or below 10^9, 10^N
+     above), independent of the notation setting. The old form
+     switched to fmt() at 10000, so a multiplier's reading
+     changed with the quantity notation; that leak is closed. */
   function fmtMult(m){
-    var r = Math.round(m * 100) / 100;
-    if(Math.abs(r) >= 10000) return '×' + fmt(r);
-    return '×' + (r % 1 === 0 ? String(r) : r.toFixed(2).replace(/0$/, ''));
+    return '×' + fmtMultCore(m);
   }
   function onceOwnedNow(){
     var n = 0;
@@ -55,10 +58,21 @@
   function renderStats(){
     var rows = [
       ['総クリック数', fmt(state.stats.totalClicks)],
+      /* alpha.107: the player's own taps only (bee auto-taps and
+         offline settlement taps ride inside 総クリック数 but
+         never reach this counter — see 31-click.js). A plain
+         counter: nothing reads it back. */
+      ['手動タップ数', fmt(state.stats.manualClicks || BN_ZERO)],
       ['総生産量（累計しずく）', fmt(state.stats.totalDew)],
       ['この周回の生産量', fmt(state.run.dew)],
       ['咲かせた花（累計）', fmt(state.stats.totalFlowers)],
       ['プレイ時間', fmtTime(state.stats.playSeconds)],
+      /* alpha.102: the real-time clocks ride beside the
+         game-time one — 実プレイ時間 is wall-clock time at the
+         keyboard (no time-acceleration scaling), and the total
+         adds every offline settlement's raw elapsed seconds */
+      ['実プレイ時間', fmtTime(state.stats.realPlaySeconds || 0)],
+      ['総プレイ時間（オフライン込み）', fmtTime((state.stats.realPlaySeconds || 0) + (state.stats.offlineSeconds || 0))],
       ['自然転輪回数', fmt(state.stats.ascensions)],
       ['獲得した森の核（累計）', fmt(state.stats.totalCores)],
       ['所持している森の核', fmt(state.cores)],
@@ -83,9 +97,12 @@
       ['花のごほうび', fmt(flowerBonus()) + ' しずく / 輪']
     ];
     /* Ceiling-related records join the table only after the first
-       forced ascension has actually happened. */
+       forced ascension has actually happened. (Index 19: the two
+       real-time rows of alpha.102 and the manual-tap row of
+       alpha.107 sit above the splice point, so the ceiling rows
+       still land right after 上限突破.) */
     if(capRevealed()){
-      rows.splice(16, 0,
+      rows.splice(19, 0,
         ['天井到達回数', fmt(state.stats.caps || 0) + ' 回'],
         ['原初回帰', state.limitBroken ? '達成——天井を超えて生産できる' : '未達'],
         [state.limitBroken ? '原初の核（累計獲得）' : '謎の通貨（累計獲得）', fmt(state.stats.mysteryTotal || 0) + ' 個（所持 ' + fmt(state.mystery || 0) + ' 個）']);
@@ -95,13 +112,14 @@
     if(state.bee && (beeUnlocked() || bnCmp(state.bee.offered || BN_ZERO, BN_ZERO) > 0 || beeFieldCount() > 0)){
       syncBeeAlloc();
       var ba = state.bee.alloc || { gather:0, pollinate:0, auto:0 };
-      var bp2 = beeAllocPct();
+      var bw2 = beeAllocW();
+      var bs2 = beeAllocShares();
       var oLog2 = 1.55 * bnLog10p1(state.bee.offered || BN_ZERO);
       rows.push(
         ['ミツバチ（巣・蜂の数）', (state.bee.hives || 1) + ' 巣／' + fmt(Math.floor(state.bee.bees || 0)) + ' 匹（受け入れ容量 ' + fmt(beeEffCap()) + ' 匹）'],
-        ['仕事の配分（割合）', '採蜜 ' + (bp2.gather || 0) + '%（' + fmt(ba.gather || 0) + ' 匹）・受粉 ' + (bp2.pollinate || 0) + '%（' + fmt(ba.pollinate || 0) + ' 匹）・オートクリック ' + (bp2.auto || 0) + '%（' + fmt(ba.auto || 0) + ' 匹）'],
+        ['仕事の配分（重み）', '採蜜 重み' + (bw2.gather || 0) + '（実効 ' + beeShareText(bs2.gather || 0) + '%・' + fmt(ba.gather || 0) + ' 匹）・受粉 重み' + (bw2.pollinate || 0) + '（実効 ' + beeShareText(bs2.pollinate || 0) + '%・' + fmt(ba.pollinate || 0) + ' 匹）・オートクリック 重み' + (bw2.auto || 0) + '（実効 ' + beeShareText(bs2.auto || 0) + '%・' + fmt(ba.auto || 0) + ' 匹）'],
         ['受粉した花', fmt(bnFloor(state.bee.pollinated || BN_ZERO)) + ' 輪（未受粉 ' + fmt(bnFloor(state.bee.unpollinated || BN_ZERO)) + ' 輪）'],
-        ['蜂蜜／捧げた累計', fmt(bnFloor(state.bee.honey || BN_ZERO)) + ' 個／' + fmt(bnFloor(state.bee.offered || BN_ZERO)) + ' 個（常駐ブースト 全生産 ×' + fmt(bnFromLog10(oLog2)) + '）'],
+        ['蜂蜜／捧げた累計', fmt(bnFloor(state.bee.honey || BN_ZERO)) + ' 個／' + fmt(bnFloor(state.bee.offered || BN_ZERO)) + ' 個（常駐ブースト 全生産 ×' + fmtMultCoreBN(bnFromLog10(oLog2)) + '）'],
         ['分蜂・分野', fmt(state.bee.swarms || 0) + ' 回／分野 ' + beeFieldCount() + ' / ' + BEE_FIELDS.length]
       );
     }
@@ -109,7 +127,7 @@
     if(state.soil && (soilUnlocked() || soilLevel() > 0)){
       var sExtra = soilPassiveExtraSteps();
       rows.push(
-        ['土壌の深さ', soilLevel() + ' / ' + soilCap() + ' 段（時間の経過でのみ育つ・全生産 ×' + fmt(bnFromLog10(soilBoostLog())) + '／収穫の種ボーナス +' + soilSeedBonus() + '）' + (sExtra > 0 ? '・通常 ' + soilLevel() + ' 段 ＋ 土パッシブ ' + sExtra.toFixed(2) + ' 段 ＝ 実効 ' + soilEffectiveLevel().toFixed(2) + ' 段' : '') + ((state.tree && state.tree.so_home) ? '・常駐化済み' : '')]
+        ['土壌の深さ', soilLevel() + ' / ' + soilCap() + ' 段（時間の経過でのみ育つ・全生産 ×' + fmtMultCoreBN(bnFromLog10(soilBoostLog())) + '／収穫の種ボーナス +' + soilSeedBonus() + '）' + (sExtra > 0 ? '・通常 ' + soilLevel() + ' 段 ＋ 土パッシブ ' + sExtra.toFixed(2) + ' 段 ＝ 実効 ' + soilEffectiveLevel().toFixed(2) + ' 段' : '') + ((state.tree && state.tree.so_home) ? '・常駐化済み' : '')]
       );
     }
     /* Bird records join once the flock has ever gathered or any
@@ -118,8 +136,8 @@
       var bgLog = bnCmp(state.bird.song || BN_ZERO, BN_ZERO) > 0 ? BIRD_SONG_LOG * bnLog10p1(state.bird.song || BN_ZERO) * (state.tree.bd_song ? 1.5 : 1) : 0;
       rows.push(
         ['鳥たち（群れ・遠方の株）', fmt(Math.floor(state.bird.birds || 0)) + ' 羽（受け入れ ' + fmt(birdCap()) + ' 羽）／遠方の株 ' + activeGroves(Date.now()) + ' / ' + groveCap()],
-        ['さえずりの蓄積', fmt(bnFloor(state.bird.song || BN_ZERO)) + '（全生産 ×' + fmt(bnFromLog10(bgLog)) + '）'],
-        ['生涯で運んだ種', fmt(bnFloor(state.bird.carried || BN_ZERO)) + ' 個（常駐ブースト 全生産 ×' + fmt(bnFromLog10(bnCmp(state.bird.carried || BN_ZERO, BN_ZERO) > 0 ? BIRD_CARRIED_LOG * bnLog10p1(state.bird.carried || BN_ZERO) : 0)) + '）']
+        ['さえずりの蓄積', fmt(bnFloor(state.bird.song || BN_ZERO)) + '（全生産 ×' + fmtMultCoreBN(bnFromLog10(bgLog)) + '）'],
+        ['生涯で運んだ種', fmt(bnFloor(state.bird.carried || BN_ZERO)) + ' 個（常駐ブースト 全生産 ×' + fmtMultCoreBN(bnFromLog10(bnCmp(state.bird.carried || BN_ZERO, BN_ZERO) > 0 ? BIRD_CARRIED_LOG * bnLog10p1(state.bird.carried || BN_ZERO) : 0)) + '）']
       );
     }
     /* Vine records join once the web has ever spread or any vine
@@ -136,8 +154,8 @@
       var v2StrTxt = bnCmp(v2StrBN, bnFromNumber(1e15)) <= 0 ? String(bnFloorNumCapped(v2StrBN, 1e15)) : fmt(v2StrBN);
       var v2GrTxt = bnCmp(v2GrBN, bnFromNumber(1e15)) <= 0 ? String(bnFloorNumCapped(bnMulNum(v2GrBN, 10), 1e15) / 10) : fmt(v2GrBN);
       rows.push(
-        ['蔦の巡り（この周回）', fmt(bnFloor(state.vine.web || BN_ZERO)) + '（全生産 ×' + fmt(bnFromLog10(vwLog)) + '）'],
-        ['生涯で巡らせた蔦', fmt(bnFloor(state.vine.woven || BN_ZERO)) + '（常駐ブースト 全生産 ×' + fmt(bnFromLog10(bnCmp(state.vine.woven || BN_ZERO, BN_ZERO) > 0 ? VINE_WOVEN_LOG * bnLog10p1(state.vine.woven || BN_ZERO) : 0)) + '）'],
+        ['蔦の巡り（この周回）', fmt(bnFloor(state.vine.web || BN_ZERO)) + '（全生産 ×' + fmtMultCoreBN(bnFromLog10(vwLog)) + '）'],
+        ['生涯で巡らせた蔦', fmt(bnFloor(state.vine.woven || BN_ZERO)) + '（常駐ブースト 全生産 ×' + fmtMultCoreBN(bnFromLog10(bnCmp(state.vine.woven || BN_ZERO, BN_ZERO) > 0 ? VINE_WOVEN_LOG * bnLog10p1(state.vine.woven || BN_ZERO) : 0)) + '）'],
         ['蔦の総延長（新システム）', v2TotTxt + ' m（本数 ' + v2StrTxt + ' 本／成長 ' + v2GrTxt + ' m・兆しの力 ' + (vine2().eventPower || 0) + '）']
       );
     }

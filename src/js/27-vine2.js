@@ -537,6 +537,28 @@
       v2.chan[layer][cd.id] = (Number(v2.chan[layer][cd.id]) || 0) + inc;
     });
   }
+  /* alpha.121: the same spread, banked n times at once for the
+     offline settlement's aggregated repeatable completions.
+     The per-completion share is identical every round (the
+     caller freezes the reward multiplier for the segment), so
+     multiplying the per-completion increments by n is exact —
+     including the pow10Sat channel conversion, which is applied
+     per completion here, NOT once to the summed total. */
+  function vine2ApplyEnvRewardN(layer, total, n){
+    if(!(n > 0)) return;
+    var v2 = vine2();
+    var defs = VINE2_CHAN_DEFS[layer] || [];
+    var cnt = 1 + defs.length;
+    var share = total / cnt;
+    if(!v2.layerLog || typeof v2.layerLog !== 'object') v2.layerLog = { flower:0, bee:0, bird:0, seed:0, soil:0 };
+    v2.layerLog[layer] = (Number(v2.layerLog[layer]) || 0) + share * n;
+    if(!v2.chan || typeof v2.chan !== 'object') v2.chan = defaultVine2().chan;
+    if(!v2.chan[layer] || typeof v2.chan[layer] !== 'object') v2.chan[layer] = {};
+    defs.forEach(function(cd){
+      var inc = (cd.kind === 'steps') ? share / SOIL_LOG_PER_STEP : pow10Sat(share) - 1;
+      v2.chan[layer][cd.id] = (Number(v2.chan[layer][cd.id]) || 0) + inc * n;
+    });
+  }
   /* beta.14 quest-section collapse: vine2.collapsed maps a
      section key to true while collapsed; a missing key means
      expanded (the default). Purely visual — the tick, the
@@ -664,10 +686,25 @@
      (read before the completion's own depth grant lands):
      growth(d) = 20000 x 1.5^(d - 1), the continuation of the
      old one-time grants (oq15: 20000 at depth 1, oq16: 30000 at
-     depth 2). PROVISIONAL. */
+     depth 2). PROVISIONAL.
+     alpha.122: the grant is a BN now. As a plain double the
+     formula overflowed to Infinity at depth 1728 (20000 x
+     1.5^1727 ~= 1.716e308 is the last finite step): the toast
+     printed "+Infinitym" while bnFromNumber dropped the
+     Infinity to zero on the state side, so the grant silently
+     paid nothing from depth 1728 on. Same prescription as
+     alpha.90's digReqBN: on the whole finite range the BN is
+     built FROM the double, so the reward is the old value at
+     BN precision; past the ceiling it is composed in log space
+     from the same formula (log10(20000 x 1.5^(d-1)) =
+     log10(20000) + (d-1) x log10(1.5)) and never materialises
+     as a double. The formula itself is unchanged, and depth
+     stays uncapped by design. */
   function vine2RootsGrowth(depth){
     var d = Math.max(1, Math.floor(Number(depth) || 1));
-    return Math.round(20000 * Math.pow(1.5, d - 1));
+    var dbl = Math.round(20000 * Math.pow(1.5, d - 1));
+    if(isFinite(dbl)) return bnFromNumber(dbl);
+    return bnFromLog10(Math.log10(20000) + (d - 1) * Math.log10(1.5));
   }
   /* Checkbox participation (STAGE 4 revision): a quest occupies
      a parallel slot only while it is CHECKED (st 'prog' + on).
@@ -995,7 +1032,19 @@
      is granted exactly as before either way. */
   function v2QuestNotifyOn(){ return state.settings.questNotify !== false; }
   function v2FindNotifyOn(){ return state.settings.ntFind !== false; }
-  function v2QuestToastHtml(x){ return 'クエスト達成 <b>' + x.name + '</b>' + (x.growth ? '（蔦の成長 +' + x.growth + 'm）' : '') + (x.cycleLog ? '（輪の恵み 生産対数 +' + x.cycleLog + '）' : '') + (x.depth ? '（発掘の深さ +' + x.depth + '）' : ''); }
+  /* alpha.122: a notice's growth component may arrive as a
+     plain number (definition rewards, the offline bank's
+     totals) or as a BN (roots1's depth-priced grant); both
+     render through fmt from the BN, so a value past the
+     double ceiling prints as the amount actually priced
+     instead of the old raw-double text ("+Infinitym" past
+     depth 1728, exponential notation in the finite range). */
+  function v2NoticeGrowth(x){
+    if(!x || !x.growth) return '';
+    var g = toBN(x.growth);
+    return g.m ? '（蔦の成長 +' + fmt(g) + 'm）' : '';
+  }
+  function v2QuestToastHtml(x){ return 'クエスト達成 <b>' + x.name + '</b>' + v2NoticeGrowth(x) + (x.cycleLog ? '（輪の恵み 生産対数 +' + x.cycleLog + '）' : '') + (x.depth ? '（発掘の深さ +' + x.depth + '）' : ''); }
   function v2BatchEnd(){
     if(v2BatchDepth > 0) v2BatchDepth--;
     if(v2BatchDepth > 0 || !v2BatchQuests) return;
@@ -1004,9 +1053,9 @@
     if(!v2QuestNotifyOn()) qs = [];
     if(qs.length === 1) toast(v2QuestToastHtml(qs[0]));
     else if(qs.length > 1){
-      var gSum = 0, cSum = 0, dSum = 0;
-      qs.forEach(function(x){ gSum += x.growth || 0; cSum += x.cycleLog || 0; dSum += x.depth || 0; });
-      toast('<b>クエストを ' + qs.length + ' つ達成</b>' + (gSum ? '（蔦の成長 +' + gSum + 'm）' : '') + (cSum ? '（輪の恵み 生産対数 +' + cSum + '）' : '') + (dSum ? '（発掘の深さ +' + dSum + '）' : ''));
+      var gSum = BN_ZERO, cSum = 0, dSum = 0;
+      qs.forEach(function(x){ gSum = bnAdd(gSum, toBN(x.growth || 0)); cSum += x.cycleLog || 0; dSum += x.depth || 0; });
+      toast('<b>クエストを ' + qs.length + ' つ達成</b>' + (gSum.m ? '（蔦の成長 +' + fmt(gSum) + 'm）' : '') + (cSum ? '（輪の恵み 生産対数 +' + cSum + '）' : '') + (dSum ? '（発掘の深さ +' + dSum + '）' : ''));
     }
     if(finds === 1) toast(findHtml);
     else if(finds > 1) toast('<b>発掘で ' + finds + ' 件の発見</b>があったわ');
@@ -1020,6 +1069,19 @@
     if(!v2FindNotifyOn()) return;
     if(v2BatchDepth > 0 && v2BatchQuests){ v2BatchFinds++; v2BatchFindHtml = html; return; }
     toast(html);
+  }
+  /* alpha.121: the bulk sibling of v2FindNotify, for the
+     offline excavation's bulk find conversion — n finds enter
+     the open batch's find count at once (the batch flush renders
+     the same 件 summary as for individually converted finds). */
+  function v2FindNotifyBulk(n){
+    if(!(n > 0) || !v2FindNotifyOn()) return;
+    if(v2BatchDepth > 0 && v2BatchQuests){
+      v2BatchFinds += n;
+      if(!v2BatchFindHtml) v2BatchFindHtml = '発掘で発見があったわ';
+      return;
+    }
+    toast('<b>発掘で ' + fmt(n) + ' 件の発見</b>があったわ');
   }
   /* beta.19 (PROVISIONAL): the repeat-quest reward multiplier.
      陽だまりへ伸びる banks the raw stack into vine2.rewardPow;
@@ -1057,9 +1119,12 @@
     /* beta.51: roots1's growth grant is priced by the depth held
        BEFORE this completion's own depth grant lands */
     var rootsDepthBefore = (q.dynReq === 'roots') ? digDepth() : 0;
-    var rootsGrowth = (q.dynReq === 'roots') ? vine2RootsGrowth(rootsDepthBefore) : 0;
+    /* alpha.122: a BN (see vine2RootsGrowth), null for every
+       other quest; the rm scaling goes through bnMulNum so a
+       grant past the double ceiling lands in full */
+    var rootsGrowth = (q.dynReq === 'roots') ? vine2RootsGrowth(rootsDepthBefore) : null;
     if(r.growth) v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(r.growth * rm));
-    if(rootsGrowth) v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(rootsGrowth * rm));
+    if(rootsGrowth) v2.growth = bnAdd(v2.growth || BN_ZERO, rm === 1 ? rootsGrowth : bnMulNum(rootsGrowth, rm));
     /* beta.14: an environment-family repeatable (q.layer set)
        banks its envLog ladder into that family's OWN layer
        accumulation instead of the generic pool. Every other
@@ -1139,6 +1204,30 @@
        (the dig section itself stays inside the soil pane; the
        soil tab carries the 新規 badge until it is opened) */
     if(q.id === 'mq8') say('土の下で、根が何か硬いものに触れたわ。……化石と、琥珀。土壌で、根の発掘が始まるわ');
+    /* alpha.119: main-quest weight inheritance (あけ's decision
+       2026-12-04). A quest's weight is its own persistent value
+       and completion never resets it (see the else branch above),
+       but the main line is a single spine: the next main starts
+       from the final weight of the main that just completed, so
+       the player's settled split survives the hand-off instead of
+       silently returning to 1 on every new main. The write lands
+       only while the next main is still 'avail' (untouched): a
+       main becomes startable — and its weight allocatable, which
+       needs participation — only once it is the current main,
+       i.e. after this completion, so this can never overwrite a
+       value the player set on that quest itself. Chaining is
+       automatic: whatever value the next main holds when IT
+       completes is what the following main inherits. Every
+       completion path (online tick, the alpha.118 offline
+       settlement, the debug complete hook) funnels through this
+       function, so the inheritance applies uniformly. */
+    if(q.kind === 'main'){
+      var nxtM = vine2CurrentMain();
+      if(nxtM && nxtM.id !== q.id){
+        var nsM = vine2QuestState(nxtM.id);
+        if(nsM.st === 'avail') nsM.w = Math.max(1, Math.round(s.w || 1));
+      }
+    }
     /* beta.11: completing a main makes the next main available —
        that unlock moment gets its single auto-check attempt now,
        while the slot state is exactly what the completion left */

@@ -13,9 +13,11 @@
      into 受粉した花 (a stock whose log-scaled weight lifts all
      production, and which the fruit garden later consumes — 受粉→
      実り), オートクリック has the bees tap the crystal themselves.
-     The split between the three jobs is set in percentages summing
-     to 100 (with max / min quick buttons) and the head counts are
-     apportioned from them automatically. Growing the population is
+     The split between the three jobs is set in weights — the same
+     scheme as the vine quests (alpha.117; it used to be percentages
+     summing to 100, which rewrote the other jobs' numbers whenever
+     one was touched) — and the head counts are apportioned from
+     the weight ratio automatically. Growing the population is
      no longer a job: bees gather on their own, at a rate set by the
      current population, up to a capacity decided by the hives and
      by the flowers bloomed this run.
@@ -98,20 +100,39 @@
     var grow = ((b.bees || 0) * 0.02 + 0.2) * (room / cap) * dt * vine2ChanMult('bee', 'grow');
     if(grow > 0) b.bees = Math.min(cap, b.bees + grow);
   }
-  /* The job split is specified in percentages (state.beeCfg.allocPct,
-     always summing to 100); the actual head counts are apportioned
-     from them by largest remainder, so the counts always add up to
-     the whole (floored) population. */
+  /* The job split is specified in weights (state.beeCfg.allocW) —
+     the vine quests' scheme (alpha.117): each job carries an
+     integer weight and the actual head counts are apportioned by
+     the weight ratio, by largest remainder, so the counts always
+     add up to the whole (floored) population. A weight of 0 means
+     no bees on that job; if ALL weights are 0, no job gets any
+     bees — the bees simply do no work (there is deliberately no
+     equal-split fallback). Changing one weight never rewrites
+     the others: there is no total to keep at 100. */
   var BEE_JOBS = ['gather','pollinate','auto'];
-  function beeAllocPct(){
+  function beeAllocW(){
     if(!state.beeCfg || typeof state.beeCfg !== 'object') state.beeCfg = defaultBeeCfg();
-    if(!state.beeCfg.allocPct) state.beeCfg.allocPct = { gather:5, pollinate:5, auto:90 };
-    return state.beeCfg.allocPct;
+    if(!state.beeCfg.allocW || typeof state.beeCfg.allocW !== 'object') state.beeCfg.allocW = defaultBeeCfg().allocW;
+    return state.beeCfg.allocW;
+  }
+  /* The effective shares (percentages) the current weights work
+     out to — display only; the weights stay the source of truth. */
+  function beeAllocShares(){
+    var w = beeAllocW();
+    var sum = (w.gather || 0) + (w.pollinate || 0) + (w.auto || 0);
+    if(!(sum > 0)) return { gather:0, pollinate:0, auto:0 };
+    return { gather: (w.gather || 0) / sum * 100, pollinate: (w.pollinate || 0) / sum * 100, auto: (w.auto || 0) / sum * 100 };
+  }
+  function beeShareText(x){
+    var v = Math.round((Number(x) || 0) * 10) / 10;
+    return (v % 1 === 0) ? String(Math.round(v)) : String(v);
   }
   function beeAllocCounts(){
     var total = Math.floor(state.bee ? (state.bee.bees || 0) : 0);
-    var pct = beeAllocPct();
-    var raw = BEE_JOBS.map(function(j){ return total * (pct[j] || 0) / 100; });
+    var w = beeAllocW();
+    var wsum = (w.gather || 0) + (w.pollinate || 0) + (w.auto || 0);
+    if(!(wsum > 0) || total <= 0) return { gather:0, pollinate:0, auto:0 };
+    var raw = BEE_JOBS.map(function(j){ return total * (w[j] || 0) / wsum; });
     var counts = raw.map(function(v){ return Math.floor(v); });
     var left = total - (counts[0] + counts[1] + counts[2]);
     var order = [0,1,2].sort(function(x, y){ return (raw[y] - counts[y]) - (raw[x] - counts[x]); });
@@ -123,32 +144,21 @@
     if(!state.bee) return;
     state.bee.alloc = beeAllocCounts();
   }
-  /* Set one job's percentage; the other two are rescaled in
-     proportion so the total stays exactly 100. max = 100 (all-in),
-     min = 0. */
-  function beeSetPct(job, value){
+  /* Set ONE job's weight. The other two jobs' weights are never
+     touched — that independence is the whole point of the weight
+     scheme. 0 parks the job entirely. */
+  function beeSetWeight(job, value){
     var b = state.bee;
     if(!b || !beeUnlocked()) return;
-    var pct = beeAllocPct();
-    value = Math.max(0, Math.min(100, Math.round(value)));
-    var others = BEE_JOBS.filter(function(j){ return j !== job; });
-    var rest = 100 - value;
-    var osum = (pct[others[0]] || 0) + (pct[others[1]] || 0);
-    var no = {}, used = 0;
-    others.forEach(function(j, idx){
-      if(idx === others.length - 1){ no[j] = rest - used; return; }
-      var v = osum > 0 ? Math.round(rest * (pct[j] || 0) / osum) : Math.floor(rest / others.length);
-      v = Math.max(0, Math.min(rest, v));
-      no[j] = v; used += v;
-    });
-    var np = {};
-    BEE_JOBS.forEach(function(j){ np[j] = (j === job) ? value : (no[j] || 0); });
-    state.beeCfg.allocPct = fixPct(np);
+    var w = beeAllocW();
+    var v = Math.round(Number(value) || 0);
+    if(!isFinite(v) || v < 0) v = 0;
+    if(v > BEE_W_MAX) v = BEE_W_MAX;
+    w[job] = v;
     syncBeeAlloc();
   }
-  function beePctAdjust(job, delta){
-    var pct = beeAllocPct();
-    beeSetPct(job, (pct[job] || 0) + delta);
+  function beeWeightAdjust(job, delta){
+    beeSetWeight(job, (beeAllocW()[job] || 0) + (Number(delta) || 0));
   }
   /* The bees' help on the garden timers, TIME-REDUCTION form:
      instead of pulling running timers forward at a capped rate
@@ -624,9 +634,8 @@
     document.querySelectorAll('#beeJobs button[data-job]').forEach(function(btn){
       btn.addEventListener('click', function(){
         var job = btn.getAttribute('data-job'), act = btn.getAttribute('data-act');
-        if(act === 'min') beeSetPct(job, 0);
-        else if(act === 'max') beeSetPct(job, 100);
-        else beePctAdjust(job, Number(act) || 0);
+        if(act === 'zero') beeSetWeight(job, 0);
+        else beeWeightAdjust(job, Number(act) || 0);
         refresh();
         saveGame(true);
       });
@@ -635,6 +644,26 @@
     if(card) card.addEventListener('click', function(){ clearNewsAt('card:bee'); });
   }
   var beeJobBtns = null;
+  /* alpha.95: the summary's growing phrase ("・蜂は花に集まって自動で
+     増えているわ") used to switch on floor(bees) < effCap directly, so
+     a population riding the flower-set capacity boundary made the
+     sentence flicker in and out as count and capacity kept crossing
+     (observed in the alpha.77 flight: bees 93,982–94,070 sitting on
+     the boundary). The switch now has a deadband: the phrase hides
+     only when the population actually reaches the cap, and once
+     hidden it does not return until the population falls clearly
+     below the cap (under BEE_PHRASE_HYST_RATIO of it). Runtime-only
+     latch — never written to the save; on load it starts unjudged
+     and the first render applies the old plain condition. */
+  var BEE_PHRASE_HYST_RATIO = 0.98;
+  var beePhraseGrowing = null;
+  function beePhraseIsGrowing(beesFloor, effCap){
+    if(!(effCap > 0)){ beePhraseGrowing = false; return false; }
+    if(beePhraseGrowing === null){ beePhraseGrowing = beesFloor < effCap; return beePhraseGrowing; }
+    if(beePhraseGrowing){ if(beesFloor >= effCap) beePhraseGrowing = false; }
+    else if(beesFloor < effCap * BEE_PHRASE_HYST_RATIO) beePhraseGrowing = true;
+    return beePhraseGrowing;
+  }
   function renderBee(){
     var card = $('beeCard');
     if(!card) return;
@@ -646,18 +675,19 @@
     var b = state.bee;
     syncBeeAlloc();
     var a = b.alloc || { gather:0, pollinate:0, auto:0 };
-    var pct = beeAllocPct();
+    var wts = beeAllocW();
+    var shares = beeAllocShares();
     var effCap = beeEffCap();
     $('stPollinated').textContent = fmt(bnFloor(b.pollinated || BN_ZERO));
     var nt = $('beeNew');
     if(nt) nt.style.display = (state.news && state.news['bee']) ? '' : 'none';
     var sumEl = $('beeSummary');
-    if(sumEl) sumEl.textContent = '蜂 ' + fmt(Math.floor(b.bees)) + ' / ' + fmt(effCap) + ' 匹（巣 ' + (b.hives || 1) + '・受け入れ容量は巣 ' + fmt(beeCap()) + ' と咲いた花 ' + fmt(bnFloor(state.flowers || BN_ZERO)) + ' 輪から）' + (Math.floor(b.bees) < effCap ? '・蜂は花に集まって自動で増えているわ' : '') + '／未受粉の花 ' + fmt(bnFloor(b.unpollinated || BN_ZERO)) + ' 輪／受粉した花 ' + fmt(bnFloor(b.pollinated || BN_ZERO)) + ' 輪／蜂蜜 ' + fmt(bnFloor(b.honey || BN_ZERO)) + ' 個';
+    if(sumEl) sumEl.textContent = '蜂 ' + fmt(Math.floor(b.bees)) + ' / ' + fmt(effCap) + ' 匹（巣 ' + (b.hives || 1) + '・受け入れ容量は巣 ' + fmt(beeCap()) + ' と咲いた花 ' + fmt(bnFloor(state.flowers || BN_ZERO)) + ' 輪から）' + (beePhraseIsGrowing(Math.floor(b.bees), effCap) ? '・蜂は花に集まって自動で増えているわ' : '') + '／未受粉の花 ' + fmt(bnFloor(b.unpollinated || BN_ZERO)) + ' 輪／受粉した花 ' + fmt(bnFloor(b.pollinated || BN_ZERO)) + ' 輪／蜂蜜 ' + fmt(bnFloor(b.honey || BN_ZERO)) + ' 個';
     var boostEl = $('beeBoostInfo');
     if(boostEl){
       var pLog = 2.0 * bnLog10p1(b.pollinated || BN_ZERO);
       var oLog = 1.55 * bnLog10p1(b.offered || BN_ZERO);
-      boostEl.textContent = '蜂の力：全生産 ×' + fmt(bnFromLog10(beeBoostLog())) + '（受粉の蓄え ×' + fmt(bnFromLog10(pLog)) + ' ＋ 捧げ物の常駐 ×' + fmt(bnFromLog10(oLog)) + '・捧げた累計 ' + fmt(bnFloor(b.offered || BN_ZERO)) + ' 個）';
+      boostEl.textContent = '蜂の力：全生産 ×' + fmtMultCoreBN(bnFromLog10(beeBoostLog())) + '（受粉の蓄え ×' + fmtMultCoreBN(bnFromLog10(pLog)) + ' ＋ 捧げ物の常駐 ×' + fmtMultCoreBN(bnFromLog10(oLog)) + '・捧げた累計 ' + fmt(bnFloor(b.offered || BN_ZERO)) + ' 個）';
     }
     var lifeEl = $('beeLifeInfo');
     if(lifeEl){
@@ -666,21 +696,23 @@
     BEE_JOBS.forEach(function(job){
       var el = $('beeN_' + job);
       if(el) el.textContent = fmt(a[job] || 0);
-      var pel = $('beePct_' + job);
-      if(pel) pel.textContent = String(pct[job] || 0);
+      var wel = $('beeW_' + job);
+      if(wel) wel.textContent = String(wts[job] || 0);
+      var sel = $('beeShare_' + job);
+      if(sel) sel.textContent = beeShareText(shares[job] || 0);
       var bar = $('beeBar_' + job);
-      if(bar) bar.style.width = (pct[job] || 0) + '%';
+      if(bar) bar.style.width = (shares[job] || 0) + '%';
     });
     /* the job buttons are static markup (wired once in buildBee);
        the list is queried once and reused instead of re-querying
-       the document on every 250ms render (v3.6.2) */
+       the document on every 250ms render (v3.6.2). A weight can
+       always grow; the zero / minus buttons park at 0. */
     if(!beeJobBtns) beeJobBtns = document.querySelectorAll('#beeJobs button[data-job]');
     beeJobBtns.forEach(function(btn){
-      var job = btn.getAttribute('data-job'), act = btn.getAttribute('data-act'), pv = pct[job] || 0;
-      if(act === 'min') btn.disabled = pv <= 0;
-      else if(act === 'max') btn.disabled = pv >= 100;
-      else if(act.charAt(0) === '-') btn.disabled = pv <= 0;
-      else btn.disabled = pv >= 100;
+      var job = btn.getAttribute('data-job'), act = btn.getAttribute('data-act'), wv = wts[job] || 0;
+      if(act === 'zero') btn.disabled = wv <= 0;
+      else if(act.charAt(0) === '-') btn.disabled = wv <= 0;
+      else btn.disabled = false;
       btn.classList.toggle('active', false);
     });
     var hb = $('beeHiveBtn');

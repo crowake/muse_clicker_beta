@@ -41,9 +41,9 @@
        honey return to the forest. What persists is the permanent
        side — the lifetime offered total, the swarm fields, and the
        lifetime pollinated total (which keeps widening the bloom
-       stream in the next run via bloomMult). The allocation ratio
-       needs no handling here at all: it lives in state.beeCfg,
-       outside this reset target, so it is kept structurally. */
+       stream in the next run via bloomMult). The allocation weights
+       need no handling here at all: they live in state.beeCfg,
+       outside this reset target, so they are kept structurally. */
     if(state.bee){
       var bOff = state.bee.offered || BN_ZERO, bFld = state.bee.fields || {}, bSw = state.bee.swarms || 0, bLife = state.bee.lifePollinated || BN_ZERO;
       state.bee = defaultBee();
@@ -190,6 +190,46 @@
      control is gained, the currency is named 原初の核， the second
      tree is revealed, and the run continues past the ceiling. */
   var capInProgress = false;
+  /* The ceiling's re-arm time (seconds of live tick time,
+     PROVISIONAL value). The watch itself (run.dew >= CAP_BN)
+     is unchanged, and the reset in doAscend works — the
+     soft-lock this guards against lives one step later: with
+     a thick enough permanent side (both trees, achievements,
+     the vine2 log shelves, resident soil, the herald start
+     levels), a fresh run's baseline production can cross the
+     old ceiling again inside a single 250ms tick, so the modal
+     re-opened the instant it was closed, forever — and each
+     cycle re-granted its mystery currency, because doAscend
+     replaces state.run and with it the capGranted flag.
+     alpha.99 first answered with a flat 30s re-arm on every
+     run; alpha.100 makes the re-arm CONDITIONAL (Ake,
+     2026-12-03): before the entry can be afforded, repeated
+     caps are the designed road TO the entry — each cap pays
+     its mystery currency, and the entry's price is paid out
+     of exactly that accumulation — so the ceiling stays
+     ungated while the cumulative earned total
+     (stats.mysteryTotal, the same figure the primal fog's
+     visibility reads) is below the entry's cheapest-path
+     cost. Once the total reaches that cost, the entry stands
+     buyable and the instant re-cap is pure trap: from then
+     on, each run must accumulate CAP_REARM_S of live time
+     before the ceiling can swallow it. A legitimate climb
+     takes minutes even under the critical runaway, so the
+     arm time never binds in normal play; in the degenerate
+     state it opens a playable window between caps (long
+     enough to reach the ？？？ panel and buy the entry), and
+     a save already past the threshold is gated from its
+     first run after boot. The threshold reads the entry
+     cost out of the tree defs via ptreePathCost, so it
+     follows if the entry's price ever changes. The counter
+     is state.run.capArmT, accumulated by the main loop's
+     ceiling block — frozen ticks return before that block,
+     so the presentation itself never eats the window. */
+  var CAP_REARM_S = 300;
+  function capRearmNeed(){
+    var total = (state.stats && state.stats.mysteryTotal) || 0;
+    return ptreePathCost('ptree_entry') <= total ? CAP_REARM_S : 0;
+  }
   var storyCb = null;
   function showStory(title, html, cb){
     $('storyTitle').textContent = named(title);
@@ -333,6 +373,60 @@
   function capStoryHTML(pend, gain){
     return '生産が旧き天井（約1.8e308）に達した。森は制御を失って荒ぶり、蔦と花と光が渦になって——{PlayerName}とミューを、呑み込んだ。<br><br>この周回はここで終わり、<b>強制自然転輪</b>になった。森の核は通常の計算で <b>+' + fmt(pend) + '</b> 得られたわ。<br>そして、呑まれた森の奥から、正体不明の通貨が <b>' + gain + ' 個</b> こぼれ落ちてきた……。';
   }
+  /* alpha.99: the forced-ascension scene is staged on the top
+     screen. Until now the story modal opened over whatever pane
+     the player happened to be in (the shop, in あけ's report);
+     the pre-break ceiling is the run's climax, so the moment is
+     moved home: the panel drawer and any full-screen tree are
+     closed, and the primal pane's black fog (alpha.93's grain)
+     spreads over the whole screen while the flat dark deepens —
+     the forest being swallowed — with Muse's figure left
+     hazily visible inside a soft clearing punched over her
+     frame, the primal fog's own visual language. The fog canvas
+     is painted once per presentation (and again only if the
+     viewport is resized mid-scene); the spread itself is a CSS
+     opacity transition, so the standing scene costs no frames.
+     Only this presentation is staged so: the limit-break story
+     beside it keeps its light, unstaged form, and nothing after
+     the break changes. */
+  function paintCapFog(){
+    var cv = $('capFog');
+    if(!cv) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    var W = window.innerWidth, H = window.innerHeight;
+    if(W <= 0 || H <= 0) return;
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = 'rgba(4,6,5,0.99)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = primalFogGrainPattern(ctx);
+    ctx.fillRect(0, 0, W, H);
+    /* the clearing over Muse: centred on her frame, wide enough
+       to hold her figure and the portrait's glow, its rim left
+       slightly veiled (the punch never reaches full strength) so
+       she reads as a figure inside the fog, not a cut-out. */
+    var cx = W / 2, cy = H / 2, R = Math.max(170, Math.min(560, Math.min(W, H) * 0.44));
+    if(frame){
+      var fr = frame.getBoundingClientRect();
+      if(fr.width > 0 && fr.height > 0){
+        cx = fr.left + fr.width / 2;
+        cy = fr.top + fr.height / 2;
+        R = Math.max(170, Math.min(560, Math.max(fr.width, fr.height) * 0.68));
+      }
+    }
+    ctx.globalCompositeOperation = 'destination-out';
+    var gr = ctx.createRadialGradient(cx, cy, R * 0.22, cx, cy, R);
+    gr.addColorStop(0, 'rgba(0,0,0,0.94)');
+    gr.addColorStop(0.6, 'rgba(0,0,0,0.78)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gr;
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.2832); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  window.addEventListener('resize', function(){ if(capFrozen && document.body.classList.contains('cap-fog')) paintCapFog(); });
   function beginCapPresentation(){
     var cs = state.capStory;
     if(!cs) return;
@@ -340,7 +434,14 @@
     capFrozen = true;
     capFreezeStart = Date.now();
     capSilenceBegin();
+    /* stage the scene on the top screen: close the panel drawer
+       and any full-screen tree, so Muse's frame is the stage */
+    closePanelDrawer();
+    if($('treeScreen') && $('treeScreen').classList.contains('open')) closeTree();
+    if($('ptreeScreen') && $('ptreeScreen').classList.contains('open')) closePtree();
+    paintCapFog();
     document.body.classList.add('cap-dark');
+    document.body.classList.add('cap-fog');
     showStory('無秩序の自然', capStoryHTML(cs.pend, cs.gain), function(){ endCapPresentation(); });
   }
   function endCapPresentation(){
@@ -349,6 +450,7 @@
     capFrozen = false;
     capFreezeStart = 0;
     document.body.classList.remove('cap-dark');
+    document.body.classList.remove('cap-fog');
     delete state.capStory;
     capInProgress = false;
     capSilenceEnd();

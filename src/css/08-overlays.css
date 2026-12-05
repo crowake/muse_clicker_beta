@@ -16,6 +16,24 @@
   .offline-list li:last-child{border-bottom:none;}
   .offline-list .ok{color:var(--ink-soft);flex:0 0 auto;}
   .offline-list .ov{font-weight:700;color:var(--emerald-deep);text-align:right;font-variant-numeric:tabular-nums;}
+  /* alpha.118: the offline "calculating" overlay — shown by the
+     boot only while a report-producing offline settlement runs
+     (see offlineCalcWanted in 36-offline.js). The star is
+     Muse's crystal: a pure-CSS orb that drifts gently up and
+     down over its soft shadow (transform-only, so it costs no
+     layout), with the words kept plain. It sits above the
+     modals (z 120) and below the toasts (z 140), and it is
+     pointer-inert: the boot hides it the moment the settlement
+     ends, in a finally, so it can never be left standing. */
+  .calc-wrap{position:fixed;inset:0;z-index:135;display:none;align-items:center;justify-content:center;padding:18px;background:radial-gradient(120% 90% at 50% 18%, #1d5c38 0%, #0d3520 55%, #072416 100%);pointer-events:none;}
+  .calc-wrap.open{display:flex;}
+  .calc-box{text-align:center;}
+  .calc-crystal{position:relative;width:120px;height:118px;margin:0 auto 4px;}
+  .calc-orb{position:absolute;left:50%;top:4px;width:76px;height:76px;margin-left:-38px;border-radius:50%;background:radial-gradient(circle at 34% 28%, #ffffff 0%, #e9dfff 26%, #b79aff 58%, #7a5fd0 82%, #5b41a8 100%);box-shadow:0 0 34px 6px rgba(183,154,255,.45), inset 0 -10px 18px rgba(70,40,160,.35);animation:calcFloat 2.8s ease-in-out infinite alternate;}
+  .calc-shadow{position:absolute;left:50%;bottom:0;width:64px;height:12px;margin-left:-32px;border-radius:50%;background:rgba(0,0,0,.35);filter:blur(3px);animation:calcShadow 2.8s ease-in-out infinite alternate;}
+  @keyframes calcFloat{from{transform:translateY(-7px);}to{transform:translateY(7px);}}
+  @keyframes calcShadow{from{transform:scaleX(.78);opacity:.55;}to{transform:scaleX(1);opacity:.9;}}
+  .calc-text{color:#eaf5ec;font-size:14px;line-height:1.9;margin:0;text-shadow:0 1px 6px rgba(0,0,0,.4);}
   #toasts{position:fixed;left:50%;bottom:calc(var(--taskbar-h) + 12px);transform:translateX(-50%);z-index:140;display:flex;flex-direction:column;gap:8px;align-items:center;width:min(92vw,430px);pointer-events:none;}
   .toast{background:var(--bubble);border:1px solid var(--gold-bright);color:var(--ink);border-radius:12px;padding:10px 16px;font-size:13.5px;box-shadow:0 10px 26px rgba(0,0,0,.25);width:100%;text-align:center;animation:toastIn .3s ease both;pointer-events:auto;cursor:pointer;}
   /* toast position variants (settings): the unclassed default is
@@ -27,7 +45,7 @@
   footer{margin-top:28px;text-align:center;color:var(--ink-soft);font-size:12.5px;line-height:1.8;}
   .build-ver{margin:2px 0 0;padding:10px 4px 2px;text-align:right;font-size:11px;color:var(--ink-soft);opacity:.55;letter-spacing:.04em;user-select:none;-webkit-user-select:none;}
   @media (prefers-reduced-motion: reduce){
-    .fsprite img.dancing,.fsprite img.sprite-in,.fog-tile,.toast,.event-orb,.fruit-orb,.frame.critical,.frame.crit-warm,.frame.crit-hot,.tnode.preblink .tglyph::before,.tree-world svg.tlinks line.preblink{animation:none;}
+    .fsprite img.dancing,.fsprite img.sprite-in,.fog-tile,.toast,.event-orb,.fruit-orb,.frame.critical,.frame.crit-warm,.frame.crit-hot,.tnode.preblink .tglyph::before,.tree-world svg.tlinks line.preblink,.calc-orb,.calc-shadow{animation:none;}
     .frame img.portrait{transition:none;}
     .frame .loading{transition:none;}
     .frame .loading .seed{animation:none;}

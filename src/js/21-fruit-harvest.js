@@ -109,7 +109,13 @@
      separate later decision — the shared placeholder is used
      here so the overflow path closes now. */
   function soilPassiveTimeMult(){ return pow10Sat(passiveLog('soil')); }
+  /* alpha.101: pt is a game quantity, so past fmt's plain range
+     (10^4) it follows the notation setting through fmt() like
+     every other quantity; below that the deliberate 1-decimal
+     pt form stands (the same boundary fmt itself draws — its
+     plain range is notation-independent too). */
   function fmtPt(v){
+    if(isFinite(v) && Math.abs(v) >= 10000) return fmt(v);
     var r = Math.round(v * 10) / 10;
     return (r % 1 === 0) ? String(Math.round(r)) : r.toFixed(1);
   }
@@ -119,14 +125,19 @@
      banked. Show decimals instead: three places while the
      factor is under 1.1 (where the differences worth reading
      live), two places at or above it; truly large factors fall
-     back to fmt() so the string stays short. Display only —
-     the factor itself is passiveMult(), unchanged. */
+     back to the card-4 multiplier form so the string stays
+     short. Display only — the factor itself is passiveMult(),
+     unchanged. */
   function fmtPassiveMult(id){
     var m = passiveMult(id);
     if(isFinite(m) && m < 1000) return m < 1.1 ? m.toFixed(3) : m.toFixed(2);
     /* passiveLog is the soft-capped effective log (beta.54),
-       so the fallback displays the factor actually in force */
-    return fmt(bnFromLog10(passiveLog(id)));
+       so the fallback displays the factor actually in force.
+       alpha.101: the fallback is a multiplier, so it takes the
+       card-4 multiplier form (fmtMultCoreBN), not fmt() — a
+       factor's reading no longer changes with the notation
+       setting. */
+    return fmtMultCoreBN(bnFromLog10(passiveLog(id)));
   }
   function seedCompositionKey(now){
     /* v3.6.2: one pass over the plants and groves counts every

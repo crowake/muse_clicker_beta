@@ -49,11 +49,117 @@
         try{ rfStampTint = rfMakeTint(im); }catch(e){ rfStampTint = null; }
         if(typeof flushVineVisuals === 'function') flushVineVisuals();
       }
-      if(k === 'bud' || k === 'half' || k === 'full' || k === 'leaf') rfDrainPending();
+      if(k === 'bud' || k === 'half' || k === 'full'){
+        try{ rfBuildFlowerVariants(k); }catch(e){ /* variants are garnish; the base art still paints */ }
+        rfDrainPending();
+      }
+      if(k === 'leaf') rfDrainPending();
     };
     im.src = RF_SRC[k];
     rfImg[k] = im;
   });
+
+  /* ---------- flower colourways (alpha.94) ----------
+     The pilot shipped one baked colourway; the SVG-era flower
+     picked from flowerPalette (05-defs) per bloom. The variety
+     is back, baked once at load like the stamp tint: each stage
+     (bud / half / full) gets six canvases, recoloured per pixel
+     from the base art. Only petal-family pixels (magenta /
+     purple hues) are remapped — the green sepals and the gold
+     heart keep the art's own colours, so a yellow bloom still
+     has a deeper gold heart, the way the palette pairs read.
+     Palette echoes flowerPalette: magenta (the base art),
+     cream white, lavender, yellow, orange, pale green. */
+  var RF_FLOWER_PALS = [
+    null,                                  /* 0: base art as-is */
+    { mode:'white' },                      /* 1: #ffffff / #e8d9a0 */
+    { mode:'hue', h:262, s:0.92 },         /* 2: #e6dcff / #a78bda */
+    { mode:'hue', h:47 },                  /* 3: #fff3b0 / #e0a91c */
+    { mode:'hue', h:22 },                  /* 4: #ffd9c2 / #e8834f */
+    { mode:'hue', h:135, s:0.5, l:0.22 }   /* 5: #d8f3dc / #57b87e */
+  ];
+  var rfFlowerVar = {};  /* stage -> [canvas x6] */
+  var rfFlowerURL = {};  /* 'stage:pal' -> data URL for sprite <img> */
+  function rfPetalPixel(h, s){
+    return s >= 0.15 && (h >= 248 || h <= 14);
+  }
+  function rfMakeFlowerVariant(img, pal){
+    var c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    var x = c.getContext('2d');
+    x.drawImage(img, 0, 0);
+    if(!pal) return c;
+    var id = x.getImageData(0, 0, c.width, c.height), d = id.data;
+    for(var i = 0; i < d.length; i += 4){
+      if(d[i + 3] === 0) continue;
+      var r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
+      var mx = Math.max(r, g, b), mn = Math.min(r, g, b), df = mx - mn;
+      if(df === 0) continue;
+      var l = (mx + mn) / 2;
+      var s = l > 0.5 ? df / (2 - mx - mn) : df / (mx + mn);
+      var h;
+      if(mx === r) h = ((g - b) / df) % 6;
+      else if(mx === g) h = (b - r) / df + 2;
+      else h = (r - g) / df + 4;
+      h *= 60; if(h < 0) h += 360;
+      if(!rfPetalPixel(h, s)) continue;
+      if(pal.mode === 'white'){ s *= 0.16; l = l + (1 - l) * 0.55; }
+      else { h = pal.h; if(pal.s) s *= pal.s; if(pal.l) l = l + (1 - l) * pal.l; }
+      /* hsl -> rgb */
+      var cc = (1 - Math.abs(2 * l - 1)) * s;
+      var xx = cc * (1 - Math.abs(((h / 60) % 2) - 1));
+      var m = l - cc / 2, rr, gg, bb;
+      if(h < 60){ rr = cc; gg = xx; bb = 0; }
+      else if(h < 120){ rr = xx; gg = cc; bb = 0; }
+      else if(h < 180){ rr = 0; gg = cc; bb = xx; }
+      else if(h < 240){ rr = 0; gg = xx; bb = cc; }
+      else if(h < 300){ rr = xx; gg = 0; bb = cc; }
+      else { rr = cc; gg = 0; bb = xx; }
+      d[i] = Math.round((rr + m) * 255);
+      d[i + 1] = Math.round((gg + m) * 255);
+      d[i + 2] = Math.round((bb + m) * 255);
+    }
+    x.putImageData(id, 0, 0);
+    return c;
+  }
+  function rfBuildFlowerVariants(stage){
+    var img = rfImg[stage];
+    if(!img || !img.naturalWidth) return;
+    var arr = [];
+    for(var p = 0; p < RF_FLOWER_PALS.length; p++) arr.push(rfMakeFlowerVariant(img, RF_FLOWER_PALS[p]));
+    rfFlowerVar[stage] = arr;
+  }
+  function rfFlowerCanvas(stage, pal){
+    var a = rfFlowerVar[stage];
+    return a ? a[((pal % a.length) + a.length) % a.length] : null;
+  }
+  function rfFlowerSrc(stage, pal){
+    var key = stage + ':' + pal;
+    if(!rfFlowerURL[key]){
+      var c = rfFlowerCanvas(stage, pal);
+      rfFlowerURL[key] = c ? c.toDataURL() : rfImg[stage].src;
+    }
+    return rfFlowerURL[key];
+  }
+  function rfPickPal(){ return Math.floor(Math.random() * RF_FLOWER_PALS.length); }
+
+  /* ---------- flower density setting (alpha.94) ----------
+     normal / low govern the flower canvas's fade cadence (the
+     standing crop's equilibrium); none stops flower painting
+     outright. Display only — bloomAt's counters and supply run
+     in 12-classic regardless of what is painted here (P5). */
+  function flowerDensity(){
+    var d = (typeof state !== 'undefined' && state && state.settings) ? state.settings.flowerDensity : null;
+    return (d === 'low' || d === 'none') ? d : 'normal';
+  }
+  function applyFlowerDensity(){
+    if(flowerDensity() !== 'none') return;
+    rfFlowerClear();
+    var list = rfSprites.slice();
+    for(var i = 0; i < list.length; i++) if(list[i].kind === 'flower') rfRemoveSprite(list[i]);
+    rfPending = rfPending.filter(function(p){ return p.kind === 'leaf'; });
+    rfBakedFlowers = 0;
+  }
 
   /* ---------- (a) stamp layer: the vine canvas ---------- */
   var VINE_SCALE = 2; /* backing store 800x1040 over the 400x520 field */
@@ -180,23 +286,31 @@
      the FLOWER canvas ghost-fades 0.15 (before the new flower
      lands, so it stays at full strength). Per-bake survival is
      0.85^(1/20) ~= 0.9919, so the standing crop equilibrates at
-     ~120 flower-equivalents; at the beta.76 sprite size (r*1.6,
-     ~63% of the sprite square actually opaque) that is roughly
-     a tenth of the frame covered — accents in the foliage, the
-     portrait readable through them. The same cadence applies a
-     gentle 0.03 fade to the VINE canvas: in the shared-canvas
-     pilot the bake fade was also the vines' main thinner
-     (0.09/60 bakes = 0.03/20), and separating the canvases must
-     not silently let the thicket mat denser than beta.74.
+     ~120 flower-equivalents.
+     alpha.94 (trypophobia mitigation, あけ's call 2026-12-02):
+     the standing crop itself comes down — the uniform carpet
+     of small identical blooms was the concern, and a meadow
+     with clearings wants fewer blooms standing, not just a
+     patchier spread. The fade event now lands every 12 bakes,
+     and its strength is the density setting's: normal 0.15 ->
+     per-bake survival 0.85^(1/12) ~= 0.9865, equilibrium ~74
+     equivalents; low 0.35 -> 0.65^(1/12) ~= 0.9647, ~28. The
+     VINE canvas keeps its beta.74 thinning rate across the
+     cadence change: 0.018 per 12-bake event matches the old
+     0.03 per 20 (per-bake survival 0.99848 vs 0.99848), so
+     separating the cadence does not silently mat the thicket
+     denser or thinner than beta.74.
      Leaves are small and mostly transparent; they bake onto the
      vine canvas and ride its fades as before. */
   var rfBakedFlowers = 0;
+  var RF_FLOWER_FADE_EVERY = 12;
+  var RF_FLOWER_FADE = { normal: 0.15, low: 0.35 };
   function rfBakeSprite(rec){
-    var img = rec.kind === 'leaf' ? rfImg.leaf : rfImg.full;
-    if(rec.kind === 'flower' && ++rfBakedFlowers >= 20){
+    var img = rec.kind === 'leaf' ? rfImg.leaf : (rfFlowerCanvas('full', rec.pal || 0) || rfImg.full);
+    if(rec.kind === 'flower' && ++rfBakedFlowers >= RF_FLOWER_FADE_EVERY){
       rfBakedFlowers = 0;
-      rfFlowerFade(0.15);
-      rfVineFade(0.03);
+      rfFlowerFade(RF_FLOWER_FADE[flowerDensity()] || 0.15);
+      rfVineFade(0.018);
     }
     if(img && (rec.kind === 'leaf' ? rfReady.leaf : rfReady.full)){
       var ctx = rec.kind === 'flower' ? rfFlowerCtx() : rfVineCtx();
@@ -230,23 +344,24 @@
      Under reduced motion the flower opens instantly and never
      dances. */
   function rfSpawnFlower(x, y, size){
+    if(flowerDensity() === 'none') return null;
     if(!rfReady.bud || !rfReady.half || !rfReady.full){
       rfPending.push({ kind: 'flower', x: x, y: y, size: size });
       return null;
     }
     var s = rfSpriteEl(x, y, size);
     var rec = { kind: 'flower', el: s.el, img: s.img, x: x, y: y, size: size,
-                rot: 0, settled: false, alive: true, timers: [] };
+                rot: 0, settled: false, alive: true, timers: [], pal: rfPickPal() };
     s.img.className = 'sprite-in';
     if(reduced){
-      s.img.src = rfImg.full.src;
+      s.img.src = rfFlowerSrc('full', rec.pal);
       rec.settled = true;
     }else{
-      s.img.src = rfImg.bud.src;
-      rec.timers.push(setTimeout(function(){ if(rec.alive) s.img.src = rfImg.half.src; }, 180));
+      s.img.src = rfFlowerSrc('bud', rec.pal);
+      rec.timers.push(setTimeout(function(){ if(rec.alive) s.img.src = rfFlowerSrc('half', rec.pal); }, 180));
       rec.timers.push(setTimeout(function(){
         if(!rec.alive) return;
-        s.img.src = rfImg.full.src;
+        s.img.src = rfFlowerSrc('full', rec.pal);
         rec.settled = true;
         s.img.classList.add('dancing');
         s.img.style.animationDuration = (2.3 + Math.random() * 1.5).toFixed(2) + 's';
@@ -278,42 +393,30 @@
   }
 
   /* ---------- (c) animated tile layer: fog ---------- */
-  /* The primal fog becomes a grid of cells over the primal world.
-     Each cell shows one slice of a single seamless texture
-     (background-size = cols x rows of 100% + per-cell position, so
-     the grid reads as one continuous mist) on an oversized inner
-     tile that drifts by transform only (P2), each tile on its own
-     duration and negative delay — the phases never line up, so
-     the repetition dissolves. Built lazily on the first
-     primal-tree render.
-     alpha.90: the grid follows PRIMAL_WORLD — columns stay 3 and
-     the row count grows so cells stay ~square (the unified world
-     is 1200x2920, i.e. 3x7). The pilot's fixed 3x3 grid stretched
-     the texture ~2.4x vertically over the tall world and washed
-     the mist out. */
+  /* The primal fog becomes a 3x3 grid of cells over the 1200x1200
+     world. Each cell shows one slice of a single seamless texture
+     (background-size 300% + per-cell position, so the grid reads
+     as one continuous mist) on an oversized inner tile that drifts
+     by transform only (P2), each tile on its own duration and
+     negative delay — the phases never line up, so the repetition
+     dissolves. Built lazily on the first primal-tree render. */
   var rfFogBuilt = false;
   function rfBuildFog(){
     if(rfFogBuilt) return;
     var fog = $('ptreeFog');
     if(!fog) return;
     rfFogBuilt = true;
-    var W = (typeof PRIMAL_WORLD !== 'undefined' && PRIMAL_WORLD && PRIMAL_WORLD.w > 0 && PRIMAL_WORLD.h > 0)
-      ? PRIMAL_WORLD : { w:1200, h:1200 };
-    var cols = 3;
-    var rows = Math.max(3, Math.round(W.h / (W.w / cols)));
     var grid = document.createElement('div');
     grid.className = 'fog-grid';
-    grid.style.gridTemplateRows = 'repeat(' + rows + ', 1fr)';
-    for(var r = 0; r < rows; r++){
-      for(var c = 0; c < cols; c++){
+    for(var r = 0; r < 3; r++){
+      for(var c = 0; c < 3; c++){
         var cell = document.createElement('div');
         cell.className = 'fog-cell';
         var t = document.createElement('div');
         t.className = 'fog-tile' + (((r + c) % 2) ? ' rev' : '');
         t.style.backgroundImage = 'url("' + RF_SRC.fog + '")';
-        t.style.backgroundSize = (cols * 100) + '% ' + (rows * 100) + '%';
-        t.style.backgroundPosition = (cols > 1 ? (c * 100 / (cols - 1)) : 0) + '% ' + (rows > 1 ? (r * 100 / (rows - 1)) : 0) + '%';
-        t.style.animationDuration = (27 + ((r * cols + c) * 7) % 22) + 's';
+        t.style.backgroundPosition = (c * 50) + '% ' + (r * 50) + '%';
+        t.style.animationDuration = (27 + ((r * 3 + c) * 7) % 22) + 's';
         t.style.animationDelay = (-((r * 5 + c * 11) % 29)) + 's';
         cell.appendChild(t);
         grid.appendChild(cell);

@@ -238,26 +238,360 @@
     vine2CheckMilestones();
     v2BatchEnd();
   }
-  function vine2OfflineGrow(sec){
-    if(!vineUnlocked() || !(sec > 0)) return;
+  /* alpha.121: the offline work settlement, rebuilt to match
+     the online processing BY CALCULATION （あけ's decision
+     2026-12-04: the online processing is the spec — the
+     offline settlement must land where the online one lands).
+     The parity measurement behind the decision (2026-12-04)
+     showed alpha.120's hour-frozen settlement overshooting
+     the online result by up to x33 on active saves: online, a
+     quest completes at most once per nominal tick (dt =
+     0.25s, 14,400 ticks an hour), the completing tick's
+     overflow is discarded, and every reward lands the moment
+     it is earned, so strands and multipliers compound inside
+     the hour. alpha.120 froze the supply for the whole hour
+     and carried overflow across rounds — a different game in
+     both directions.
+     The settlement now walks the absence in SEGMENTS of at
+     most VINE2_OFFLINE_SEG_TICKS nominal ticks (60s), and
+     inside a segment settles each quest in the tick's own
+     order with the tick's own arithmetic, in closed form:
+     - the quest multiplier is read once per segment (the
+       tick reads it once per tick);
+     - a work quest's per-tick inflow is its strand share
+       read live at its turn — completions banked by earlier
+       quests in the same segment already grow it, as they do
+       inside a tick;
+     - a repeatable's completions over the segment follow the
+       tick recurrence exactly (add the inflow, complete
+       once, discard the overflow) — solved in closed form,
+       never iterated round by round, and banked in aggregate
+       with every per-completion add applied N times at once;
+     - a main / one-time quest completes through the real
+       vine2CompleteQuest at its calculated completion tick:
+       the segment ends there, so the next segment re-reads
+       participation, weights and tier gates in the new
+       state, as the following tick would;
+     - roots1 （根を伸ばす） keeps real completions (its
+       requirement climbs with its own count and its growth
+       grant is priced by the current depth), jumping between
+       completions in closed form;
+     - grow-type quests judge against the live total at each
+       segment boundary.
+     What stays approximated, and which way it leans:
+     - within a segment a quest's inflow is frozen at its
+       turn's strand count, so the growth its own completions
+       bank during the segment only feeds its inflow from the
+       next segment (online: from the next tick) — the
+       offline side lags by at most one segment (60s) of
+       compounding;
+     - quests after a completing main in the segment's order
+       settle their completion tick at the pre-completion
+       shares (online: post-completion) — one tick's worth;
+     - the rewardPow family's own multiplier is evaluated at
+       the segment's midpoint (its completions move it as
+       they bank); other quests read it at their turn, as the
+       tick reads it at each completion.
+     Events still never fire offline, and the excavation now
+     converts its finds at the online rate beside the work
+     (digOfflineSettle, 29-dig.js).
+     The one remaining iteration is roots1's real completions;
+     the valve below counts ONLY those calls and is a true
+     emergency bound — roots1's ladder makes its completion
+     count grow like the square root of the work done, so
+     real-play saves stay far under it at any absence the
+     offline cap allows (72h). A trip leaves roots1's
+     progress as it stands and rides the settlement's result
+     so verification can prove the valve stays shut in real
+     play. */
+  var VINE2_OFFLINE_SEG_TICKS = 240; /* nominal ticks per segment (60s) */
+  var VINE2_OFFLINE_ROOTS_GUARD = 4000000; /* real roots1 completions per settlement — emergency valve */
+  var v2OfflineRounds = 0, v2OfflineGuardTrips = 0, v2OfflineRootsCalls = 0;
+  /* The smallest q in [1, maxQ] with den * q >= num (both
+     BN), given den * maxQ >= num. Log-space estimate,
+     corrected exactly against BN comparisons. */
+  function v2OffCeilDiv(num, den, maxQ){
+    var q = Math.ceil(Math.pow(10, bnLog10(num) - bnLog10(den)));
+    if(!(q >= 1)) q = 1;
+    if(q > maxQ) q = maxQ;
+    var guard = 0;
+    while(q < maxQ && bnCmp(bnMulNum(den, q), num) < 0 && guard++ < 8) q++;
+    while(q > 1 && bnCmp(bnMulNum(den, q - 1), num) >= 0 && guard++ < 16) q--;
+    return q;
+  }
+  /* The tick recurrence of one repeatable over T ticks with
+     a frozen per-tick inflow, in closed form: each tick adds
+     the inflow; on reaching the requirement the quest
+     completes ONCE and its progress resets to zero (the
+     completing tick's overflow is discarded, exactly as the
+     tick discards it). Returns { n, prog }: the completion
+     count and the kept remainder. */
+  function v2OffRepeatSpan(prog, inflow, reqBN, T){
+    var p = toBN(prog);
+    var n = 0;
+    if(!(T > 0)) return { n:0, prog:p };
+    if(bnCmp(p, reqBN) >= 0){
+      /* a kept over-requirement progress completes on the
+         first tick (the tick adds, then judges) */
+      n = 1; p = BN_ZERO; T -= 1;
+      if(T <= 0) return { n:n, prog:p };
+    }
+    if(bnCmp(inflow, BN_ZERO) <= 0) return { n:n, prog:p };
+    var need = bnSub(reqBN, p);
+    if(bnCmp(bnMulNum(inflow, T), need) < 0) return { n:n, prog:bnAdd(p, bnMulNum(inflow, T)) };
+    var k1 = v2OffCeilDiv(need, inflow, T);
+    n += 1; T -= k1; p = BN_ZERO;
+    if(T <= 0) return { n:n, prog:p };
+    if(bnCmp(bnMulNum(inflow, T), reqBN) < 0) return { n:n, prog:bnMulNum(inflow, T) };
+    var k = v2OffCeilDiv(reqBN, inflow, T);
+    n += Math.floor(T / k);
+    return { n:n, prog:bnMulNum(inflow, T % k) };
+  }
+  /* N completions of one repeatable, banked at once:
+     vine2CompleteQuest's repeatable path with every
+     per-completion add applied N times. rm is the reward
+     multiplier read at the quest's turn (the caller passes
+     the midpoint value for the rewardPow family itself).
+     The batch entry carries the segment's totals in the same
+     (definition, unscaled) fields v2QuestNotify banks per
+     completion, so the summary toast totals are unchanged. */
+  function vine2OfflineBankRepeat(q, s, N, rm){
+    if(!(N > 0)) return;
     var v2 = vine2();
-    /* the whole offline settlement is ONE batching unit, and it
-       never advances work quests at all — only growth and the
-       excavation accrue — so no repeatable can complete more
-       than the single grow-type completion here */
+    var r = q.reward || {};
+    var effRm = (q.dir !== 'cycle') ? rm : 1;
+    if(r.growth) v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(r.growth * effRm * N));
+    if(r.envLog){
+      if(q.layer) vine2ApplyEnvRewardN(q.layer, r.envLog * effRm, N);
+      else v2.envLog = (v2.envLog || 0) + r.envLog * effRm * N;
+    }
+    if(r.selfPow) v2.selfPow = (v2.selfPow || 0) + r.selfPow * effRm * N;
+    if(r.questPow) v2.questPow = (v2.questPow || 0) + r.questPow * effRm * N;
+    if(r.retPow) v2.retPow = (v2.retPow || 0) + r.retPow * effRm * N;
+    if(r.rewardPow) v2.rewardPow = (v2.rewardPow || 0) + r.rewardPow * effRm * N;
+    if(r.eventPower) v2.eventPower = (v2.eventPower || 0) + r.eventPower * effRm * N;
+    if(r.evtBoost){
+      if(!v2.evtBoost || typeof v2.evtBoost !== 'object') v2.evtBoost = {};
+      for(var bk in r.evtBoost) v2.evtBoost[bk] = (Number(v2.evtBoost[bk]) || 0) + r.evtBoost[bk] * effRm * N;
+    }
+    if(r.cycleLog) v2.cycleLog = (v2.cycleLog || 0) + r.cycleLog * effRm * N;
+    if(r.cycleTurn) v2.cycleTurns = (v2.cycleTurns || 0) + r.cycleTurn * N;
+    s.count = (s.count || 0) + N;
+    v2OfflineRounds += N;
+    if(v2BatchDepth > 0 && v2BatchQuests && v2FindNotifyOn()){
+      v2BatchQuests.push({ name:q.name, growth:(r.growth || 0) * N, cycleLog:(r.cycleLog || 0) * N, depth:(r.depth || 0) * N });
+    }
+    vine2CheckMilestones();
+  }
+  /* roots1 （根を伸ばす）, settled with real completions: its
+     requirement climbs with its own count and its growth
+     grant is priced by the current depth, so neither can be
+     aggregated — but the ticks BETWEEN completions still
+     jump in closed form. */
+  function vine2OfflineRoots(q, s, inflow, T){
+    var left = T;
+    while(left > 0){
+      if(v2OfflineRootsCalls >= VINE2_OFFLINE_ROOTS_GUARD){ v2OfflineGuardTrips++; return; }
+      var reqBN = bnFromNumber(vine2ReqOf(q));
+      var p = toBN(s.prog);
+      if(bnCmp(p, reqBN) >= 0){
+        vine2CompleteQuest(q);
+        v2OfflineRounds++;
+        v2OfflineRootsCalls++;
+        left -= 1;
+        continue;
+      }
+      if(bnCmp(inflow, BN_ZERO) <= 0) return;
+      var need = bnSub(reqBN, p);
+      if(bnCmp(bnMulNum(inflow, left), need) < 0){ s.prog = bnAdd(p, bnMulNum(inflow, left)); return; }
+      var k = v2OffCeilDiv(need, inflow, left);
+      s.prog = bnAdd(p, bnMulNum(inflow, k));
+      left -= k;
+      vine2CompleteQuest(q);
+      v2OfflineRounds++;
+      v2OfflineRootsCalls++;
+    }
+  }
+  /* One segment of the work settlement: up to
+     VINE2_OFFLINE_SEG_TICKS nominal ticks. Returns the
+     ticks consumed — fewer than asked when a main /
+     one-time quest completed mid-segment (the segment ends
+     at that tick), zero when a grow-type quest completed at
+     its boundary. */
+  function vine2OfflineSegment(T){
+    var v2 = vine2();
+    var gi, gq;
+    for(gi = 0; gi < VINE_QUESTS.length; gi++){
+      gq = VINE_QUESTS[gi];
+      if(gq.reqType !== 'grow') continue;
+      if(!vine2QuestActive(gq) || vine2TierLocked(gq)) continue;
+      if(bnCmp(vine2TotalBN(), bnFromNumber(vine2ReqOf(gq))) >= 0){ vine2CompleteQuest(gq); return 0; }
+    }
+    var qm = vine2QuestMult();
+    /* plan: at the segment's start, the earliest main /
+       one-time completion tick (the inflow there is the
+       planning value; the settle pass re-reads each quest's
+       inflow at its turn) */
+    var jobs = [];
+    var earliest = Infinity, earliestJob = null;
+    for(var i = 0; i < VINE_QUESTS.length; i++){
+      var q = VINE_QUESTS[i];
+      if(q.reqType === 'grow') continue;
+      if(!vine2QuestActive(q)) continue;
+      if(vine2TierLocked(q)) continue;
+      var s = v2.quests && v2.quests[q.id];
+      if(!s) continue;
+      var strands = vine2QuestStrands(q.id);
+      var a = bnCmp(strands, BN_ZERO) > 0
+        ? bnMulNum(strands, 0.25 * qm * (q.kind === 'main' ? VINE2_MAIN_PROG_MULT : 1))
+        : BN_ZERO;
+      var job = { q:q, s:s, a:a, k1:Infinity };
+      if(q.kind !== 'repeat'){
+        var reqBN0 = bnFromNumber(vine2ReqOf(q));
+        var p0 = toBN(s.prog);
+        if(bnCmp(p0, reqBN0) >= 0) job.k1 = 1;
+        else if(bnCmp(a, BN_ZERO) > 0){
+          var need0 = bnSub(reqBN0, p0);
+          if(bnCmp(bnMulNum(a, T), need0) >= 0) job.k1 = v2OffCeilDiv(need0, a, T);
+        }
+        if(job.k1 < earliest){ earliest = job.k1; earliestJob = job; }
+      }
+      jobs.push(job);
+    }
+    var segTicks = (earliest === Infinity) ? T : Math.min(T, earliest);
+    /* settle, in the tick's quest order */
+    for(var j = 0; j < jobs.length; j++){
+      var jb = jobs[j], qq = jb.q, ss = jb.s;
+      var strandsNow = vine2QuestStrands(qq.id);
+      var aNow = bnCmp(strandsNow, BN_ZERO) > 0
+        ? bnMulNum(strandsNow, 0.25 * qm * (qq.kind === 'main' ? VINE2_MAIN_PROG_MULT : 1))
+        : BN_ZERO;
+      if(qq.id === 'roots1'){ vine2OfflineRoots(qq, ss, aNow, segTicks); continue; }
+      if(qq.kind === 'repeat'){
+        var span = v2OffRepeatSpan(ss.prog, aNow, bnFromNumber(vine2ReqOf(qq)), segTicks);
+        if(span.n > 0){
+          var rm = vine2RewardMult();
+          if(qq.reward && qq.reward.rewardPow){
+            /* the family's own completions move the reward
+               multiplier as they bank — read it at the
+               segment's midpoint instead of its start */
+            var midX = Math.max(0, (v2.rewardPow || 0) + 0.5 * span.n * qq.reward.rewardPow * rm);
+            rm = 1 + midX / (1 + midX / VINE2_REWARD_CAP);
+          }
+          vine2OfflineBankRepeat(qq, ss, span.n, rm);
+        }
+        ss.prog = span.prog;
+        ss.cd = 0;
+        continue;
+      }
+      if(jb === earliestJob) continue; /* completes below, through the real path */
+      ss.prog = bnAdd(toBN(ss.prog), bnMulNum(aNow, segTicks));
+    }
+    if(earliestJob) vine2CompleteQuest(earliestJob.q);
+    vine2CheckMilestones();
+    return segTicks;
+  }
+  function vine2OfflineWorkStep(dt){
+    var ticksLeft = Math.round(dt / 0.25);
+    /* segments consume at least one tick each, except a
+       grow-type completion, which consumes none but advances
+       the state — the iteration bound below is the pure
+       emergency stop for a state that somehow never advances */
+    var guard = ticksLeft + 4096;
+    while(ticksLeft > 0){
+      if(guard-- <= 0){ v2OfflineGuardTrips++; break; }
+      var used = vine2OfflineSegment(Math.min(VINE2_OFFLINE_SEG_TICKS, ticksLeft));
+      if(used > 0) ticksLeft -= used;
+    }
+  }
+  function vine2OfflineGrow(sec){
+    if(!vineUnlocked() || !(sec > 0)) return null;
+    var v2 = vine2();
+    /* alpha.118: the offline settlement now settles the work
+       quests in full, on the bee path's shape — a finite loop
+       of chunks of at most one hour (36-offline.js), re-reading
+       the live state every chunk, so a main completed in one
+       chunk unlocks (and auto-checks) the next main for the
+       chunks after it, a tier gate lifted mid-absence starts
+       paying out, and questPow banked early lifts the quest
+       rate of the rest. The whole settlement stays ONE batching
+       unit, so every completion lands in the single summary
+       toast at the end.
+       Two parts deliberately keep their pre-alpha.118 shape:
+       - the base growth lands as ONE addition up front, at the
+         offline rate read once — the exact historical line.
+         Adding it per chunk instead would change the survey
+         total below (the survey reads the live strand count,
+         and the historical settlement surveyed the whole span
+         at the post-growth count), so growth and survey keep
+         matching the old settlement bit for bit wherever no
+         quest completes; quest work then runs on that same
+         post-growth strand count from the first chunk, the
+         convention the survey always used.
+       - events never fire offline (unchanged rule).
+       alpha.121: each chunk's work step now reproduces the
+       nominal online tick processing of its hour by
+       calculation (see vine2OfflineWorkStep above) — the
+       loop's shape is unchanged, only the step's insides
+       moved, and the excavation beside it converts its finds
+       at the online rate (digOfflineSettle).
+       Returns the quest summary the offline report renders
+       ({ quests, growth, cycleLog, depth }) or null when no
+       quest completed. The extra guardTrips field is not
+       rendered; it lets verification prove the work step's
+       safety valves never trip in real play. */
+    v2OfflineRounds = 0;
+    v2OfflineGuardTrips = 0;
+    v2OfflineRootsCalls = 0;
+    var growthBefore = { m: (v2.growth || BN_ZERO).m || 0, e: (v2.growth || BN_ZERO).e || 0 };
+    var doneBefore = vine2DoneCount();
+    var cycleBefore = v2.cycleLog || 0;
+    var depthBefore = digDepth();
+    var hitsBefore = v2.milestonesHit || 0;
     v2BatchBegin();
     vine2TapSync();
-    v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(vine2GrowthRate(true) * sec));
-    /* STAGE 3: excavation also surveys offline, over the same
-       capped span the caller already applied (provisional) */
-    digSurveyAccrue(sec);
-    VINE_QUESTS.forEach(function(q){
-      if(q.reqType !== 'grow') return;
-      var s = v2.quests && v2.quests[q.id];
-      if(s && vine2QuestActive(q) && bnCmp(vine2TotalBN(), bnFromNumber(vine2ReqOf(q))) >= 0) vine2CompleteQuest(q);
-    });
-    vine2CheckMilestones();
+    /* the current main's one-time auto-check attempt, as the
+       tick makes it (a no-op once attempted, as there) */
+    vine2TryAutoCheckMain();
+    var baseRate = vine2GrowthRate(true);
+    if(baseRate > 0) v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(baseRate * sec));
+    var remaining = sec;
+    while(remaining > 0){
+      var chunk = Math.min(3600, remaining);
+      remaining -= chunk;
+      vine2OfflineWorkStep(chunk);
+      /* STAGE 3: excavation also surveys offline, over the same
+         capped span the caller already applied (provisional) —
+         now accrued chunk by chunk beside the work, so finds
+         land inside the same batch. alpha.121: the chunk's
+         finds convert at the online rate (50 per nominal
+         tick), not just the accrual call's own 50 */
+      digOfflineSettle(chunk);
+      vine2CheckMilestones();
+    }
     v2BatchEnd();
+    var completions = vine2DoneCount() - doneBefore;
+    if(completions <= 0) return null;
+    /* the growth the completions themselves paid: the growth
+       delta minus the base addition above and minus any
+       milestone fallback (+500 m per milestone whose skill
+       pool was empty — that growth is the milestone's, not a
+       quest reward). Milestones consumed by a pending choice
+       are not counted in milestonesHit until the player picks,
+       so the hit delta is exactly the fallback count. */
+    var rewardGrowth = bnSub(v2.growth || BN_ZERO, growthBefore);
+    if(baseRate > 0) rewardGrowth = bnSub(rewardGrowth, bnFromNumber(baseRate * sec));
+    var fallback = (v2.milestonesHit || 0) - hitsBefore;
+    if(fallback > 0) rewardGrowth = bnSub(rewardGrowth, bnFromNumber(500 * fallback));
+    var rgNum = bnNumCapped(rewardGrowth, 1e15);
+    if(!(rgNum > 0)) rgNum = 0;
+    return {
+      quests: completions,
+      growth: Math.round(rgNum * 10) / 10,
+      cycleLog: Math.max(0, (v2.cycleLog || 0) - cycleBefore),
+      depth: Math.max(0, digDepth() - depthBefore),
+      guardTrips: v2OfflineGuardTrips
+    };
   }
   function vine2DoneCount(){
     var n = 0, qs = vine2().quests || {};
@@ -266,6 +600,17 @@
   }
   /* ---- vine2 panel rendering (inside the vine card) ---- */
   var vine2Sig = '';
+  /* alpha.126: the panel builds into three persistent parts —
+     head (title / summary / running strip / buff line / skill
+     choosers), tab body (the selected quest list), foot (event
+     history / owned skills / records) — and each part's
+     innerHTML is reassigned only when that part's string
+     actually changed. A subtab switch therefore rebuilds the
+     quest list alone: the common parts keep their DOM nodes,
+     so a pending skill choice or the running strip is never
+     disturbed by switching. The caches hold the last string
+     assigned to each part (null = nothing assigned yet). */
+  var vine2HeadHtml = null, vine2BodyHtml = null, vine2FootHtml = null;
   /* beta.25: full-rebuild throttle for this panel. The sig check
      in renderVine2 still decides WHAT changed; this timestamp
      decides WHEN the automatic path (the 250ms refresh loop) may
@@ -354,8 +699,12 @@
     if(r.growth) parts.push('成長 +' + v2Int(r.growth) + 'm');
     /* beta.51: roots1's growth grant is priced by the current
        depth (the value a completion right now would pay), and a
-       depth grant renders as its own component */
-    if(q && q.dynReq === 'roots') parts.push('成長 +' + v2Int(vine2RootsGrowth(digDepth())) + 'm');
+       depth grant renders as its own component.
+       alpha.122: the grant is a BN (see vine2RootsGrowth) and
+       renders through v2IntBN — the old v2Int read the double
+       form, which past depth 1728 was Infinity and printed as
+       "成長 +0m" while the grant itself was still priced. */
+    if(q && q.dynReq === 'roots') parts.push('成長 +' + v2IntBN(vine2RootsGrowth(digDepth())) + 'm');
     if(r.depth) parts.push('発掘の深さ +' + r.depth);
     /* beta.51: mq8's card carries the excavation opening as a
        reward line (the opening itself is derived from mq8's
@@ -410,6 +759,62 @@
        is the same >= the old double comparison made, in BN */
     return bnCmp(bnMulNum(vine2QuestStrands(q.id), vine2QuestMult() * 0.25), bnFromNumber(rq)) >= 0;
   }
+  /* alpha.123: the saturation display latch. vine2PerTickDone
+     above is the instantaneous arithmetic judgement; rendered
+     raw, a quest whose inflow hovers at its requirement would
+     flip its row between the plain progress readout and the
+     saturated branch on successive rebuilds. The latch adds
+     the bee / bird deadband (alpha.95 / .97, there a single
+     flag): ENTER on the plain condition (one tick's inflow
+     covers the whole requirement) and RELEASE only when the
+     inflow falls below V2_SAT_HYST_RATIO of the requirement.
+     Runtime-only — a module-level map keyed by quest id,
+     never written to the save; on load it starts unjudged
+     and the first render applies the plain condition.
+     Display only, exactly like the judgement it wraps:
+     nothing here feeds back into progression, rewards or
+     counts. A quest that stops being eligible (unchecked,
+     tier switched away, locked) releases the latch at once,
+     so re-entry always goes through the plain condition. */
+  var V2_SAT_HYST_RATIO = 0.9;
+  var v2SatLatch = {};
+  function vine2Saturated(q){
+    if(!q || q.kind !== 'repeat' || q.reqType !== 'work') return false;
+    var rq = vine2ReqOf(q);
+    if(!(rq > 0) || vine2TierLocked(q) || !vine2QuestActive(q)){ v2SatLatch[q.id] = false; return false; }
+    var inflow = bnMulNum(vine2QuestStrands(q.id), vine2QuestMult() * 0.25);
+    if(v2SatLatch[q.id]){
+      if(bnCmp(inflow, bnFromNumber(rq * V2_SAT_HYST_RATIO)) < 0) v2SatLatch[q.id] = false;
+    }else if(bnCmp(inflow, bnFromNumber(rq)) >= 0){
+      v2SatLatch[q.id] = true;
+    }
+    return !!v2SatLatch[q.id];
+  }
+  /* alpha.123: the bar animation phases. This panel rebuilds
+     its HTML at most once a second (beta.25) and in active
+     play the signature changes every second, so a quest
+     bar's DOM node lives about a second — and every swap
+     restarts the fill's CSS animation from phase zero. The
+     stripe cycle (1.15s) never even completed once, and the
+     drift snapped back on every rebuild: on a loaded device
+     the bars read as static (the other .pbar panes update
+     their bars in place, so theirs run uninterrupted). The
+     keeper below advances two phase counters — stripes and
+     the saturation sweep — by the time since the previous
+     build, and renderVine2 stamps each new fill with the
+     phase its predecessor had reached via the --pbar-delay
+     custom property (see .pbar in 01-base.css). The motion
+     then continues across rebuilds as if the node had never
+     been swapped. Display only; the counters live and die
+     with the page. */
+  var PBAR_FLOW_PERIOD = 1.15, PBAR_SAT_PERIOD = 1.6;
+  var v2BarPhaseFlow = 0, v2BarPhaseSat = 0;
+  function v2FlowDelay(){ return '--pbar-delay:-' + v2BarPhaseFlow.toFixed(3) + 's;'; }
+  /* alpha.124: a saturated fill now carries BOTH motions —
+     the uniform stripes (flow phase, like every progress
+     bar) and the light-band sweep over them (sat phase) —
+     so its stamp writes both custom properties. */
+  function v2SatDelay(){ return '--pbar-delay:-' + v2BarPhaseFlow.toFixed(3) + 's;--pbar-sat-delay:-' + v2BarPhaseSat.toFixed(3) + 's;'; }
   function vine2QuestRow(q){
     var s = vine2QuestState(q.id);
     var total = vine2Total();
@@ -427,8 +832,9 @@
     var tierGate = vine2TierGateQuest(q);
     var tierLocked = !!tierGate && vine2QuestState(tierGate).st !== 'done';
     /* beta.25: dedicated rendering while this quest completes
-       on every tick (see vine2PerTickDone) */
-    var perTick = !tierLocked && vine2PerTickDone(q);
+       on every tick (see vine2PerTickDone; alpha.123 judges
+       it through the vine2Saturated latch) */
+    var perTick = !tierLocked && vine2Saturated(q);
     /* Checkbox participation (beta.13 layout): the box sits at
        the head of the row, before the quest name, with no text
        label — the box itself carries the meaning. It IS the
@@ -478,9 +884,17 @@
         ? '<div class="sdesc v2prog">毎tick達成中</div>'
         : '<div class="sdesc v2prog">進み：' + (q.reqType === 'grow' ? v2NumBN(total) + ' m / ' + v2Num(rq) + ' m（総延長）' : v2NumBN(s.prog) + ' / ' + v2Num(rq)) + '</div>')
       + '<div class="sdesc v2reward">報酬：' + vine2RewardText(q) + '</div>'
+      /* alpha.115: the shared .pbar; a finished quest wears
+         the .pbar-done look — gold, flow stopped. alpha.123:
+         the per-tick saturated state has its own state class,
+         .pbar-sat — a fixed full bar in the caller's hue
+         with a band of light sweeping it in a loop (alpha.124:
+         over the uniform stripes; the sat stamp carries both
+         phase properties). The fills carry the phase stamps
+         so their animations survive this panel's rebuilds */
       + (perTick
-        ? '<div class="bee-bar" style="margin-top:6px;"><div style="width:100%;background:var(--emerald);"></div></div>'
-        : '<div class="bee-bar" style="margin-top:6px;"><div style="width:' + pct.toFixed(1) + '%;background:var(--emerald);"></div></div>')
+        ? '<div class="pbar pbar-sat" style="margin-top:6px;"><div style="width:100%;background:var(--emerald);' + v2SatDelay() + '"></div></div>'
+        : '<div class="pbar' + (s.st === 'done' ? ' pbar-done' : '') + '" style="margin-top:6px;"><div style="width:' + pct.toFixed(1) + '%;background:var(--emerald);' + v2FlowDelay() + '"></div></div>')
       + '</div>';
     return h;
   }
@@ -511,8 +925,9 @@
     var cur = v2CurBN(s.prog, vine2ReqOf(q));
     var pct = v2PctBN(cur, vine2ReqOf(q));
     /* beta.25: dedicated rendering while the selected load
-       completes on every tick (see vine2PerTickDone) */
-    var perTick = !tierLocked && vine2PerTickDone(q);
+       completes on every tick (see vine2PerTickDone;
+       alpha.123 judges it through the vine2Saturated latch) */
+    var perTick = !tierLocked && vine2Saturated(q);
     var checkHtml = '<input type="checkbox" data-v2act="fcheck" data-v2fam="' + famDef.fam + '"' + (fr.on ? ' checked' : '') + ' aria-label="クエストを進める" style="flex:0 0 auto;width:17px;height:17px;margin-top:2px;accent-color:var(--emerald);cursor:pointer;">';
     var h = '<div class="seed-row" style="align-items:flex-start;flex-wrap:wrap;' + (tierLocked && fr.on ? 'opacity:.55;' : '') + '">'
       + '<div style="display:flex;align-items:flex-start;gap:8px;width:100%;">' + checkHtml
@@ -529,9 +944,15 @@
           ? '<div class="sdesc v2prog">毎tick達成中</div>'
           : '<div class="sdesc v2prog">進み：' + v2NumBN(s.prog) + ' / ' + v2Num(vine2ReqOf(q)) + '</div>')
         + '<div class="sdesc v2reward">報酬：' + vine2RewardText(q) + '</div>'
+        /* alpha.115: the shared .pbar; a finished quest wears
+           the .pbar-done look. alpha.123: the per-tick
+           saturated state wears .pbar-sat instead — a fixed
+           full bar with a band of light sweeping it in a
+           loop — and both fills carry the --pbar-delay
+           phase stamp (see vine2QuestRow) */
         + (perTick
-          ? '<div class="bee-bar" style="margin-top:6px;"><div style="width:100%;background:var(--emerald);"></div></div>'
-          : '<div class="bee-bar" style="margin-top:6px;"><div style="width:' + pct.toFixed(1) + '%;background:var(--emerald);"></div></div>')
+          ? '<div class="pbar pbar-sat" style="margin-top:6px;"><div style="width:100%;background:var(--emerald);' + v2SatDelay() + '"></div></div>'
+          : '<div class="pbar' + (s.st === 'done' ? ' pbar-done' : '') + '" style="margin-top:6px;"><div style="width:' + pct.toFixed(1) + '%;background:var(--emerald);' + v2FlowDelay() + '"></div></div>')
         + '<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:8px;"><span style="font-size:12.5px;font-weight:700;">負荷</span>';
       for(var t = 1; t <= 4; t++){
         var tq = famDef.tiers[t];
@@ -617,10 +1038,54 @@
     if(!rows) return '';
     return '<div style="margin-bottom:10px;"><div style="font-weight:700;font-size:13px;color:var(--emerald-deep);margin-bottom:2px;">実行中</div>' + rows + '</div>';
   }
+  /* alpha.126: the vine pane's subtabs （メイン／繰り返し／
+     一回限り）, declared in PANEL_SUBTABS (33-panels) and
+     persisted as the settings key vine2Tab — the shopTab
+     pattern. The selection only steers which quest list the
+     tab body shows; the common parts (running strip, growth /
+     milestone / skill header) stay outside the tabs. Until
+     the side lists unlock (mq5 done) the effective tab is
+     always メイン and the other two buttons stay hidden, the
+     same "never name a hidden layer" rule the taskbar itself
+     follows. */
+  function vine2TabNow(){
+    if(!vine2SideUnlocked()) return 'main';
+    var t = state.settings.vine2Tab;
+    return (t === 'repeat' || t === 'once') ? t : 'main';
+  }
+  function applyVine2Tab(){
+    var bar = $('vine2Subtabs');
+    if(!bar) return;
+    var t = vine2TabNow(), side = vine2SideUnlocked();
+    bar.querySelectorAll('button[data-v2tab]').forEach(function(b){
+      var v = b.getAttribute('data-v2tab');
+      var on = v === t;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if(v !== 'main') b.style.display = side ? '' : 'none';
+    });
+  }
+  (function initVine2Subtabs(){
+    var bar = $('vine2Subtabs');
+    if(!bar) return;
+    bar.querySelectorAll('button[data-v2tab]').forEach(function(b){
+      b.addEventListener('click', function(){
+        var v = b.getAttribute('data-v2tab');
+        setSetting('vine2Tab', (v === 'repeat' || v === 'once') ? v : 'main');
+        applyVine2Tab();
+        /* a player-driven render, like the card's own controls:
+           rebuild at once, throttle or not (28's renderVine2
+           keeps the common parts' nodes — see the part caches) */
+        vine2Sig = '';
+        renderVine(true);
+        saveGame(true);
+      });
+    });
+  })();
   function renderVine2(force){
     var box = $('vine2Box');
     if(!box) return;
-    if(!vineUnlocked()){ box.style.display = 'none'; vine2Sig = ''; vine2LastBuildAt = 0; return; }
+    if(!vineUnlocked()){ box.style.display = 'none'; vine2Sig = ''; vine2LastBuildAt = 0; vine2HeadHtml = vine2BodyHtml = vine2FootHtml = null; return; }
     box.style.display = '';
     var v2 = vine2();
     vine2TapSync();
@@ -639,6 +1104,10 @@
       main ? main.id : 'none', vine2SideUnlocked() ? 1 : 0, Math.round((v2.questPow || 0) * 1000),
       v2.evtBuff ? (v2.evtBuff.kind + ':' + v2.evtBuff.mult + ':' + Math.max(0, Math.ceil((v2.evtBuff.until - Date.now()) / 1000))) : 'nobuff',
       (v2.evtHistory || []).map(function(hx){ return hx.text; }).join('~'), Math.floor(v2.evtTimer || 0), Math.floor(v2.evtNext || 0)];
+    /* alpha.126: the effective subtab is part of the signature,
+       so a tab switch (or the side unlocking, which changes the
+       effective tab) rebuilds even when nothing else moved. */
+    sigParts.push('tab:' + vine2TabNow());
     VINE_QUESTS.forEach(function(q){
       var s = v2.quests && v2.quests[q.id];
       if(s) sigParts.push(q.id + ':' + s.st + ':' + v2NumBN(s.prog) + ':' + (s.w || 1) + ':' + (s.on ? 1 : 0) + ':' + (s.count || 0) + ':' + Math.ceil(s.cd || 0));
@@ -656,106 +1125,136 @@
        rebuilds from the latest state. A forced render (player
        action, via renderVine(true)) ignores the window. */
     if(!force && vine2LastBuildAt && Date.now() - vine2LastBuildAt < 1000) return;
+    /* alpha.123: a build is now certain — advance the bar
+       phases by the time since the previous build, so the
+       fills built below pick their animations up where the
+       replaced nodes had reached (see v2BarPhaseFlow) */
+    if(vine2LastBuildAt){
+      var v2BuildElapsed = (Date.now() - vine2LastBuildAt) / 1000;
+      v2BarPhaseFlow = (v2BarPhaseFlow + v2BuildElapsed) % PBAR_FLOW_PERIOD;
+      v2BarPhaseSat = (v2BarPhaseSat + v2BuildElapsed) % PBAR_SAT_PERIOD;
+    }
     vine2Sig = sig;
     vine2LastBuildAt = Date.now();
-    var h = '';
-    h += '<div style="border-top:1px dashed var(--card-line);margin-top:12px;padding-top:12px;">'
-      + '<h3 style="font-family:\'Kaisei Decol\',serif;font-size:16px;margin:0 0 6px;color:var(--emerald-deep);">蔦の巡り（重みの割り振りとクエスト）</h3>'
+    /* alpha.126: the three parts are built separately (see the
+       part caches above) — head and foot are common to every
+       tab, only the body follows the selected subtab. */
+    var tab = vine2TabNow();
+    var hHead = '', hBody = '', hFoot = '';
+    hHead += '<h3 style="font-family:\'Kaisei Decol\',serif;font-size:16px;margin:0 0 6px;color:var(--emerald-deep);">蔦の巡り（重みの割り振りとクエスト）</h3>'
       + '<p class="note v2sum" style="margin-bottom:8px;">総延長 <b>' + v2NumBN(total) + ' m</b>（本数 <b>' + v2IntBN(strands) + ' 本</b>／配分中 ' + v2IntBN(wT > 0 ? strands : BN_ZERO) + ' 本・未配分 ' + v2IntBN(wT > 0 ? BN_ZERO : strands) + ' 本）・成長速度 ' + (Math.round(vine2GrowthRate(false) * 1000) / 1000) + ' m/秒・兆しの力 ' + (v2.eventPower || 0) + ((v2.rewardPow || 0) > 0 ? '・繰り返し報酬 ×' + (Math.round(vine2RewardMult() * 100) / 100) : '') + '・並列枠 ' + vine2ProgCount() + ' / ' + vine2ParallelMax() + '</p>'
       + '<p class="note" style="margin-bottom:8px;">チェックしたクエストだけが並列枠を使って本数を受け取るわ。詳しくはヘルプへ。</p>';
-    h += vine2RunList();
+    hHead += vine2RunList();
     /* beta.20: the buff line keeps its slot even while no buff is
        active (invisible placeholder), so a buff starting or expiring
        no longer pushes everything below it up or down. */
     if(v2.evtBuff && v2.evtBuff.until > Date.now()){
-      h += '<p class="note v2evt" style="margin-bottom:8px;">出来事の追い風：<b>' + (VINE2_EVT_BUFF_LABEL[v2.evtBuff.kind] || 'バフ') + ' ×' + v2.evtBuff.mult + '</b>（あと約 ' + Math.max(0, Math.ceil((v2.evtBuff.until - Date.now()) / 1000)) + ' 秒）</p>';
+      hHead += '<p class="note v2evt" style="margin-bottom:8px;">出来事の追い風：<b>' + (VINE2_EVT_BUFF_LABEL[v2.evtBuff.kind] || 'バフ') + ' ×' + v2.evtBuff.mult + '</b>（あと約 ' + Math.max(0, Math.ceil((v2.evtBuff.until - Date.now()) / 1000)) + ' 秒）</p>';
     }else{
-      h += '<p class="note v2evt off" style="margin-bottom:8px;" aria-hidden="true">　</p>';
+      hHead += '<p class="note v2evt off" style="margin-bottom:8px;" aria-hidden="true">　</p>';
     }
     if(v2.pendingSkill && v2.pendingSkill.length){
-      h += '<div style="border:1.5px solid var(--gold-bright);border-radius:12px;padding:10px 12px;margin-bottom:10px;">'
+      hHead += '<div style="border:1.5px solid var(--gold-bright);border-radius:12px;padding:10px 12px;margin-bottom:10px;">'
         + '<div style="font-weight:700;margin-bottom:4px;">蔦が育ったわ。新しい力を1つ選んで。</div>'
         + '<div style="display:flex;flex-direction:column;gap:6px;">';
       v2.pendingSkill.forEach(function(id){
         var sd = VINE_SKILL_BY_ID[id];
-        if(sd) h += '<button type="button" data-v2act="skill" data-v2id="' + id + '" style="font-family:inherit;text-align:left;font-size:13.5px;font-weight:700;padding:9px 12px;border-radius:10px;border:1px solid var(--card-line);background:var(--bg);color:var(--ink);cursor:pointer;">' + sd.name + ' <span style="color:var(--gold);font-weight:700;">' + sd.desc + '</span></button>';
+        if(sd) hHead += '<button type="button" data-v2act="skill" data-v2id="' + id + '" style="font-family:inherit;text-align:left;font-size:13.5px;font-weight:700;padding:9px 12px;border-radius:10px;border:1px solid var(--card-line);background:var(--bg);color:var(--ink);cursor:pointer;">' + sd.name + ' <span style="color:var(--gold);font-weight:700;">' + sd.desc + '</span></button>';
       });
-      h += '</div></div>';
+      hHead += '</div></div>';
     }
     if(v2.bonusSkill && v2.bonusSkill.length){
-      h += '<div style="border:1.5px solid var(--gold-bright);border-radius:12px;padding:10px 12px;margin-bottom:10px;">'
+      hHead += '<div style="border:1.5px solid var(--gold-bright);border-radius:12px;padding:10px 12px;margin-bottom:10px;">'
         + '<div style="font-weight:700;margin-bottom:4px;">新しい芽吹きの力よ。1つ選んで。</div>'
         + '<div style="display:flex;flex-direction:column;gap:6px;">';
       v2.bonusSkill.forEach(function(id){
         var sd = VINE_SKILL_BY_ID[id];
-        if(sd) h += '<button type="button" data-v2act="skill" data-v2id="' + id + '" style="font-family:inherit;text-align:left;font-size:13.5px;font-weight:700;padding:9px 12px;border-radius:10px;border:1px solid var(--card-line);background:var(--bg);color:var(--ink);cursor:pointer;">' + sd.name + ' <span style="color:var(--gold);font-weight:700;">' + sd.desc + '</span></button>';
+        if(sd) hHead += '<button type="button" data-v2act="skill" data-v2id="' + id + '" style="font-family:inherit;text-align:left;font-size:13.5px;font-weight:700;padding:9px 12px;border-radius:10px;border:1px solid var(--card-line);background:var(--bg);color:var(--ink);cursor:pointer;">' + sd.name + ' <span style="color:var(--gold);font-weight:700;">' + sd.desc + '</span></button>';
       });
-      h += '</div></div>';
+      hHead += '</div></div>';
     }
-    h += v2SectionHead('main', 'メインクエスト', 'font-weight:700;font-size:13px;color:var(--ink-soft);margin-bottom:6px;');
-    if(!vine2Collapsed('main')){
-      if(main){
-        h += vine2QuestRow(main);
-      }else{
-        h += '<p class="note">メインクエストは今のところ全部達成したわ。……気配の先は、また新しい巡りで。</p>';
+    if(tab === 'main'){
+      hBody += v2SectionHead('main', 'メインクエスト', 'font-weight:700;font-size:13px;color:var(--ink-soft);margin-bottom:6px;');
+      if(!vine2Collapsed('main')){
+        if(main){
+          hBody += vine2QuestRow(main);
+        }else{
+          hBody += '<p class="note">メインクエストは今のところ全部達成したわ。……気配の先は、また新しい巡りで。</p>';
+        }
       }
     }
     if(vine2SideUnlocked()){
-      if(vine2ProgCount() >= vine2ParallelMax()) h += '<p class="note" style="margin-top:8px;">並列枠がいっぱいよ（' + vine2ParallelMax() + ' 件まで同時進行）。どれかのチェックを外すか達成すると、また入れられるわ。</p>';
-      h += '<div style="font-weight:700;font-size:13px;color:var(--ink-soft);margin:12px 0 6px;">繰り返しクエスト</div>';
-      /* beta.18: the load (tier) unlock conditions, stated once
-         for every family — gate quest names are pulled from the
-         quest definitions so they can never drift from the data */
-      h += '<p class="note" style="margin-bottom:8px;">負荷Ⅱはメインクエスト『' + (VINE_QUEST_BY_ID[VINE2_TIER_GATE[2]] ? VINE_QUEST_BY_ID[VINE2_TIER_GATE[2]].name : '') + '』、Ⅲは『' + (VINE_QUEST_BY_ID[VINE2_TIER_GATE[3]] ? VINE_QUEST_BY_ID[VINE2_TIER_GATE[3]].name : '') + '』、Ⅳは『' + (VINE_QUEST_BY_ID[VINE2_TIER_GATE[4]] ? VINE_QUEST_BY_ID[VINE2_TIER_GATE[4]].name : '') + '』達成で解放（全カテゴリ共通）</p>';
-      /* direction -> family -> tier, family name as the heading */
-      var V2_DIRS = [['env','環境バフ系'], ['self','蔦の力系'], ['evt','イベント強化系']];
-      V2_DIRS.forEach(function(dpair){
-        h += '<div style="font-weight:700;font-size:13px;color:var(--emerald-deep);margin:10px 0 4px;">' + dpair[1] + '</div>';
-        /* beta.15: one frame per family — the frame itself is
-           the family's row (its header carries the family name
-           and the collapse toggle under the same key as before) */
-        VINE2_FAMILIES.forEach(function(famDef){ if(famDef.dir === dpair[0]) h += vine2FrameRow(famDef); });
-      });
-      /* STAGE 4: the cycle capstone appears under its own
-         heading once MQ15 has closed the wheel (before that it
-         is neither shown nor startable) */
-      var cycRows = '';
-      VINE_QUESTS.forEach(function(q){ if(q.kind === 'repeat' && q.dir === 'cycle' && vine2QuestVisible(q)) cycRows += vine2QuestRow(q); });
-      if(cycRows){
-        h += v2SectionHead('cycle', '循環（閉じた輪）', 'font-weight:700;font-size:13px;color:var(--emerald-deep);margin:10px 0 4px;');
-        if(!vine2Collapsed('cycle')) h += '<p class="note" style="margin-bottom:6px;">輪の恵み <b>+' + (Math.round((v2.cycleLog || 0) * 10) / 10) + '</b>（生産対数）・輪が閉じた回数 <b>' + (v2.cycleTurns || 0) + ' 回</b>。輪を回すたび、恵みが少しずつ積み上がるわ。</p>' + cycRows;
+      if(tab === 'repeat'){
+        if(vine2ProgCount() >= vine2ParallelMax()) hBody += '<p class="note" style="margin-top:8px;">並列枠がいっぱいよ（' + vine2ParallelMax() + ' 件まで同時進行）。どれかのチェックを外すか達成すると、また入れられるわ。</p>';
+        hBody += '<div style="font-weight:700;font-size:13px;color:var(--ink-soft);margin:12px 0 6px;">繰り返しクエスト</div>';
+        /* beta.18: the load (tier) unlock conditions, stated once
+           for every family — gate quest names are pulled from the
+           quest definitions so they can never drift from the data */
+        hBody += '<p class="note" style="margin-bottom:8px;">負荷Ⅱはメインクエスト『' + (VINE_QUEST_BY_ID[VINE2_TIER_GATE[2]] ? VINE_QUEST_BY_ID[VINE2_TIER_GATE[2]].name : '') + '』、Ⅲは『' + (VINE_QUEST_BY_ID[VINE2_TIER_GATE[3]] ? VINE_QUEST_BY_ID[VINE2_TIER_GATE[3]].name : '') + '』、Ⅳは『' + (VINE_QUEST_BY_ID[VINE2_TIER_GATE[4]] ? VINE_QUEST_BY_ID[VINE2_TIER_GATE[4]].name : '') + '』達成で解放（全カテゴリ共通）</p>';
+        /* direction -> family -> tier, family name as the heading */
+        var V2_DIRS = [['env','環境バフ系'], ['self','蔦の力系'], ['evt','イベント強化系']];
+        V2_DIRS.forEach(function(dpair){
+          hBody += '<div style="font-weight:700;font-size:13px;color:var(--emerald-deep);margin:10px 0 4px;">' + dpair[1] + '</div>';
+          /* beta.15: one frame per family — the frame itself is
+             the family's row (its header carries the family name
+             and the collapse toggle under the same key as before) */
+          VINE2_FAMILIES.forEach(function(famDef){ if(famDef.dir === dpair[0]) hBody += vine2FrameRow(famDef); });
+        });
+        /* STAGE 4: the cycle capstone appears under its own
+           heading once MQ15 has closed the wheel (before that it
+           is neither shown nor startable) */
+        var cycRows = '';
+        VINE_QUESTS.forEach(function(q){ if(q.kind === 'repeat' && q.dir === 'cycle' && vine2QuestVisible(q)) cycRows += vine2QuestRow(q); });
+        if(cycRows){
+          hBody += v2SectionHead('cycle', '循環（閉じた輪）', 'font-weight:700;font-size:13px;color:var(--emerald-deep);margin:10px 0 4px;');
+          if(!vine2Collapsed('cycle')) hBody += '<p class="note" style="margin-bottom:6px;">輪の恵み <b>+' + (Math.round((v2.cycleLog || 0) * 10) / 10) + '</b>（生産対数）・輪が閉じた回数 <b>' + (v2.cycleTurns || 0) + ' 回</b>。輪を回すたび、恵みが少しずつ積み上がるわ。</p>' + cycRows;
+        }
+        /* beta.51: the root-digging repeatable gets its own
+           section once excavation is open (before that it is
+           neither shown nor startable). Frameless like the cycle
+           capstone: no load tiers, its requirement climbs with
+           its own completion count. */
+        var rootRows = '';
+        VINE_QUESTS.forEach(function(q){ if(q.kind === 'repeat' && q.dir === 'roots' && vine2QuestVisible(q)) rootRows += vine2QuestRow(q); });
+        if(rootRows){
+          hBody += v2SectionHead('roots', '根の発掘', 'font-weight:700;font-size:13px;color:var(--emerald-deep);margin:10px 0 4px;');
+          if(!vine2Collapsed('roots')) hBody += '<p class="note" style="margin-bottom:6px;">発掘の深さは今 <b>' + digDepth() + '</b> 段。根を伸ばすたびに1段ずつ深くなって、上限はないわ。</p>' + rootRows;
+        }
       }
-      /* beta.51: the root-digging repeatable gets its own
-         section once excavation is open (before that it is
-         neither shown nor startable). Frameless like the cycle
-         capstone: no load tiers, its requirement climbs with
-         its own completion count. */
-      var rootRows = '';
-      VINE_QUESTS.forEach(function(q){ if(q.kind === 'repeat' && q.dir === 'roots' && vine2QuestVisible(q)) rootRows += vine2QuestRow(q); });
-      if(rootRows){
-        h += v2SectionHead('roots', '根の発掘', 'font-weight:700;font-size:13px;color:var(--emerald-deep);margin:10px 0 4px;');
-        if(!vine2Collapsed('roots')) h += '<p class="note" style="margin-bottom:6px;">発掘の深さは今 <b>' + digDepth() + '</b> 段。根を伸ばすたびに1段ずつ深くなって、上限はないわ。</p>' + rootRows;
+      if(tab === 'once'){
+        hBody += v2SectionHead('once', '一回限りクエスト', 'font-weight:700;font-size:13px;color:var(--ink-soft);margin:12px 0 6px;');
+        if(!vine2Collapsed('once')) VINE_QUESTS.forEach(function(q){ if(q.kind === 'once' && vine2QuestState(q.id).st !== 'done' && vine2QuestVisible(q)) hBody += vine2QuestRow(q); });
       }
-      h += v2SectionHead('once', '一回限りクエスト', 'font-weight:700;font-size:13px;color:var(--ink-soft);margin:12px 0 6px;');
-      if(!vine2Collapsed('once')) VINE_QUESTS.forEach(function(q){ if(q.kind === 'once' && vine2QuestState(q.id).st !== 'done' && vine2QuestVisible(q)) h += vine2QuestRow(q); });
     }
     if(v2.evtHistory && v2.evtHistory.length){
-      h += '<div style="font-weight:700;font-size:13px;color:var(--ink-soft);margin:12px 0 6px;">最近の出来事</div>'
+      hFoot += '<div style="font-weight:700;font-size:13px;color:var(--ink-soft);margin:12px 0 6px;">最近の出来事</div>'
         + '<p class="note">' + v2.evtHistory.map(function(hx){ return hx.text; }).join('<br>') + '</p>';
     }
     var ownedSkills = VINE_SKILLS.filter(function(s3){ return sk[s3.id]; });
     if(ownedSkills.length){
-      h += '<div style="font-weight:700;font-size:13px;color:var(--ink-soft);margin:12px 0 6px;">所持スキル</div>'
+      hFoot += '<div style="font-weight:700;font-size:13px;color:var(--ink-soft);margin:12px 0 6px;">所持スキル</div>'
         + '<p class="note">' + ownedSkills.map(function(s3){ return s3.name + '（' + s3.desc + '）'; }).join(' ・ ') + '</p>';
     }
     if(v2.oqFlags && v2.oqFlags.records){
-      h += '<div style="font-weight:700;font-size:13px;color:var(--ink-soft);margin:12px 0 6px;">巡りの記録</div>'
+      hFoot += '<div style="font-weight:700;font-size:13px;color:var(--ink-soft);margin:12px 0 6px;">巡りの記録</div>'
         + '<p class="note">総延長 ' + v2NumBN(total) + ' m ・ 総成長 ' + v2NumBN(v2.growth || BN_ZERO) + ' m ・ 達成クエスト数 ' + vine2DoneCount() + ' ・ 兆しの力 ' + (v2.eventPower || 0) + ' ・ 環境の積み上げ（生産対数）+' + (Math.round((v2.envLog || 0) * 10) / 10)
         + ((vine2LayerLog('flower') + vine2LayerLog('bee') + vine2LayerLog('bird') + vine2LayerLog('seed') + vine2LayerLog('soil')) > 0 ? ' ・ 層別の積み上げ（生産対数）花 +' + (Math.round(vine2LayerLog('flower') * 1000) / 1000) + '／蜂 +' + (Math.round(vine2LayerLog('bee') * 1000) / 1000) + '／鳥 +' + (Math.round(vine2LayerLog('bird') * 1000) / 1000) + '／種 +' + (Math.round(vine2LayerLog('seed') * 1000) / 1000) + '／土壌 +' + (Math.round(vine2LayerLog('soil') * 1000) / 1000) : '')
         + ((v2.cycleTurns || 0) > 0 ? ' ・ 輪の恵み：輪は ' + v2.cycleTurns + ' 回まわり、生産対数 +' + (Math.round((v2.cycleLog || 0) * 10) / 10) : '') + '</p>';
     }
-    h += '</div>';
-    box.innerHTML = h;
+    /* alpha.126: the three parts live in persistent containers
+       inside the box; a part's innerHTML is reassigned only
+       when its string changed, so a subtab switch rebuilds the
+       quest list alone and the common parts keep their nodes. */
+    var v2HeadEl = $('vine2Head'), v2BodyEl = $('vine2TabBody'), v2FootEl = $('vine2Foot');
+    if(!v2HeadEl || !v2BodyEl || !v2FootEl){
+      box.innerHTML = '<div style="border-top:1px dashed var(--card-line);margin-top:12px;padding-top:12px;"><div id="vine2Head"></div><div id="vine2TabBody"></div><div id="vine2Foot"></div></div>';
+      v2HeadEl = $('vine2Head'); v2BodyEl = $('vine2TabBody'); v2FootEl = $('vine2Foot');
+      vine2HeadHtml = vine2BodyHtml = vine2FootHtml = null;
+    }
+    if(hHead !== vine2HeadHtml){ v2HeadEl.innerHTML = hHead; vine2HeadHtml = hHead; }
+    if(hBody !== vine2BodyHtml){ v2BodyEl.innerHTML = hBody; vine2BodyHtml = hBody; }
+    if(hFoot !== vine2FootHtml){ v2FootEl.innerHTML = hFoot; vine2FootHtml = hFoot; }
+    applyVine2Tab();
   }
   /* β verification hook (same pattern as window.__MUSE_COST__):
      lets the headless harness drive and read the vine2 system.
@@ -813,6 +1312,11 @@
        roots1's depth-priced growth grant, for the harness */
     reqOf: function(id){ var q = VINE_QUEST_BY_ID[id]; return q ? vine2ReqOf(q) : null; },
     rootsGrowth: function(depth){ return vine2RootsGrowth(depth); },
+    /* alpha.123: the plain per-tick judgement and the
+       latched saturation state behind the quest bars, for
+       the harness */
+    perTickDone: function(id){ var q = VINE_QUEST_BY_ID[id]; return q ? vine2PerTickDone(q) : false; },
+    saturated: function(id){ var q = VINE_QUEST_BY_ID[id]; return q ? vine2Saturated(q) : false; },
     quests: VINE_QUEST_BY_ID,
     questList: VINE_QUESTS,
     cycle: function(){ var v2 = vine2(); return { log: v2.cycleLog || 0, turns: v2.cycleTurns || 0 }; },

@@ -5,6 +5,16 @@
        Phase 2) — a manual tap is a BN +1. */
     state.clicks = bnAdd(state.clicks || BN_ZERO, bnFromNumber(1));
     state.stats.totalClicks = bnAdd(state.stats.totalClicks || BN_ZERO, bnFromNumber(1));
+    /* alpha.107: stats.manualClicks counts ONLY the player's own
+       taps. doClick is the single entry for them — its only callers
+       are the frame's pointerdown and keydown (Enter / Space)
+       handlers below, i.e. real input events; nothing in the game
+       calls it programmatically. The bee auto-tap (19-bees.js) and
+       the offline settlement (36-offline.js) pay into clicks /
+       totalClicks arithmetically and never pass through here, so
+       they can never reach this counter. It is a plain counter:
+       no achievement, production or other calculation reads it. */
+    state.stats.manualClicks = bnAdd(state.stats.manualClicks || BN_ZERO, bnFromNumber(1));
     /* taps shorten the garden fruit timer (1 tap = 1 second) and,
        by the very same rule, the maturation timer of every株
        still maturing AND the ripening timer of every株 already

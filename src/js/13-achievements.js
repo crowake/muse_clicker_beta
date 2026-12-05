@@ -87,6 +87,10 @@
     $('achTabCnt').textContent = n + '/' + ACHS.length;
     var ath = $('achTotalHelp'); if(ath) ath.textContent = ACHS.length;
     $('achBigBar').style.width = (n / ACHS.length * 100).toFixed(1) + '%';
+    /* alpha.115: at full completion the big bar wears the shared
+       done look (all gold, stripe flow stopped) — a class toggle
+       only; the count and width above are untouched */
+    $('achBigBar').parentNode.classList.toggle('pbar-done', n >= ACHS.length);
     var sums = achBonusSummary();
     $('achSummary').innerHTML = '達成 <b>' + n + ' / ' + ACHS.length + '</b>　実績ボーナス合計： 全生産 <b>+' + sums.all + '%</b> ／ タップ <b>+' + sums.click + '%</b> ／ 自動 <b>+' + sums.auto + '%</b> ／ 花 <b>+' + sums.flower + '%</b>' + (sums.log ? ' ／ 全生産の対数 <b>+' + sums.log + '</b>（原初の核実績：全生産 ×10<sup>' + sums.log + '</sup>）' : '') + '<br>実績は自然転輪しても消えない、森の年輪みたいなものよ。';
     var sub = $('achSubtabs');

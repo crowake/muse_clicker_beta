@@ -39,7 +39,12 @@
   .ach-summary{font-size:13px;color:var(--ink-soft);line-height:1.7;margin-bottom:6px;}
   .ach-summary b{color:var(--emerald-deep);}
   .bigbar{height:12px;border-radius:999px;background:var(--track);overflow:hidden;margin:6px 0 14px;}
-  .bigbar > div{height:100%;background:linear-gradient(90deg,var(--emerald),var(--gold-bright));border-radius:999px;transition:width .4s ease;}
+  /* alpha.115: the fill clips the shared stripe overlay (the
+     ::after rule lives with .pbar in 01-base.css); the done state
+     is all gold with the flow stopped, like .pbar-done. */
+  .bigbar > div{height:100%;background:linear-gradient(90deg,var(--emerald),var(--gold-bright));border-radius:999px;transition:width .4s ease;position:relative;overflow:hidden;}
+  .bigbar.pbar-done > div{background:linear-gradient(90deg,var(--gold),var(--gold-bright));}
+  .bigbar.pbar-done > div::after{animation:none;}
   .ach-list{display:flex;flex-direction:column;gap:8px;}
   .ach{display:flex;gap:12px;align-items:center;border:1px solid var(--card-line);border-radius:12px;padding:10px 12px;background:var(--bg);}
   .ach .medal{flex:0 0 36px;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;background:var(--track);color:var(--ink-soft);}
@@ -50,6 +55,9 @@
   .ach .abonus{font-size:12px;color:var(--gold);font-weight:700;}
   .ach.locked{opacity:.62;}
   .ach .abar{height:7px;border-radius:999px;background:var(--track);overflow:hidden;margin-top:6px;}
-  .ach .abar > div{height:100%;background:var(--emerald);border-radius:999px;}
+  /* alpha.115: position/clip for the shared stripe overlay
+     (01-base.css); an unlocked achievement shows no bar at all,
+     so .abar has no done state. */
+  .ach .abar > div{height:100%;background:var(--emerald);border-radius:999px;position:relative;overflow:hidden;}
   .ach .aprog{font-size:11.5px;color:var(--ink-soft);margin-top:3px;font-variant-numeric:tabular-nums;}
 

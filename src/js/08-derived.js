@@ -135,6 +135,9 @@
       if(state.primal.m_exp1) e += 0.008;
       if(state.primal.m_exp2) e += 0.015;
       if(state.primal.m_exp3) e += 0.02;
+      /* alpha.98: the breeding direction's hub （混ざり合う庭）
+         joins the same aggregate (placeholder value). */
+      if(state.primal.br_hub) e += 0.01;
     }
     return e;
   }

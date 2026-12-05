@@ -76,6 +76,11 @@ if ('serviceWorker' in navigator) {
         <div class="shop">
           <h2>果実園<button class="helpbtn" type="button" data-help="help-fruit" aria-label="果実と種のヘルプ">？</button></h2>
           <p class="note">株は成熟してから15分ごとに実を実らせるわ。収穫と植え付けはここでできるの。詳しくはヘルプへ。</p>
+          <div class="subtabs" id="fruitSubtabs" aria-label="果実園の切り替え">
+            <button type="button" data-fruittab="plots">区画</button>
+            <button type="button" data-fruittab="stock">所持種</button>
+            <button type="button" data-fruittab="passive">パッシブ</button>
+          </div>
           <div id="fruitPaneSlot"></div>
           <div class="garden-manage" id="gardenManage"></div>
         </div>
@@ -85,6 +90,14 @@ if ('serviceWorker' in navigator) {
       <div class="drawer-pane" id="pane-asc" data-title="自然転輪"></div>
     </div>
   </aside>
+  <!-- alpha.112: the menu's second row. A drawer pane may declare
+       a subtab bar (PANEL_SUBTABS in 33-panels); the declared bar
+       is moved into this strip at startup, and the strip folds
+       out of the taskbar stack — directly above the first row —
+       exactly while that pane is open, folding away with it. -->
+  <div class="subtaskbar" id="subtaskbar" aria-hidden="true">
+    <div class="subtaskbar-inner" id="subtaskbarInner"></div>
+  </div>
   <nav class="taskbar" id="taskbar" aria-label="メニュー">
     <div class="taskbar-inner">
       <button type="button" class="task-btn" data-panel="shop" id="taskShop" aria-haspopup="true" aria-expanded="false">購入<span class="newcnt" id="newsCntShop"></span></button>
@@ -159,6 +172,10 @@ if ('serviceWorker' in navigator) {
       </nav>
 
       <div class="tabpage" id="page-shop">
+        <div class="subtabs" id="shopSubtabs" aria-label="購入の切り替え">
+          <button type="button" data-shoptab="upg">通常強化</button>
+          <button type="button" data-shoptab="once">恵み</button>
+        </div>
         <div class="shop" id="shopUpgrades">
           <h2>森の恵み（通常強化）<button class="helpbtn" type="button" data-help="help-upgrades" aria-label="通常強化のヘルプ">？</button></h2>
           <p class="note">集めた「花のしずく」で何度でも育てられるわ。詳しくはヘルプへ。</p>
@@ -178,39 +195,37 @@ if ('serviceWorker' in navigator) {
           <p class="note" id="beeSummary" style="margin-bottom:6px;"></p>
           <p class="note" id="beeBoostInfo" style="margin-bottom:6px;"></p>
           <p class="note" id="beeLifeInfo" style="margin-bottom:10px;"></p>
-          <div class="bee-bar" aria-hidden="true"><div id="beeBar_gather" style="background:#c9a227;"></div><div id="beeBar_pollinate" style="background:#e58bb1;"></div><div id="beeBar_auto" style="background:#5b8fd6;"></div></div>
+          <!-- alpha.124: the bee composition bar is a ratio bar (the jobs' current shares), not a progress bar — plain, no stripe flow -->
+          <div class="pbar pbar-plain" aria-hidden="true"><div id="beeBar_gather" style="background:#c9a227;"></div><div id="beeBar_pollinate" style="background:#e58bb1;"></div><div id="beeBar_auto" style="background:#5b8fd6;"></div></div>
           <div id="beeJobs">
             <div class="setrow">
-              <div><div class="sname">採蜜 <span id="beePct_gather">0</span>%（<span id="beeN_gather">0</span> 匹）</div><div class="sdesc">花を訪れて蜂蜜を集める仕事。蜂蜜は「捧げる」ことで力になる。</div></div>
+              <div><div class="sname">採蜜 重み <span id="beeW_gather">0</span>（実効 <span id="beeShare_gather">0</span>%・<span id="beeN_gather">0</span> 匹）</div><div class="sdesc">花を訪れて蜂蜜を集める仕事。蜂蜜は「捧げる」ことで力になる。</div></div>
               <div class="seg">
-                <button type="button" data-job="gather" data-act="min">min</button>
+                <button type="button" data-job="gather" data-act="zero">0</button>
                 <button type="button" data-job="gather" data-act="-10">−10</button>
                 <button type="button" data-job="gather" data-act="-1">−1</button>
                 <button type="button" data-job="gather" data-act="1">＋1</button>
                 <button type="button" data-job="gather" data-act="10">＋10</button>
-                <button type="button" data-job="gather" data-act="max">max</button>
               </div>
             </div>
             <div class="setrow">
-              <div><div class="sname">受粉 <span id="beePct_pollinate">0</span>%（<span id="beeN_pollinate">0</span> 匹）</div><div class="sdesc">花を受粉させて「受粉した花」にする仕事。蓄えは生産を押し上げ、果実園の実りにもなる。</div></div>
+              <div><div class="sname">受粉 重み <span id="beeW_pollinate">0</span>（実効 <span id="beeShare_pollinate">0</span>%・<span id="beeN_pollinate">0</span> 匹）</div><div class="sdesc">花を受粉させて「受粉した花」にする仕事。蓄えは生産を押し上げ、果実園の実りにもなる。</div></div>
               <div class="seg">
-                <button type="button" data-job="pollinate" data-act="min">min</button>
+                <button type="button" data-job="pollinate" data-act="zero">0</button>
                 <button type="button" data-job="pollinate" data-act="-10">−10</button>
                 <button type="button" data-job="pollinate" data-act="-1">−1</button>
                 <button type="button" data-job="pollinate" data-act="1">＋1</button>
                 <button type="button" data-job="pollinate" data-act="10">＋10</button>
-                <button type="button" data-job="pollinate" data-act="max">max</button>
               </div>
             </div>
             <div class="setrow">
-              <div><div class="sname">オートクリック <span id="beePct_auto">0</span>%（<span id="beeN_auto">0</span> 匹）</div><div class="sdesc">割り振った蜂が水晶玉を自動でタップしてくれる仕事。蜂が増えるのは仕事ではなく、花に集まる自然な増え方になった。</div></div>
+              <div><div class="sname">オートクリック 重み <span id="beeW_auto">0</span>（実効 <span id="beeShare_auto">0</span>%・<span id="beeN_auto">0</span> 匹）</div><div class="sdesc">割り振った蜂が水晶玉を自動でタップしてくれる仕事。蜂が増えるのは仕事ではなく、花に集まる自然な増え方になった。</div></div>
               <div class="seg">
-                <button type="button" data-job="auto" data-act="min">min</button>
+                <button type="button" data-job="auto" data-act="zero">0</button>
                 <button type="button" data-job="auto" data-act="-10">−10</button>
                 <button type="button" data-job="auto" data-act="-1">−1</button>
                 <button type="button" data-job="auto" data-act="1">＋1</button>
                 <button type="button" data-job="auto" data-act="10">＋10</button>
-                <button type="button" data-job="auto" data-act="max">max</button>
               </div>
             </div>
           </div>
@@ -225,24 +240,39 @@ if ('serviceWorker' in navigator) {
         </div>
         <div class="shop" id="soilCard" style="display:none;">
           <h2>土壌<button class="helpbtn" type="button" data-help="help-soil" aria-label="土壌のヘルプ">？</button><span class="newtag" id="soilNew" style="display:none;">新規</span></h2>
-          <div id="digBox" style="display:none;">
-            <h3 style="font-family:'Kaisei Decol',serif;font-size:16px;margin:2px 0 6px;color:var(--emerald-deep);">発掘（根の調査）<button class="helpbtn" type="button" data-help="help-dig" aria-label="発掘と装備のヘルプ">？</button></h3>
-            <div id="digBody"></div>
+          <div class="subtabs" id="soilSubtabs" aria-label="土壌の切り替え">
+            <button type="button" data-soiltab="soil">土壌</button>
+            <button type="button" data-soiltab="dig">発掘</button>
+            <button type="button" data-soiltab="equip">装備</button>
           </div>
-          <div id="equipBox" style="display:none;">
-            <h3 style="font-family:'Kaisei Decol',serif;font-size:16px;margin:14px 0 6px;color:var(--emerald-deep);">装備</h3>
-            <div id="equipBody"></div>
+          <div id="soilSecSoil">
+            <p class="note" data-named>土は時間そのもので育つわ（タップでも生産でも早められない）。詳しくはヘルプへ。</p>
+            <p class="note" id="soilSummary" style="margin-bottom:6px;"></p>
+            <div class="pbar" aria-hidden="true"><div id="soilBar" style="background:#8a6d3b;"></div></div>
+            <p class="note" id="soilBoostInfo" style="margin-bottom:0;"></p>
           </div>
-          <p class="note" data-named>土は時間そのもので育つわ（タップでも生産でも早められない）。詳しくはヘルプへ。</p>
-          <p class="note" id="soilSummary" style="margin-bottom:6px;"></p>
-          <div class="bee-bar" aria-hidden="true"><div id="soilBar" style="background:#8a6d3b;"></div></div>
-          <p class="note" id="soilBoostInfo" style="margin-bottom:0;"></p>
+          <div id="soilSecDig">
+            <div id="digBox" style="display:none;">
+              <h3 style="font-family:'Kaisei Decol',serif;font-size:16px;margin:2px 0 6px;color:var(--emerald-deep);">発掘（根の調査）<button class="helpbtn" type="button" data-help="help-dig" aria-label="発掘と装備のヘルプ">？</button></h3>
+              <div id="digBody"></div>
+            </div>
+          </div>
+          <div id="soilSecEquip">
+            <div id="equipBox" style="display:none;">
+              <h3 style="font-family:'Kaisei Decol',serif;font-size:16px;margin:14px 0 6px;color:var(--emerald-deep);">装備</h3>
+              <div id="equipBody"></div>
+            </div>
+          </div>
         </div>
         <div class="shop" id="birdCard" style="display:none;">
           <h2>鳥たち<button class="helpbtn" type="button" data-help="help-bird" aria-label="鳥たちのヘルプ">？</button><span class="newtag" id="birdNew" style="display:none;">新規</span></h2>
           <p class="note">鳥は果実の種を遠くへ運び、遠方の株を植えるわ。詳しくはヘルプへ。</p>
           <p class="note" id="birdSummary" style="margin-bottom:6px;"></p>
           <p class="note" id="birdBoostInfo" style="margin-bottom:0;"></p>
+          <div class="subtabs" id="birdSubtabs" aria-label="鳥たちの切り替え">
+            <button type="button" data-birdtab="work">ワーク</button>
+            <button type="button" data-birdtab="breed">品種改良</button>
+          </div>
           <div class="bird-phase" id="birdJobsBox">
             <h3>鳥たち一人ひとり</h3>
             <p class="note" style="margin-bottom:6px;">鳥は1羽につき、1つの仕事だけを任せられるわ。詳しくはヘルプへ。</p>
@@ -267,6 +297,11 @@ if ('serviceWorker' in navigator) {
           <p class="note">蔦は時間とともに伸び、伸びた長さが「本数」になるわ。詳しくはヘルプへ。</p>
           <p class="note" id="vineSummary" style="margin-bottom:6px;"></p>
           <p class="note" id="vineBoostInfo" style="margin-bottom:0;"></p>
+          <div class="subtabs" id="vine2Subtabs" aria-label="巡る蔦の切り替え">
+            <button type="button" data-v2tab="main">メイン</button>
+            <button type="button" data-v2tab="repeat">繰り返し</button>
+            <button type="button" data-v2tab="once">一回限り</button>
+          </div>
           <div id="vine2Box" style="display:none;"></div>
         </div>
         <div class="shop" id="shopOnce">
@@ -680,7 +715,7 @@ if ('serviceWorker' in navigator) {
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">仕事の配分</button>
               <div class="help-word-body">
-                <p class="note"><b>仕事の配分</b>：配分は<b>割合（合計100%）</b>で決めるの。蜂が何匹に増えても、割合のまま自動で按分されるから、個数を数え直す手間はないわ。各仕事には <b>max</b>（その仕事に全振り）と <b>min</b>（0にする）のボタンもあるの。仕事は3つ。<b>採蜜</b>は花を訪れて蜂蜜を集め、<b>受粉</b>は花を「受粉した花」に変え、<b>オートクリック</b>は割り振った蜂が水晶玉を自動でタップしてくれる（1タップの実りがそのまま入って、蔦も少し伸びるわ）。採蜜と受粉は咲いた花を訪ねることで進むから、咲いた花が多いほど仕事量も増える。運ではなく、蓄積と配分で必ず進む仕組みよ。</p>
+                <p class="note"><b>仕事の配分</b>：配分は<b>重み</b>で決めるの（巡る蔦のクエストと同じ方式）。各仕事に重みを付けると、蜂の頭数は重みの割合で自動で按分されるから、蜂が何匹に増えても個数を数え直す手間はないわ。重みは1つ変えても他の仕事の重みには触れないし、合計を100に合わせる必要もないの。各仕事の行には、重みから割り出される<b>実効の割合</b>と実際の匹数が表示されるわ。<b>重み0</b>の仕事には1匹も配られず、全部の重みを0にすると蜂はどの仕事にも就かないの。仕事は3つ。<b>採蜜</b>は花を訪れて蜂蜜を集め、<b>受粉</b>は花を「受粉した花」に変え、<b>オートクリック</b>は割り振った蜂が水晶玉を自動でタップしてくれる（1タップの実りがそのまま入って、蔦も少し伸びるわ）。採蜜と受粉は咲いた花を訪ねることで進むから、咲いた花が多いほど仕事量も増える。運ではなく、蓄積と配分で必ず進む仕組みよ。</p>
               </div>
             </div>
             <div class="help-word">
@@ -786,7 +821,7 @@ if ('serviceWorker' in navigator) {
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">所持品の見方とフィルター</button>
               <div class="help-word-body">
-                <p class="note">所持品は<b>グリッド／リスト</b>を切り替えて眺められるわ。アイテムをタップすると<b>詳細</b>が開いて、装備・分解・リロール・保護は全部そこで行うの。物が増えてきたら<b>表示フィルター</b>で絞り込むといいわ——レア度と種別は複数選べて（選んだどれか）、レベルは「○以上／○以下」、効果は「その性能を○個以上含む物」という条件で探せて、複数種を指定した時は「すべて含む（AND）」と「どれか1種でよい（OR）」を切り替えられるの。どのフィルターにも<b>極性</b>があって、対象を「条件に合う物」にするか「条件に合わない物」にするかを切り替えられるわ——自動分解では「合う物だけ残して、他を分解する」という使い方になるの。条件を何も有効にしていないフィルターは、どちらの極性でも働かないわよ。絞り込みはクリアボタンでいつでも全部外せるわ。</p>
+                <p class="note">所持品は<b>グリッド／リスト</b>を切り替えて眺められるわ。アイテムをタップすると<b>詳細</b>が開いて、装備・分解・リロール・保護は全部そこで行うの。物が増えてきたら<b>表示フィルター</b>で絞り込むといいわ——レア度と種別は複数選べて（選んだどれか）、レベルは「○以上／○以下」、効果は「その性能を○個以上含む物」という条件で探せて、複数種を指定した時は「すべて含む（AND）」と「どれか1種でよい（OR）」を切り替えられるの。どのフィルターでも、対象を「条件に合う物」にするか「条件に合わない物」にするかを切り替えられるわ——自動分解では「合う物だけ残して、他を分解する」という使い方になるの。条件を何も有効にしていないフィルターは、対象がどちらでも働かないわよ。絞り込みはクリアボタンでいつでも全部外せるわ。</p>
               </div>
             </div>
             <div class="help-word">
@@ -998,7 +1033,7 @@ if ('serviceWorker' in navigator) {
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">設定で変えられること</button>
               <div class="help-word-body">
-                <p class="note">数値表記（和風単位／指数表記）、効果音、花びら演出は設定タブで切り替えられるわ。プレイヤー名はミューの呼びかけに反映されるの。</p>
+                <p class="note">数値表記（和風単位／指数表記／ミリオン／アルファベット）、効果音、花びら演出は設定タブで切り替えられるわ。プレイヤー名はミューの呼びかけに反映されるの。</p>
               </div>
             </div>
             <div class="help-word">
@@ -1032,6 +1067,8 @@ if ('serviceWorker' in navigator) {
             <div class="seg">
               <button type="button" id="notationJa">和風単位</button>
               <button type="button" id="notationSci">指数表記</button>
+              <button type="button" id="notationTrion">ミリオン</button>
+              <button type="button" id="notationAbc">アルファベット</button>
             </div>
           </div>
           <div class="setrow">
@@ -1046,6 +1083,14 @@ if ('serviceWorker' in navigator) {
             <div class="seg">
               <button type="button" id="fxOn">オン</button>
               <button type="button" id="fxOff">オフ</button>
+            </div>
+          </div>
+          <div class="setrow">
+            <div><div class="sname">花の密度</div><div class="sdesc">トップ画面に咲く花の量。花の群生が苦手なときは、控えめや「なし」にしてね。</div></div>
+            <div class="seg">
+              <button type="button" id="flowerDensityNormal">通常</button>
+              <button type="button" id="flowerDensityLow">控えめ</button>
+              <button type="button" id="flowerDensityNone">なし</button>
             </div>
           </div>
           <div class="setrow">
@@ -1118,7 +1163,7 @@ if ('serviceWorker' in navigator) {
 <!-- ALPHA-CHEAT:BEGIN -->
 <!-- ALPHA-CHEAT:END -->
 <!-- LINE-BUILDVER:BEGIN -->
-        <p class="build-ver" id="buildVer">森のミューズ クリッカー β v3.6.6-beta.94</p>
+        <p class="build-ver" id="buildVer">森のミューズ クリッカー β v3.6.6-beta.95</p>
 <!-- LINE-BUILDVER:END -->
       </div>
     </section>
@@ -1183,9 +1228,11 @@ if ('serviceWorker' in navigator) {
   </div>
   <div class="tree-view" id="ptreeView">
     <div class="tree-world ptree-world" id="ptreeWorld">
-      <svg class="tlinks" id="ptreeLinks" viewBox="0 0 1200 2920" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <canvas class="ptree-ghost" id="ptreeGhost" width="750" height="750" aria-hidden="true"></canvas>
+      <svg class="tlinks" id="ptreeLinks" viewBox="0 0 3000 3000" preserveAspectRatio="none" aria-hidden="true"></svg>
       <div class="ptree-fog" id="ptreeFog"></div>
       <div id="ptreeNodes"></div>
+      <div class="ptree-aura" id="ptreeAura"></div>
     </div>
   </div>
   <div class="tree-detail" id="ptreeDetail">
@@ -1199,6 +1246,16 @@ if ('serviceWorker' in navigator) {
     <p class="td-desc" id="ptdDesc"></p>
     <p class="td-req" id="ptdReq"></p>
     <button class="btn primary td-buy" id="ptreeBuyBtn" type="button">解放する</button>
+  </div>
+</div>
+
+<div class="calc-wrap" id="offlineCalc" role="status" aria-label="オフライン計算中">
+  <div class="calc-box">
+    <div class="calc-crystal" aria-hidden="true">
+      <div class="calc-orb"></div>
+      <div class="calc-shadow"></div>
+    </div>
+    <p class="calc-text">精霊たちが、留守の間の巡りを数えているわ。<br>少しだけ待ってね。</p>
   </div>
 </div>
 
@@ -1249,6 +1306,7 @@ if ('serviceWorker' in navigator) {
 </div>
 
 <div id="capDark" aria-hidden="true"></div>
+<canvas id="capFog" aria-hidden="true"></canvas>
 
 <div class="modal-wrap" id="storyModal" role="dialog" aria-modal="true" aria-labelledby="storyTitle">
   <div class="modal">

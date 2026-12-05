@@ -48,6 +48,7 @@
     rfFlowerClear();
     rfResetSprites();
     rfStampBudget = 0;
+    bloomGroves = null; /* alpha.94: the next forest re-seeds its groves */
   }
   function addLeaf(x, y){
     /* beta.74: a leaf sprite in the stamp's own art (the sprite
@@ -56,20 +57,56 @@
        extra leaf the growth point used to pop in the SVG era. */
     rfSpawnLeaf(x, y, 13 + Math.random()*7, Math.random()*Math.PI*2);
   }
+  /* alpha.94: bloom groves. Flowers used to land wherever the
+     tendril tip happened to be, which over a long session tiles
+     the whole frame evenly — and a uniform field of small
+     identical blooms is exactly the cluster pattern the
+     mitigation is about. Instead, most blooms are drawn to one
+     of a handful of loose groves (centre-heavy scatter around a
+     grove heart), so the field grows clearings and thickets;
+     a grove heart very occasionally wanders off, so the meadow
+     slowly migrates instead of matting into a fixed pattern.
+     Painting only (P5): bloomAt's counters and supply never see
+     the moved position. */
+  var bloomGroves = null;
+  function newBloomGrove(){
+    return { x: 45 + Math.random() * (W - 90), y: 45 + Math.random() * (H - 90), r: 55 + Math.random() * 40 };
+  }
+  function seedBloomGroves(){
+    bloomGroves = [];
+    for(var i = 0; i < 6; i++) bloomGroves.push(newBloomGrove());
+  }
+  function bloomGauss(){ return (Math.random() + Math.random() + Math.random()) / 1.5 - 1; }
+  function bloomGrovePoint(){
+    var g = bloomGroves[Math.floor(Math.random() * bloomGroves.length)];
+    return {
+      x: Math.max(12, Math.min(W - 12, g.x + bloomGauss() * g.r * 0.62)),
+      y: Math.max(12, Math.min(H - 12, g.y + bloomGauss() * g.r * 0.62))
+    };
+  }
   function addFlower(x, y, big){
     /* beta.74: the flower is a framework sprite with a lifecycle
-       (bud -> half-open -> full bloom, then it dances). The old
-       SVG flower picked its colours from flowerPalette per bloom;
-       the sprite has one baked colourway — the palette variety
-       is the known cost of the pilot (plan §6 item 4, undecided).
+       (bud -> half-open -> full bloom, then it dances); alpha.94
+       restored the per-bloom colourway on the framework side
+       (rfPickPal / rfBuildFlowerVariants in 12a).
        Size keeps the old formula's r, scaled to the sprite art.
        beta.76: the scale went 3.2 -> 2.2 (beta.74) -> 1.6 — on a
        deep save the solid blossoms carpeted the portrait (あけ's
        call, 2026-12-02); at 1.6 a bloom reads as an accent in
-       the foliage instead of a tile in a mat. The density side
-       of the same fix lives in rfBakeSprite (flower canvas). */
+       the foliage instead of a tile in a mat. alpha.94 widens
+       the scale per bloom (x0.72..x1.47) so the standing crop
+       stops reading as a uniform dot grid, and moves most
+       landings into the bloom groves above. The density side
+       lives in rfBakeSprite (flower canvas fade cadence) and
+       the flowerDensity setting; at 'none' nothing is painted
+       at all — the vine ground stays. */
+    if(typeof flowerDensity === 'function' && flowerDensity() === 'none') return;
+    if(!bloomGroves) seedBloomGroves();
+    if(Math.random() < 0.012) bloomGroves[Math.floor(Math.random() * bloomGroves.length)] = newBloomGrove();
+    var px = x, py = y;
+    if(Math.random() < 0.84){ var p = bloomGrovePoint(); px = p.x; py = p.y; }
     var r = (big ? 13 : 9) + Math.random()*3;
-    rfSpawnFlower(x, y, r * 1.6);
+    rfSpawnFlower(px, py, r * 1.6 * (0.72 + Math.random() * 0.75));
   }
   var sinceFlower = 0;
   /* Ceiling hold: until the primal discovery is made （原初の恵み

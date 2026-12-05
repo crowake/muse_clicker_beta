@@ -70,7 +70,14 @@
      so nothing hidden is ever named here. The panels keep their
      original DOM and behaviour; init moves them into the drawer
      panes (see the taskbar script section). */
-  :root{ --taskbar-h: calc(62px + env(safe-area-inset-bottom)); }
+  /* alpha.124: --taskbar-h below is only the pre-JS estimate for
+     the first paint. The taskbar's real height is content-made
+     (padding + font line-height) and varies by device; the
+     panels script measures the bar itself and rewrites this
+     var with the measured px (see syncTaskbarHeight in
+     33-panels), so the drawer / backdrop / subtaskbar bottoms
+     track the real bar instead of this guess. */
+  :root{ --taskbar-h: calc(62px + env(safe-area-inset-bottom)); --subtab-h: 54px; }
   body{ padding-bottom: calc(var(--taskbar-h) + 14px); }
   .taskbar{position:fixed;left:0;right:0;bottom:0;z-index:96;background:var(--card);border-top:1px solid var(--card-line);box-shadow:0 -8px 24px rgba(29,92,56,.14);padding:8px 10px calc(8px + env(safe-area-inset-bottom));}
   .taskbar-inner{max-width:1060px;margin:0 auto;display:flex;gap:6px;}
@@ -81,6 +88,28 @@
   .task-btn .newcnt.on{display:inline-block;}
   .task-btn.active .newcnt{background:#fff;color:#b03a2e;}
   @media (max-width:430px){ .task-btn{font-size:12px;padding:10px 2px;} }
+  /* alpha.112: the menu's second row — a strip of the taskbar
+     stack itself, parked directly above the first row. A drawer
+     pane may declare a subtab bar (PANEL_SUBTABS in 33-panels);
+     the strip is shown exactly while such a pane is open and
+     folds back down behind the taskbar when it closes, using
+     the drawer's own transition spec, so the second row opens
+     and closes WITH the first row's panel instead of being
+     toggled on its own (the alpha.109 drawer foot, a strip
+     inside the drawer with its own display toggle, is gone).
+     Its buttons speak the task buttons' language: full-width
+     flex cells, the same active colours. While the strip is up
+     it overlays the drawer's bottom edge, so the drawer body
+     grows matching bottom padding (see .has-subtabs below) and
+     no row can hide underneath it. */
+  .subtaskbar{position:fixed;left:0;right:0;bottom:var(--taskbar-h);z-index:95;height:var(--subtab-h);background:var(--card);border-top:1px solid var(--card-line);box-shadow:0 -8px 24px rgba(29,92,56,.14);transform:translateY(100%);visibility:hidden;pointer-events:none;transition:transform .28s cubic-bezier(.32,.72,.24,1),visibility 0s linear .28s;}
+  .subtaskbar.open{transform:translateY(0);visibility:visible;pointer-events:auto;transition:transform .28s cubic-bezier(.32,.72,.24,1),visibility 0s;}
+  .subtaskbar-inner{max-width:1060px;margin:0 auto;height:100%;display:flex;align-items:center;padding:0 10px;}
+  .subtaskbar .subtabs{display:flex;gap:6px;flex:1 1 auto;flex-wrap:nowrap;margin:0;}
+  .subtaskbar .subtabs button{font-family:inherit;flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;padding:11px 4px;border-radius:10px;border:1px solid var(--card-line);background:var(--bg);color:var(--ink);font-size:13.5px;font-weight:700;cursor:pointer;white-space:nowrap;letter-spacing:.02em;}
+  .subtaskbar .subtabs button:active{background:var(--bg-deep);}
+  .subtaskbar .subtabs button.active{background:var(--emerald);color:#fff;border-color:var(--emerald);}
+  @media (max-width:430px){ .subtaskbar .subtabs button{font-size:12px;padding:10px 2px;} }
   .drawer-backdrop{position:fixed;left:0;right:0;top:0;bottom:var(--taskbar-h);z-index:89;background:rgba(8,25,14,.48);opacity:0;pointer-events:none;transition:opacity .25s ease;}
   .drawer-backdrop.open{opacity:1;pointer-events:auto;}
   .panel-drawer{position:fixed;top:0;right:0;bottom:var(--taskbar-h);z-index:90;width:min(620px,96vw);display:flex;flex-direction:column;background:var(--card);border-left:1px solid var(--card-line);box-shadow:-18px 0 44px rgba(0,0,0,.28);transform:translateX(105%);visibility:hidden;pointer-events:none;transition:transform .28s cubic-bezier(.32,.72,.24,1),visibility 0s linear .28s;}
@@ -89,7 +118,12 @@
   .panel-drawer .drawer-title{flex:1;font-family:"Kaisei Decol",serif;font-size:20px;font-weight:700;color:var(--emerald-deep);}
   .panel-drawer .drawer-close{font-family:inherit;flex:0 0 auto;width:38px;height:38px;border-radius:50%;border:1px solid var(--card-line);background:var(--bg);color:var(--ink);font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;}
   .panel-drawer .drawer-close:active{background:var(--emerald);color:#fff;border-color:var(--emerald);}
-  .panel-drawer .drawer-body{flex:1;overflow-y:auto;padding:16px 16px 22px;-webkit-overflow-scrolling:touch;}
+  .panel-drawer .drawer-body{flex:1;overflow-y:auto;padding:16px 16px 22px;-webkit-overflow-scrolling:touch;transition:padding-bottom .28s cubic-bezier(.32,.72,.24,1);}
+  /* alpha.112: while the subtaskbar (the menu's second row) is
+     up it overlays the drawer's bottom edge; the open pane's
+     body grows the strip's height in bottom padding so its
+     last rows can always scroll clear of the strip. */
+  .panel-drawer.has-subtabs .drawer-body{padding-bottom:calc(22px + var(--subtab-h));}
   .drawer-pane{display:none;flex-direction:column;gap:18px;}
   .drawer-pane.active{display:flex;}
   .drawer-pane .fruit-box{max-width:none;margin-top:0;}
@@ -100,7 +134,7 @@
   @media (prefers-color-scheme: dark){ .line-banner .line-tag{background:#d97b3f;} .line-banner b{color:#eda26a;} .line-mark{color:#eda26a;} }
 
   @media (prefers-reduced-motion: reduce){
-    .drawer-backdrop,.panel-drawer{transition:none;}
+    .drawer-backdrop,.panel-drawer,.subtaskbar,.panel-drawer .drawer-body{transition:none;}
   }
   .tabs{display:flex;gap:6px;flex-wrap:wrap;}
   .tabs button{font-family:inherit;font-size:14px;font-weight:700;padding:9px 16px;border-radius:999px;border:1px solid var(--card-line);background:var(--card);color:var(--ink-soft);cursor:pointer;}

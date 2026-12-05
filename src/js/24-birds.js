@@ -35,7 +35,11 @@
     if(!state.bird || !state.bird.groves) return 0;
     return state.bird.groves.filter(function(g){ return g.u > now; }).length;
   }
-  function birdCap(){ return BIRD_BASE_CAP + totalPlants(Date.now()) * BIRD_CAP_PER_PLANT; }
+  function birdCap(){
+    /* alpha.98: the bird direction's fan node 鳥の林 (bd_f1) adds
+       a flat +20 to the cap (placeholder value). */
+    return BIRD_BASE_CAP + totalPlants(Date.now()) * BIRD_CAP_PER_PLANT + ((state.primal && state.primal.bd_f1) ? 20 : 0);
+  }
   function birdGrow(dt){
     var b = state.bird;
     if(!b) return;
@@ -152,6 +156,61 @@
       sayPriority('聞こえる、{PlayerName}？ 果実の実りに誘われて、鳥たちが森へ集まってきたわ。種を遠くへ運んでくれるの——果実園の実りが、森の外へ広がっていくわ。');
     }
   }
+  /* alpha.97: the summary's gathering phrase ("・鳥は実りに誘われて
+     自動で集まっているわ") used to switch on floor(birds) < birdCap()
+     directly — the same bare-threshold shape the bee summary had
+     before alpha.95. Bird count and capacity (set by the growing
+     stock) both move constantly, so a flock riding the boundary
+     would make the sentence flicker in and out. The switch now has
+     the same deadband latch as the bees: the phrase hides only when
+     the flock actually reaches the cap, and once hidden it does not
+     return until the flock falls clearly below the cap (under
+     BIRD_PHRASE_HYST_RATIO of it). Runtime-only latch — never
+     written to the save; on load it starts unjudged and the first
+     render applies the old plain condition. */
+  var BIRD_PHRASE_HYST_RATIO = 0.98;
+  var birdPhraseGathering = null;
+  function birdPhraseIsGathering(birdsFloor, cap){
+    if(!(cap > 0)){ birdPhraseGathering = false; return false; }
+    if(birdPhraseGathering === null){ birdPhraseGathering = birdsFloor < cap; return birdPhraseGathering; }
+    if(birdPhraseGathering){ if(birdsFloor >= cap) birdPhraseGathering = false; }
+    else if(birdsFloor < cap * BIRD_PHRASE_HYST_RATIO) birdPhraseGathering = true;
+    return birdPhraseGathering;
+  }
+  /* alpha.127: the bird pane's subtabs （ワーク／品種改良）,
+     declared in PANEL_SUBTABS (33-panels) and persisted as
+     the settings key birdTab — the shopTab pattern. The
+     selection only flips which of the two standing boxes
+     (birdJobsBox / breedBox) is shown; the pane's summary
+     lines above them (birdSummary — with the alpha.97
+     hysteresis phrase — and birdBoostInfo) are the common
+     header and stay outside the tabs. Both lists keep
+     rendering underneath exactly as before, so work done
+     while its tab is hidden is already reflected when the
+     player switches over. */
+  function birdTabNow(){ return state.settings.birdTab === 'breed' ? 'breed' : 'work'; }
+  function applyBirdTab(){
+    var t = birdTabNow();
+    var jobs = $('birdJobsBox'), breed = $('breedBox'), bar = $('birdSubtabs');
+    if(jobs) jobs.style.display = (t === 'work') ? '' : 'none';
+    if(breed) breed.style.display = (t === 'breed') ? '' : 'none';
+    if(bar) bar.querySelectorAll('button[data-birdtab]').forEach(function(b){
+      var on = b.getAttribute('data-birdtab') === t;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  (function initBirdSubtabs(){
+    var bar = $('birdSubtabs');
+    if(!bar) return;
+    bar.querySelectorAll('button[data-birdtab]').forEach(function(b){
+      b.addEventListener('click', function(){
+        setSetting('birdTab', b.getAttribute('data-birdtab') === 'breed' ? 'breed' : 'work');
+        applyBirdTab();
+        saveGame(true);
+      });
+    });
+  })();
   function renderBird(force){
     var card = $('birdCard');
     if(!card) return;
@@ -160,6 +219,7 @@
     var tile = $('statBirdTile');
     if(tile) tile.style.display = unl ? '' : 'none';
     if(!unl) return;
+    applyBirdTab();
     var b = state.bird;
     $('stSong').textContent = fmt(bnFloor(b.song || BN_ZERO));
     var birdPaneVis = !!force || paneOpen('bird');
@@ -167,13 +227,14 @@
       var nt = $('birdNew');
       if(nt) nt.style.display = (state.news && state.news['bird']) ? '' : 'none';
       var gv = activeGroves(Date.now());
+      var capNow = birdCap();
       var sumEl = $('birdSummary');
-      if(sumEl) setTxtIf(sumEl, '鳥 ' + fmt(Math.floor(b.birds || 0)) + ' / ' + fmt(birdCap()) + ' 羽（受け入れは育っている株の数で決まるわ）' + (Math.floor(b.birds || 0) < birdCap() ? '・鳥は実りに誘われて自動で集まっているわ' : '') + '／遠方の株 ' + gv + ' / ' + groveCap() + '／さえずりの蓄積 ' + fmt(bnFloor(b.song || BN_ZERO)) + '／生涯で運んだ種 ' + fmt(bnFloor(b.carried || BN_ZERO)) + ' 個');
+      if(sumEl) setTxtIf(sumEl, '鳥 ' + fmt(Math.floor(b.birds || 0)) + ' / ' + fmt(capNow) + ' 羽（受け入れは育っている株の数で決まるわ）' + (birdPhraseIsGathering(Math.floor(b.birds || 0), capNow) ? '・鳥は実りに誘われて自動で集まっているわ' : '') + '／遠方の株 ' + gv + ' / ' + groveCap() + '／さえずりの蓄積 ' + fmt(bnFloor(b.song || BN_ZERO)) + '／生涯で運んだ種 ' + fmt(bnFloor(b.carried || BN_ZERO)) + ' 個');
       var boostEl = $('birdBoostInfo');
       if(boostEl){
         var sLog = bnCmp(b.song || BN_ZERO, BN_ZERO) > 0 ? BIRD_SONG_LOG * bnLog10p1(b.song || BN_ZERO) * (state.tree.bd_song ? 1.5 : 1) : 0;
         var cLog = bnCmp(b.carried || BN_ZERO, BN_ZERO) > 0 ? BIRD_CARRIED_LOG * bnLog10p1(b.carried || BN_ZERO) : 0;
-        setTxtIf(boostEl, '鳥の力：全生産 ×' + fmt(bnFromLog10(birdBoostLog())) + '（さえずり ×' + fmt(bnFromLog10(sLog)) + ' ＋ 運んだ種の常駐 ×' + fmt(bnFromLog10(cLog)) + '）・遠方の株は運んだ種の種類の力で生産に数えられ、実ると同じ種類の種を ' + seedGainBoosted(groveReturnCount()) + ' 個返すわ・仕事を任せられる鳥は ' + birdIndividualCount() + ' 羽（実績と恵みで増えるわ）');
+        setTxtIf(boostEl, '鳥の力：全生産 ×' + fmtMultCoreBN(bnFromLog10(birdBoostLog())) + '（さえずり ×' + fmtMultCoreBN(bnFromLog10(sLog)) + ' ＋ 運んだ種の常駐 ×' + fmtMultCoreBN(bnFromLog10(cLog)) + '）・遠方の株は運んだ種の種類の力で生産に数えられ、実ると同じ種類の種を ' + seedGainBoosted(groveReturnCount()) + ' 個返すわ・仕事を任せられる鳥は ' + birdIndividualCount() + ' 羽（実績と恵みで増えるわ）');
       }
     }
     renderBirdList(Date.now(), birdPaneVis);

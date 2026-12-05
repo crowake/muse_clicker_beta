@@ -31,17 +31,39 @@
     if(typeof v === 'object') return typeof v.m === 'number' && isFinite(v.m) && isFinite(Number(v.e));
     return isFinite(Number(v));
   }
-  /* The bee job-split percentages are a PLAYER SETTING, so they are
+  /* The bee job-split weights are a PLAYER SETTING, so they are
      kept OUTSIDE state.bee — the per-run garden ascension resets —
      in the permanent-side state.beeCfg, the same separation the
      birds' job settings get with state.bphase. Ascension never
      touches beeCfg, so the split survives structurally instead of
      being rescued and restored at every reset. */
-  function defaultBeeCfg(){ return { allocPct:{ gather:5, pollinate:5, auto:90 } }; }
-  /* Percentages are the source of truth for the job split (they must
-     be integers summing to exactly 100); state.bee.alloc holds the
-     derived head counts, apportioned from the percentages — see
-     beeAllocCounts / syncBeeAlloc. fixPct repairs any drift. */
+  function defaultBeeCfg(){ return { allocW:{ gather:5, pollinate:5, auto:90 } }; }
+  /* alpha.117: WEIGHTS are the source of truth for the job split —
+     the same scheme as the vine quests' frame weights. Each job
+     carries an integer weight (0 = no bees assigned to it); the
+     head counts in state.bee.alloc are apportioned by the weight
+     ratio — see beeAllocCounts / syncBeeAlloc. There is no sum to
+     keep at 100: changing one job's weight never rewrites the
+     others. fixWeights coerces a saved weights object; the ceiling
+     is a corruption guard only (the steppers move ±1 / ±10, so no
+     play path comes near it). */
+  var BEE_W_MAX = 1000000000;
+  function fixWeights(w){
+    var jobs = ['gather','pollinate','auto'];
+    var out = {};
+    jobs.forEach(function(j){
+      var v = Math.round(Number(w && w[j]) || 0);
+      if(!isFinite(v) || v < 0) v = 0;
+      if(v > BEE_W_MAX) v = BEE_W_MAX;
+      out[j] = v;
+    });
+    return out;
+  }
+  /* Legacy (pre-alpha.117) percentage normalizer, kept ONLY for
+     the one-time migration in sanitizeBeeCfg: a percentage split
+     read through fixPct reproduces exactly the split the old
+     build would have applied, and copying its numbers over as
+     weights preserves the apportionment one-for-one. */
   function fixPct(p){
     var jobs = ['gather','pollinate','auto'];
     var out = {}, sum = 0;
@@ -59,7 +81,7 @@
   }
   /* Sanitize a saved bee object: coerce every numeric field and
      deep-copy the nested alloc / fields objects. The job-split
-     percentages no longer live here — sanitizeBeeCfg owns them
+     weights no longer live here — sanitizeBeeCfg owns them
      (and their migration) now. */
   function sanitizeBee(src){
     var b = defaultBee();
@@ -94,30 +116,45 @@
     }
     return b;
   }
-  /* Sanitize the bee job-split config (state.beeCfg), migrating the
-     percentages out of their legacy homes. Priority: (a) a valid
-     saved beeCfg.allocPct, (b) the old in-garden bee.allocPct,
-     (c) the even older count-based bee.alloc (converted the same
-     way the pre-split sanitizeBee did), (d) the default split.
-     "Valid" means an object whose three jobs sum to more than 0;
-     whatever wins is normalized through fixPct. */
+  /* Sanitize the bee job-split config (state.beeCfg), migrating
+     the split out of its legacy homes into weights (alpha.117).
+     Priority: (a) a saved beeCfg.allocW — the current form; mere
+     PRESENCE decides, because all-zero weights are a legitimate
+     setting in the weight scheme (no job gets any bees), so no
+     sum test applies; (b) a legacy beeCfg.allocPct; (c) the older
+     in-garden bee.allocPct; (d) the even older count-based
+     bee.alloc (converted the same way the pre-split sanitizeBee
+     did); (e) the default split. A legacy percentage split is
+     normalized through fixPct — exactly the split the old build
+     would have applied — and its numbers are copied over as
+     weights (50/30/20 -> weights 50/30/20), so the apportioned
+     head counts are identical before and after the migration.
+     The migration is one-time in effect: the sanitized config
+     carries allocW only, so the next save drops allocPct for
+     good; the legacy read paths below stay for old saves and
+     backups. */
   function sanitizeBeeCfg(cfgSrc, beeSrc){
     var cfg = defaultBeeCfg();
+    var w = (cfgSrc && typeof cfgSrc === 'object') ? cfgSrc.allocW : null;
+    if(w && typeof w === 'object'){
+      cfg.allocW = fixWeights(w);
+      return cfg;
+    }
     var p = (cfgSrc && typeof cfgSrc === 'object') ? cfgSrc.allocPct : null;
     if(p && typeof p === 'object' && ((Number(p.gather) || 0) + (Number(p.pollinate) || 0) + (Number(p.auto) || 0)) > 0){
-      cfg.allocPct = fixPct(p);
+      cfg.allocW = fixPct(p);
       return cfg;
     }
     var bp = (beeSrc && typeof beeSrc === 'object') ? beeSrc.allocPct : null;
     if(bp && typeof bp === 'object' && ((Number(bp.gather) || 0) + (Number(bp.pollinate) || 0) + (Number(bp.auto) || 0)) > 0){
-      cfg.allocPct = fixPct(bp);
+      cfg.allocW = fixPct(bp);
       return cfg;
     }
     var ac = (beeSrc && typeof beeSrc === 'object') ? beeSrc.alloc : null;
     if(ac && typeof ac === 'object' && ((Number(ac.gather) || 0) + (Number(ac.pollinate) || 0)) > 0){
       var g = Number(ac.gather) || 0, pl = Number(ac.pollinate) || 0, tt = g + pl;
       var gp = Math.round(100 * g / tt);
-      cfg.allocPct = { gather: gp, pollinate: 100 - gp, auto: 0 };
+      cfg.allocW = { gather: gp, pollinate: 100 - gp, auto: 0 };
     }
     return cfg;
   }
@@ -1257,6 +1294,61 @@
     return out;
   }
   function primalLevel(id){ return (state.primalLv && state.primalLv[id]) || 0; }
+  /* Masked primal affinity points (alpha.108): stats.primalPts
+     maps a category (one of PRIMAL_PT_CATS — the primal tree's
+     direction identifiers) to a plain number of points, granted
+     by node purchases per the nodes' `pts` declarations
+     (04-defs-trees.js). The store lives in stats, so it survives
+     ascensions like every other lifetime record. Only known
+     categories with a finite positive value survive the sanitize;
+     anything else is dropped and reads as 0 — so a pre-alpha.108
+     save (no field at all) starts every category at 0 with no
+     retroactive credit, and a corrupt entry poisons nothing but
+     itself. The values are masked: nothing in the game renders
+     them anywhere. */
+  function sanitizePrimalPts(src){
+    var out = {};
+    if(!src || typeof src !== 'object') return out;
+    for(var k in src){
+      if(PRIMAL_PT_CATS.indexOf(k) < 0) continue;
+      var v = Number(src[k]);
+      if(!isFinite(v) || !(v > 0)) continue;
+      out[k] = v;
+    }
+    return out;
+  }
+  /* The current total for one category (0 when unrecorded or the
+     category is unknown). */
+  function primalPtsOf(cat){
+    var p = state.stats && state.stats.primalPts;
+    var v = p ? Number(p[cat]) : 0;
+    return (isFinite(v) && v > 0) ? v : 0;
+  }
+  /* The band query the dialogue side will read (alpha.108: the
+     API only — no line is wired to it yet). Either bound may be
+     omitted (null / undefined), in which case that side is open:
+     "this category is at least min and at most max". */
+  function primalPtsInBand(cat, min, max){
+    var v = primalPtsOf(cat);
+    if(min != null && v < min) return false;
+    if(max != null && v > max) return false;
+    return true;
+  }
+  /* Grant one purchase's declared points (buyPtreeNode /
+     buyPrimalRepeat call this after the purchase has settled).
+     Entries naming an unknown category or a non-positive /
+     non-finite amount are ignored, so a malformed declaration
+     can never write outside the category set. */
+  function grantPrimalPts(n){
+    if(!n || !n.pts || !state.stats) return;
+    if(!state.stats.primalPts) state.stats.primalPts = {};
+    n.pts.forEach(function(g){
+      if(!g) return;
+      var amt = Number(g[1]);
+      if(PRIMAL_PT_CATS.indexOf(g[0]) < 0 || !isFinite(amt) || !(amt > 0)) return;
+      state.stats.primalPts[g[0]] = primalPtsOf(g[0]) + amt;
+    });
+  }
   /* Sanitize for the cap-grant flag: run.capGranted can only stand
      legitimately on a save that bought 原初の恵み — it is set in the
      same breath as the grant and holds the forced-ascension modal's
@@ -1268,6 +1360,17 @@
   function sanitizeCapGranted(d){
     if(!d || !d.run) return;
     if(!(d.stats && d.stats.primalBought) && d.run.capGranted) d.run.capGranted = false;
+    /* alpha.99: the ceiling re-arm counter (run.capArmT, seconds
+       of live tick time — see CAP_REARM_S in 17-ceiling.js) is a
+       plain number; anything that is not a finite, non-negative
+       number is dropped (a missing counter simply re-arms from
+       zero), and an absurd stored value is clamped to an hour so
+       a hand-edited save cannot park the ceiling forever. */
+    if('capArmT' in d.run){
+      var cat = Number(d.run.capArmT);
+      if(!isFinite(cat) || cat < 0) delete d.run.capArmT;
+      else if(cat > 3600) d.run.capArmT = 3600;
+    }
   }
   function migratePlotFloor(d){
     if(!d || !d.fruit) return;
@@ -1334,7 +1437,7 @@
   var SETTINGS_SCHEMA = [
     { key:'sound',          def:true,     type:'boolean' },
     { key:'fx',             def:true,     type:'boolean' },
-    { key:'notation',       def:'ja',     type:'string', values:['ja','sci'] },
+    { key:'notation',       def:'ja',     type:'string', values:['ja','sci','trion','abc'] },
     { key:'bulkMode',       def:1,        type:'choice', values:[1,10,100], extra:'max', fix:'choice' },
     { key:'offlineEnabled', def:true,     type:'boolean' },
     { key:'chainConfirm',   def:true,     type:'boolean' },
@@ -1367,10 +1470,49 @@
     { key:'ntDigOp',        def:true,     type:'boolean' },
     { key:'ntSkill',        def:true,     type:'boolean' },
     { key:'digView',        def:'grid',   type:'string', values:['grid','list'], fix:'enum' },
+    /* alpha.105: the purchase panel's remembered subtab
+       ('upg' = 通常強化 / 'once' = 一度きりの恵み) — a view
+       memory in the digView mould, so reopening the panel lands
+       on the subtab the player left selected instead of always
+       starting at the top of one long scroll. It lives in the
+       settings, so it survives ascensions (settings are never
+       part of the run reset) — a fresh run opens on the 恵み
+       subtab if that is where the player left it, which is
+       where a new run's buying happens anyway. An old save
+       without the key sanitizes to 'upg' via the enum fix. */
+    { key:'shopTab',        def:'upg',    type:'string', values:['upg','once'], fix:'enum' },
+    /* alpha.126: the vine pane's remembered subtab, in the
+       shopTab mould ('main' = メインクエスト / 'repeat' =
+       繰り返し / 'once' = 一回限り). Settings survive
+       ascensions, so the pane reopens on the quest list the
+       player last looked at; an old save without the key
+       sanitizes to 'main' via the enum fix. Display only —
+       no quest state reads or writes this key. */
+    { key:'vine2Tab',       def:'main',   type:'string', values:['main','repeat','once'], fix:'enum' },
+    /* alpha.127: the orchard pane's remembered subtab, in the
+       shopTab mould ('plots' = 区画 / 'stock' = 所持種 /
+       'passive' = パッシブ). The pane reopens on the section
+       the player last looked at; an old save without the key
+       sanitizes to 'plots' via the enum fix — the field-first
+       order the pane has always opened with. Display only. */
+    { key:'fruitTab',       def:'plots',  type:'string', values:['plots','stock','passive'], fix:'enum' },
+    /* alpha.127: the bird pane's remembered subtab, same mould
+       ('work' = ワーク / 'breed' = 品種改良). Sanitizes to
+       'work' on old saves. Display only. */
+    { key:'birdTab',        def:'work',   type:'string', values:['work','breed'], fix:'enum' },
+    /* alpha.128: the soil pane's remembered subtab, same mould
+       ('soil' = 土壌 / 'dig' = 発掘 / 'equip' = 装備).
+       Sanitizes to 'soil' on old saves — the section the pane
+       has always opened with. Display only. */
+    { key:'soilTab',        def:'soil',   type:'string', values:['soil','dig','equip'], fix:'enum' },
     { key:'breedPay',       def:'base',   type:'string', values:['base','sp','mix'], fix:'enum' },
     { key:'toastLines',     def:0,        type:'number', values:[0,1,2,3,4], fix:'choice' },
     { key:'toastPos',       def:'bottom', type:'string', values:['bottom','top','center'], fix:'enum' },
     { key:'toastMs',        def:3400,     type:'number', values:[1500,3400,6000,10000], fix:'choice' },
+    /* alpha.94: top-screen flower density (normal / low / none),
+       the trypophobia mitigation — a display-only setting read by
+       the render framework (12a); it never touches production. */
+    { key:'flowerDensity',  def:'normal', type:'string', values:['normal','low','none'], fix:'enum' },
     { key:'playerName',     def:'あなた', type:'string', fix:'text', inDefaults:false }
   ];
   function defaultSettings(){
@@ -1446,7 +1588,7 @@
       newsSeen: {},
       newsLog: [],
       run: { dew: { m:0, e:0 }, flowers: { m:0, e:0 }, capGranted: false },
-      stats: { totalClicks:{ m:0, e:0 }, totalDew:{ m:0, e:0 }, totalFlowers:{ m:0, e:0 }, ascensions:0, totalCores:0, playSeconds:0, upgradesBought:0, maxOnceOwned:0, onceBought:0, caps:0, primalDiscovered:false, mysteryTotal:0, eventsSeen:0, alrauneSeen:0, maxRunDew:{ m:0, e:0 }, fruits:0, digMaxTier:0 },
+      stats: { totalClicks:{ m:0, e:0 }, manualClicks:{ m:0, e:0 }, totalDew:{ m:0, e:0 }, totalFlowers:{ m:0, e:0 }, ascensions:0, totalCores:0, playSeconds:0, realPlaySeconds:0, offlineSeconds:0, upgradesBought:0, maxOnceOwned:0, onceBought:0, caps:0, primalDiscovered:false, mysteryTotal:0, eventsSeen:0, alrauneSeen:0, maxRunDew:{ m:0, e:0 }, fruits:0, digMaxTier:0, primalPts: {} },
       settings: defaultSettings(),
       offlineReport: null,
       rev: 0,

@@ -43,8 +43,39 @@
      syncTaskbar() runs inside refresh() behind a signature guard,
      so the per-frame refresh costs nothing while no unlock state
      changes. */
+  /* ==== second-row menu tabs (alpha.112) ====
+     A drawer pane may declare a second row of menu tabs in
+     PANEL_SUBTABS: the entry names the pane's subtab bar element
+     and the settings key that persists the pane's selection (the
+     pane's own code owns reading and writing that key — the shop
+     reads/writes shopTab in 14-shop). relocatePanels() moves
+     every declared bar into the subtaskbar, a strip of the
+     taskbar stack parked directly above the first row, and
+     syncSubtaskbar() — driven by openPanel()/closePanelDrawer()
+     themselves, never by a toggle of its own — folds the strip
+     out exactly while a declaring pane is open and folds it away
+     the moment that pane closes or another pane takes over, with
+     the drawer's own transition. Panes without an entry never
+     raise the strip. (This replaces the alpha.109 drawer foot:
+     a strip inside the drawer, shown by its own display toggle.)
+     The vine pane joined in alpha.126 (bar vine2Subtabs, key
+     vine2Tab, owned by 28-vine2-events); the orchard and the
+     birds joined in alpha.127 (bars fruitSubtabs / birdSubtabs,
+     keys fruitTab / birdTab, owned by 22-fruit-garden /
+     24-birds) — each by adding one entry here and a bar element
+     of their own, no mechanism changes. */
+  var PANEL_SUBTABS = {
+    shop: { bar: 'shopSubtabs', setting: 'shopTab' },
+    vine: { bar: 'vine2Subtabs', setting: 'vine2Tab' },
+    fruit: { bar: 'fruitSubtabs', setting: 'fruitTab' },
+    bird: { bar: 'birdSubtabs', setting: 'birdTab' },
+    soil: { bar: 'soilSubtabs', setting: 'soilTab' }
+  };
   (function relocatePanels(){
     function moveInto(el, parent){ if(el && parent) parent.appendChild(el); }
+    Object.keys(PANEL_SUBTABS).forEach(function(k){
+      moveInto($(PANEL_SUBTABS[k].bar), $('subtaskbarInner'));
+    });
     moveInto($('shopUpgrades'), $('pane-shop'));
     moveInto($('shopOnce'), $('pane-shop'));
     moveInto($('beeCard'), $('pane-bee'));
@@ -79,6 +110,56 @@
   var panelBackdropEl = $('panelBackdrop');
   var panelTitleEl = $('panelDrawerTitle');
   var panelBodyEl = $('panelDrawerBody');
+  var subtaskbarEl = $('subtaskbar');
+  /* alpha.124: measure the taskbar, don't estimate it. The
+     drawer, backdrop and subtaskbar all bottom out at
+     var(--taskbar-h), which CSS can only fill with a guessed
+     constant (62px + safe-area) — but the bar's real height is
+     made by its content (padding + the buttons' font
+     line-height) and drifts by device: where the real bar is
+     SHORTER than the guess, an unpainted band was left above
+     it with the main screen showing straight through (no
+     backdrop, no drawer — nothing paints that strip); where
+     TALLER, the stack overlapped the bar and a drawer's last
+     rows could slide underneath it for good. So: read the
+     bar's own offsetHeight (it already includes its
+     safe-area padding) into the var, and keep it in step —
+     a ResizeObserver on the bar catches font loads, button
+     shows/hides and orientation-driven relayouts, resize /
+     orientationchange / fonts.ready re-measure as belts and
+     braces. The CSS value remains only as the pre-JS
+     first-paint fallback. */
+  var taskbarEl = $('taskbar');
+  function syncTaskbarHeight(){
+    if(!taskbarEl) return;
+    var h = taskbarEl.offsetHeight;
+    if(h > 0) document.documentElement.style.setProperty('--taskbar-h', h + 'px');
+  }
+  if(taskbarEl){
+    syncTaskbarHeight();
+    if(window.ResizeObserver){ try{ new ResizeObserver(syncTaskbarHeight).observe(taskbarEl); }catch(e){} }
+    window.addEventListener('resize', syncTaskbarHeight);
+    window.addEventListener('orientationchange', syncTaskbarHeight);
+    if(document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(syncTaskbarHeight);
+  }
+  /* alpha.112: fold the menu's second row with the drawer. The
+     strip shows the open pane's declared subtab bar (and only
+     that one) while such a pane is open; any other pane — and
+     a closed drawer — folds it back behind the taskbar. The
+     drawer also carries .has-subtabs meanwhile, so its body
+     keeps clear of the strip (see 02-shell). */
+  function syncSubtaskbar(key){
+    var def = key ? PANEL_SUBTABS[key] : null;
+    Object.keys(PANEL_SUBTABS).forEach(function(k){
+      var bar = $(PANEL_SUBTABS[k].bar);
+      if(bar) bar.style.display = (def && PANEL_SUBTABS[k] === def) ? '' : 'none';
+    });
+    if(subtaskbarEl){
+      subtaskbarEl.classList.toggle('open', !!def);
+      subtaskbarEl.setAttribute('aria-hidden', def ? 'false' : 'true');
+    }
+    if(panelDrawerEl) panelDrawerEl.classList.toggle('has-subtabs', !!def);
+  }
   function openPanel(key){
     if(!panelDrawerEl) return;
     if(openPanelKey === key && panelDrawerEl.classList.contains('open')){ closePanelDrawer(); return; }
@@ -89,6 +170,7 @@
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-expanded', on ? 'true' : 'false');
     });
+    syncSubtaskbar(key);
     var pane = $('pane-' + key);
     if(pane && panelTitleEl) panelTitleEl.textContent = pane.getAttribute('data-title') || '';
     if(panelBodyEl) panelBodyEl.scrollTop = 0;
@@ -110,6 +192,7 @@
   function closePanelDrawer(){
     if(!panelDrawerEl) return;
     openPanelKey = null;
+    syncSubtaskbar(null);
     panelDrawerEl.classList.remove('open');
     panelDrawerEl.setAttribute('aria-hidden', 'true');
     if(panelBackdropEl){ panelBackdropEl.classList.remove('open'); panelBackdropEl.setAttribute('aria-hidden', 'true'); }

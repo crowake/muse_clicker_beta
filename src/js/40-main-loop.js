@@ -18,6 +18,22 @@
     var dt = (now - lastTick) / 1000;
     lastTick = now;
     if(dt > 5) dt = 5; /* tab was asleep: offline handler covers long gaps on reload */
+    /* alpha.102: the real-time play clock takes the tick's dt
+       HERE — after the asleep clamp, before the time-acceleration
+       scaling below — so it counts wall-clock seconds at the
+       keyboard even while the forest clock runs fast.
+       playSeconds (added after the scaling) stays the game-time
+       clock the 'time' achievement reads, unchanged. The frozen
+       ticks above returned already, so the ceiling
+       presentation's stopped span lands in neither clock. */
+    state.stats.realPlaySeconds = (state.stats.realPlaySeconds || 0) + dt;
+    /* alpha.110: the ceiling re-arm clock (state.run.capArmT,
+       accumulated in the ceiling block below) reads this same
+       pre-scaling dt. The CD is a safety valve, so it must run
+       on real time: fed the scaled dt, the cheat's acceleration
+       would burn the 300s arm in 300/speed real seconds and
+       the valve would stop meaning anything. */
+    var dtReal = dt;
     /* β時間加速: while BetaCheat's speed is above ×1, the whole
        forest clock runs at that rate — the dt below is scaled
        for every dt-driven system, and every absolute-time
@@ -66,7 +82,19 @@
         if(now - lastCritLineAt > 3500){ lastCritLineAt = now; say(critLine(), 'crit'); }
       }
       clampRunAtCeiling();
-      if(state.stats && state.stats.primalBought && bnCmp(state.run.dew, CAP_BN) >= 0) doCap();
+      /* alpha.99/100: accumulate the run's ceiling re-arm time
+         and gate the cap on the CURRENT need — zero while the
+         entry is still out of cumulative reach, CAP_REARM_S
+         once it stands buyable (see capRearmNeed in
+         17-ceiling.js). This block only runs while no cap
+         presentation stands, and frozen ticks returned above,
+         so the counter measures live play time only.
+         alpha.110: the accumulation adds dtReal (the
+         pre-scaling dt captured at the top of the tick), not
+         the forest-clock dt — real time, per the safety-valve
+         ruling above. */
+      if(state.run) state.run.capArmT = Math.min(CAP_REARM_S, (Number(state.run.capArmT) || 0) + dtReal);
+      if(state.stats && state.stats.primalBought && bnCmp(state.run.dew, CAP_BN) >= 0 && (state.run.capArmT || 0) >= capRearmNeed()) doCap();
     }
     var cst = critStage();
     frame.classList.toggle('crit-warm', cst === 1);

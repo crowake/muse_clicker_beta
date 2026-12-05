@@ -24,7 +24,12 @@
      constant multiplier, (1 + offered)^0.39 (the square root of
      the live (1 + offered)^0.78), is applied to the whole
      offline dew — see honeyOfflineMult and applyOffline.
-     Birds are deliberately NOT simulated (unchanged). */
+     Birds are deliberately NOT simulated (unchanged).
+     alpha.118: the vine phase's offline settlement
+     (vine2OfflineGrow, 28-vine2-events.js) now settles its
+     work quests in full on the same one-hour-chunk shape, and
+     the boot shows a "calculating" crystal overlay while a
+     report-producing settlement runs (offlineCalcWanted). */
   function sanitizeOfflineReport(src){
     if(!src || typeof src !== 'object') return null;
     var num = function(v){ var n = Number(v); return isFinite(n) && n > 0 ? n : 0; };
@@ -52,7 +57,13 @@
       beeAfter: Math.floor(num(src.beeAfter)),
       beeHoney: Math.floor(num(src.beeHoney)),
       beePollinated: Math.floor(num(src.beePollinated)),
-      beeShown: !!src.beeShown
+      beeShown: !!src.beeShown,
+      /* alpha.118: the vine work quests the absence settled —
+         completion count and the headline rewards they paid */
+      vineQuests: Math.floor(num(src.vineQuests)),
+      vineQuestGrowth: Math.round(num(src.vineQuestGrowth) * 10) / 10,
+      vineQuestCycleLog: num(src.vineQuestCycleLog),
+      vineQuestDepth: Math.floor(num(src.vineQuestDepth))
     };
     /* time-based passive supply earned during the absence,
        per seed type (pt, may be fractional with the orchard
@@ -70,7 +81,7 @@
     var ptickTotal = 0;
     for(var ptk in ptick) ptickTotal += ptick[ptk];
     for(var ptkS in ptickSp) ptickTotal += ptickSp[ptkS];
-    if(r.elapsed <= 0 && r.soilGained <= 0 && !r.dew.m && r.vineSteps <= 0 && r.beeGained <= 0 && r.beeHoney <= 0 && r.beePollinated <= 0 && r.plantsReturned <= 0 && ptickTotal <= 0) return null;
+    if(r.elapsed <= 0 && r.soilGained <= 0 && !r.dew.m && r.vineSteps <= 0 && r.beeGained <= 0 && r.beeHoney <= 0 && r.beePollinated <= 0 && r.plantsReturned <= 0 && r.vineQuests <= 0 && ptickTotal <= 0) return null;
     return r;
   }
   function renderOfflineReport(r){
@@ -84,9 +95,16 @@
       rows.push(['土壌の深さ', r.soilBefore + ' 段 → ' + r.soilAfter + ' 段（+' + r.soilGained + ' 段）']);
       if(r.soilCap > 0 && r.soilAfter >= r.soilCap) rows.push(['土壌の進み', '上限の ' + r.soilCap + ' 段まで育ったわ']);
       else rows.push(['次の土壌まで', 'あと ' + fmtTime(Math.max(0, Math.ceil(SOIL_SEC_PER_STEP - (r.soilFrac || 0)))) + '（この段の進み ' + Math.min(99, Math.floor((r.soilFrac || 0) / SOIL_SEC_PER_STEP * 100)) + '%）']);
-      if(r.soilAfter > 0) rows.push(['土の力', '全生産 ×' + fmt(bnFromLog10(soilBoostLog())) + '（土壌の底上げ）']);
+      if(r.soilAfter > 0) rows.push(['土の力', '全生産 ×' + fmtMultCoreBN(bnFromLog10(soilBoostLog())) + '（土壌の底上げ）']);
     }
     if(r.vineSteps > 0) rows.push(['蔦の伸び', '+' + (r.vineSteps * 0.03).toFixed(1) + ' m（' + r.vineSteps + ' 節）']);
+    if(r.vineQuests > 0){
+      var vqParts = [];
+      if(r.vineQuestGrowth > 0) vqParts.push('蔦の成長 +' + (r.vineQuestGrowth >= 10000 ? fmt(r.vineQuestGrowth) : String(Math.round(r.vineQuestGrowth * 10) / 10)) + ' m');
+      if(r.vineQuestCycleLog > 0) vqParts.push('輪の恵み 生産対数 +' + r.vineQuestCycleLog);
+      if(r.vineQuestDepth > 0) vqParts.push('発掘の深さ +' + r.vineQuestDepth);
+      rows.push(['巡る蔦のクエスト', r.vineQuests + ' 件達成' + (vqParts.length ? '（' + vqParts.join('・') + '）' : '')]);
+    }
     if(r.flowers > 0) rows.push(['咲いた花', '+' + fmt(r.flowers) + ' 輪']);
     if(r.beeGained > 0) rows.push(['蜂', '+' + fmt(r.beeGained) + ' 匹（今は ' + fmt(r.beeAfter) + ' 匹）']);
     if(r.beeHoney > 0) rows.push(['蜂蜜', '+' + fmt(r.beeHoney) + ' 個（在庫に貯まった分）']);
@@ -184,6 +202,32 @@
        the frozen absence never advances a breed / craft cycle */
     if(state.bphase && Array.isArray(state.bphase.jobs)) state.bphase.jobs.forEach(function(j){ if(j && j.start > 0) j.start += shift; });
   }
+  /* alpha.118: the "calculating" overlay for the boot-time
+     settlement. The boot (39-init.js) shows it only when a
+     report-producing settlement is about to run — the same
+     conditions under which applyOffline builds a fresh report
+     (a 60s+ absence, garden plants returned by the boot settle,
+     or a time-based passive supply waiting), never for a frozen
+     absence (the process is OFF) and never for the debug cost
+     probe's dry run, which calls applyOffline directly and so
+     never passes through the boot's show/hide at all. The boot
+     defers the settlement past a paint so the crystal is
+     actually seen, and hides the overlay in a finally, so it
+     cannot outlive the settlement even if the settlement
+     throws. The overlay itself is inert markup (index.html)
+     with a pure-CSS floating crystal — see .calc-wrap in
+     08-overlays.css. */
+  function showOfflineCalc(){ var el = $('offlineCalc'); if(el) el.classList.add('open'); }
+  function hideOfflineCalc(){ var el = $('offlineCalc'); if(el) el.classList.remove('open'); }
+  function offlineCalcWanted(loaded){
+    if(!loaded || !loaded.savedAt) return false;
+    if(state.settings && state.settings.offlineEnabled === false) return false;
+    var elapsed = Math.floor((Date.now() - loaded.savedAt) / 1000);
+    if(elapsed >= 60) return true;
+    if(bootPlantReturn && bootPlantReturn.plants > 0) return true;
+    if(passiveTickTotal(bootPassiveTickGain) > 0) return true;
+    return false;
+  }
   function applyOffline(loaded){
     var pending = sanitizeOfflineReport(state.offlineReport);
     state.offlineReport = pending;
@@ -191,6 +235,15 @@
     if(loaded && loaded.savedAt){
       var elapsed = Math.floor((Date.now() - loaded.savedAt) / 1000);
       if(elapsed > 0){
+        /* alpha.102: the offline half of the real-time play
+           clocks — the RAW elapsed seconds this settlement is
+           computed from, added before the offline cap below
+           trims what the absence earns (the cap never trims the
+           clock). The frozen path (freezeOffline) settles
+           nothing and adds nothing, and a cost dry run settles
+           a discarded clone, so its addition dies with the
+           clone. */
+        state.stats.offlineSeconds = (state.stats.offlineSeconds || 0) + elapsed;
         /* soil deepens with the absence itself: the time wall runs
            on elapsed real time whether or not the spirits produced
            anything meanwhile (and it is not subject to the
@@ -202,8 +255,12 @@
         /* vine2 growth runs offline at the same effective rate as
            online (intended for this layer): the absence is counted
            with the game's usual offline cap, and only vine2.growth
-           grows — web / woven stay untouched offline, as before */
-        if(elapsed > 0) vine2OfflineGrow(Math.min(elapsed, offlineCapSec()));
+           grows — web / woven stay untouched offline, as before.
+           alpha.118: the settlement also runs the vine's work
+           quests in full now (see vine2OfflineGrow); its quest
+           summary joins the report below. */
+        var vineQuestRes = null;
+        if(elapsed > 0) vineQuestRes = vine2OfflineGrow(Math.min(elapsed, offlineCapSec()));
         /* a report is owed when the absence was long enough for dew
            OR the soil crossed a step (possible under 60s when the
            step was nearly done) */
@@ -322,7 +379,7 @@
             var nowMs = Date.now();
             state.bird.groves.forEach(function(g){ if(g.u <= nowMs) grovesMatured++; });
           }
-          if(bnCmp(gained, BN_ZERO) > 0 || soilGained > 0 || segGained > 0 || beeGained > 0 || beeHoney > 0 || beePollinated > 0 || (bootPlantReturn && bootPlantReturn.plants > 0) || passiveTickTotal(bootPassiveTickGain) > 0){
+          if(bnCmp(gained, BN_ZERO) > 0 || soilGained > 0 || segGained > 0 || beeGained > 0 || beeHoney > 0 || beePollinated > 0 || (vineQuestRes && vineQuestRes.quests > 0) || (bootPlantReturn && bootPlantReturn.plants > 0) || passiveTickTotal(bootPassiveTickGain) > 0){
             fresh = {
               at: Date.now(),
               elapsed: elapsed,
@@ -348,7 +405,11 @@
               beeAfter: beeAfter,
               beeHoney: beeHoney,
               beePollinated: beePollinated,
-              beeShown: !!beeSnap
+              beeShown: !!beeSnap,
+              vineQuests: vineQuestRes ? vineQuestRes.quests : 0,
+              vineQuestGrowth: vineQuestRes ? vineQuestRes.growth : 0,
+              vineQuestCycleLog: vineQuestRes ? vineQuestRes.cycleLog : 0,
+              vineQuestDepth: vineQuestRes ? vineQuestRes.depth : 0
             };
           }
         }
@@ -364,6 +425,10 @@
       pending.soilFrac = fresh.soilFrac;
       pending.soilShown = pending.soilShown || fresh.soilShown;
       pending.vineSteps += fresh.vineSteps;
+      pending.vineQuests = (pending.vineQuests || 0) + (fresh.vineQuests || 0);
+      pending.vineQuestGrowth = Math.round(((pending.vineQuestGrowth || 0) + (fresh.vineQuestGrowth || 0)) * 10) / 10;
+      pending.vineQuestCycleLog = (pending.vineQuestCycleLog || 0) + (fresh.vineQuestCycleLog || 0);
+      pending.vineQuestDepth = (pending.vineQuestDepth || 0) + (fresh.vineQuestDepth || 0);
       pending.flowers += fresh.flowers;
       pending.beeGained += fresh.beeGained;
       pending.beeAfter = fresh.beeAfter;

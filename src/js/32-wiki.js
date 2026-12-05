@@ -166,6 +166,20 @@
       return { L: L, costLog: mx + Math.log10(sum), psLog: psLog };
     }).filter(function(p){ return isFinite(p.psLog); });
   }
+  /* alpha.125: hard ceiling for the growth chart's axes, in log10
+     units. bnLog10 itself has no ceiling (the BN exponent is a raw
+     double), so an axis that simply follows the player's position
+     lets the grid loops below mint one line per 50 log without
+     bound: past log10 ~2.5e8 the SVG string hit the engine's
+     length limit and opening the wiki threw (RangeError), taking
+     all three charts with it. With this cap the loop counts are
+     derivable constants (<= cap/50 + 1 per axis), and a position
+     beyond the cap is pinned to the edge — the exact values stay
+     in the dot label and in the caption. The cap sits far above
+     the designed range (the pre-breakthrough ceiling is log10
+     ~308; the base curve itself ends at costLog 326.5), so inside
+     the normal range the rendering is unchanged. */
+  var WIKI_AXIS_LOG_CAP = 1000;
   function renderGrowthChart(){
     var host = $('growthChart');
     if(!host) return;
@@ -173,9 +187,9 @@
     var curX = bnLog10(state.stats.totalDew); if(curX === -Infinity) curX = 0;
     var curY = bnLog10(perSecond()); if(curY === -Infinity) curY = 0;
     var Wd = 660, Ht = 380, pl = 48, pr = 16, pTop = 18, pb = 36;
-    var xMax = Math.max(60, Math.ceil((Math.max(pts[pts.length - 1].costLog, curX) + 10) / 50) * 50);
+    var xMax = Math.min(WIKI_AXIS_LOG_CAP, Math.max(60, Math.ceil((Math.max(pts[pts.length - 1].costLog, curX) + 10) / 50) * 50));
     var yStep = 50;
-    var yMax = Math.max(20, Math.ceil((Math.max(pts[pts.length - 1].psLog, curY) + 5) / yStep) * yStep);
+    var yMax = Math.min(WIKI_AXIS_LOG_CAP, Math.max(20, Math.ceil((Math.max(pts[pts.length - 1].psLog, curY) + 5) / yStep) * yStep));
     if(yMax <= 100) yStep = 20;
     var X = function(v){ return pl + (v / xMax) * (Wd - pl - pr); };
     var Y = function(v){ return Ht - pb - (v / yMax) * (Ht - pTop - pb); };
@@ -197,13 +211,17 @@
       s += '<circle cx="' + X(p.costLog) + '" cy="' + Y(p.psLog) + '" r="3" fill="var(--emerald)"/>';
       s += '<text class="ptlab" x="' + (X(p.costLog) + 6) + '" y="' + (Y(p.psLog) - 6) + '">全強化 Lv.' + p.L + '</text>';
     });
-    s += '<circle class="cdot" cx="' + X(curX) + '" cy="' + Y(curY) + '" r="6"/>';
-    var labX = Math.min(X(curX) + 10, Wd - 130), labAnchor = 'start';
-    s += '<text class="clab" x="' + labX + '" y="' + Math.max(Y(curY) - 10, 14) + '" text-anchor="' + labAnchor + '">今の' + playerName() + '（e' + curX.toFixed(1) + ' ／ 毎秒 e' + curY.toFixed(1) + '）</text>';
+    /* alpha.125: a position past the axis cap is pinned to the
+       edge; the label still prints the exact values. */
+    var dotX = Math.min(curX, xMax), dotY = Math.min(curY, yMax);
+    s += '<circle class="cdot" cx="' + X(dotX) + '" cy="' + Y(dotY) + '" r="6"/>';
+    var labX = Math.min(X(dotX) + 10, Wd - 130), labAnchor = 'start';
+    s += '<text class="clab" x="' + labX + '" y="' + Math.max(Y(dotY) - 10, 14) + '" text-anchor="' + labAnchor + '">今の' + playerName() + '（e' + curX.toFixed(1) + ' ／ 毎秒 e' + curY.toFixed(1) + '）</text>';
     s += '</svg>';
     host.innerHTML = s;
     var cap = $('growthCaption');
-    if(cap) cap.textContent = '今の' + playerName() + '：生涯の累計生産 ' + sciOfLog(curX) + ' しずく ・ 現在の毎秒生産 ' + fmt(perSecond()) + ' しずく。素の曲線の到達点（全強化 Lv.1000 そろい）は累計投資 約' + sciOfLog(pts[pts.length - 1].costLog) + ' しずくで毎秒 約' + sciOfLog(pts[pts.length - 1].psLog) + ' しずく——その先は恵み・ツリー・実績・生産指数が運ぶ領域よ。';
+    if(cap) cap.textContent = '今の' + playerName() + '：生涯の累計生産 ' + sciOfLog(curX) + ' しずく ・ 現在の毎秒生産 ' + fmt(perSecond()) + ' しずく。素の曲線の到達点（全強化 Lv.1000 そろい）は累計投資 約' + sciOfLog(pts[pts.length - 1].costLog) + ' しずくで毎秒 約' + sciOfLog(pts[pts.length - 1].psLog) + ' しずく——その先は恵み・ツリー・実績・生産指数が運ぶ領域よ。'
+      + ((curX > xMax || curY > yMax) ? '今の' + playerName() + 'の位置はこの図の軸の範囲を超えているため、ドットは端に寄せて描いているわ。' : '');
   }
   /* ---- blessing price curve: price digit (log10) in price order ---- */
   function renderPriceChart(){

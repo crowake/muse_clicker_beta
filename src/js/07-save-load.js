@@ -447,6 +447,12 @@
     if(d.run) d.run.flowers = counterStockBN(d.run.flowers);
     if(d.stats){
       d.stats.totalClicks = counterStockBN(d.stats.totalClicks);
+      /* alpha.107: stats.manualClicks rides the same one-way BN
+         conversion. Saves written before alpha.107 have no such
+         field and land on BN zero — the counter starts at 0 with
+         no retroactive credit (the digMaxTier / realPlaySeconds
+         convention), and a corrupt value lands on zero too. */
+      d.stats.manualClicks = counterStockBN(d.stats.manualClicks);
       d.stats.totalFlowers = counterStockBN(d.stats.totalFlowers);
       /* alpha.84 (numeric-core Phase 3): the max-run record
          converts the same one-way way (maxRunStockBN,
@@ -489,6 +495,32 @@
        get exactly the same fix-ups (these used to be a hand-
        written block at boot that the import path never re-ran) */
     d.settings = sanitizeSettings(d.settings);
+    /* alpha.102: the two real-time play clocks are plain second
+       counters — anything that is not a finite positive number
+       lands on 0. alpha.103 adds a ONE-TIME seeding for the real
+       clock, decided after alpha.102 shipped: a save whose raw
+       data has no realPlaySeconds field at all predates the
+       counter, and starting it at 0 made long-running saves show
+       実プレイ時間 0分 as if their history had vanished — so on
+       that first load only, it is seeded from playSeconds (for a
+       save that never ran under time acceleration the two clocks
+       measure nearly the same span, so the seed is a fair
+       approximation). The rule keys on the RAW input (data.stats),
+       never on the merged d: once the field exists — even as 0,
+       even smaller than playSeconds — the save is never re-seeded
+       (re-seeding an alpha.102+ save could inflate the real clock
+       with accelerated game time). A present-but-invalid value is
+       not an absent field: it is coerced to 0 as before, with no
+       seeding. offlineSeconds gets no seed — no record of past
+       offline spans exists — so a migrated save's total starts at
+       its playSeconds and grows honestly from there. */
+    if (data.stats && data.stats.realPlaySeconds !== undefined) {
+      d.stats.realPlaySeconds = (typeof d.stats.realPlaySeconds === 'number' && isFinite(d.stats.realPlaySeconds) && d.stats.realPlaySeconds > 0) ? d.stats.realPlaySeconds : 0;
+    } else {
+      var seedPs = d.stats.playSeconds;
+      d.stats.realPlaySeconds = (typeof seedPs === 'number' && isFinite(seedPs) && seedPs > 0) ? seedPs : 0;
+    }
+    d.stats.offlineSeconds = (typeof d.stats.offlineSeconds === 'number' && isFinite(d.stats.offlineSeconds) && d.stats.offlineSeconds > 0) ? d.stats.offlineSeconds : 0;
     /* the fruit garden goes through its sanitizer too: it is
        where pre-typing saves are migrated (stock and plantings
        become 全増加の種， effects and remaining times kept) */
@@ -498,7 +530,7 @@
     /* the bee garden is merged through its sanitizer instead: the
        nested alloc / fields objects are deep-copied and every
        number coerced, so no saved field can be lost to a shallow
-       merge or a stale nested shape. The job-split percentages
+       merge or a stale nested shape. The job-split weights
        ride separately in d.beeCfg (sanitizeBeeCfg migrates them
        out of their legacy in-garden homes) */
     /* achievement IDs: convert any legacy index IDs to the stable
@@ -511,6 +543,11 @@
       reconcileFruitBackup(d);
     }
     d.primalLv = sanitizePrimalLv(data.primalLv);
+    /* alpha.108: the masked primal affinity points ride the same
+       pipeline — known categories with finite positive values
+       only; a pre-alpha.108 save has no field and starts every
+       category at 0 (no retroactive credit). */
+    if(d.stats) d.stats.primalPts = sanitizePrimalPts(d.stats.primalPts);
     d.soil = sanitizeSoil(data.soil);
     d.bird = sanitizeBird(data.bird);
     d.bphase = sanitizeBPhase(data.bphase);
