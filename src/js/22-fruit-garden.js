@@ -84,7 +84,7 @@
       say(def.fruitName + '（特化型）を収穫したわ。特化パッシブに +' + fmtPt(gain) + 'pt。' + def.short + 'の特化パッシブは累計 ' + fmtPt(spPassivePt(p.t)) + 'pt・' + spPassiveEffectText(p.t) + ' よ。');
       toast(def.fruitName + '（特化型）を収穫 <b>特化パッシブ +' + fmtPt(gain) + 'pt</b>（累計 ' + fmtPt(spPassivePt(p.t)) + 'pt）', 'ntFruitHarvest');
     }else if(p.t === 'soil'){
-      say(def.fruitName + 'を収穫したわ。' + def.short + 'の収穫パッシブに +' + fmtPt(gain) + 'pt。' + def.short + 'のパッシブは累計 ' + fmtPt(passivePt(p.t)) + 'pt・土壌の実効段数への追加 +' + soilPassiveExtraSteps().toFixed(2) + ' 段・時間側の倍率 ×' + fmtPassiveMult('soil') + ' よ。');
+      say(def.fruitName + 'を収穫したわ。' + def.short + 'の収穫パッシブに +' + fmtPt(gain) + 'pt。' + def.short + 'のパッシブは累計 ' + fmtPt(passivePt(p.t)) + 'pt・時間側の倍率 ×' + fmtPassiveMult('soil') + ' よ。');
       toast(def.fruitName + 'を収穫 <b>' + def.short + 'パッシブ +' + fmtPt(gain) + 'pt</b>（累計 ' + fmtPt(passivePt(p.t)) + 'pt）', 'ntFruitHarvest');
     }else{
       say(def.fruitName + 'を収穫したわ。' + def.short + 'の収穫パッシブに +' + fmtPt(gain) + 'pt。' + def.short + 'のパッシブは累計 ' + fmtPt(passivePt(p.t)) + 'pt・倍率 ×' + fmtPassiveMult(p.t) + ' よ。');
@@ -511,7 +511,7 @@
     box.appendChild(ph);
     var pIntro = document.createElement('div');
     pIntro.className = 'grove-line';
-    pIntro.textContent = '株の実を手で収穫するたび、その種類に ' + PASSIVE_BASE_PT + 'pt × 果樹園倍率 × 品種改良の副接続 が固定で積み上がるわ。それとは別に、園の果実の収穫では追加供給として、ランダムに選ばれた種類の通常パッシブが基準の0.8〜1.2倍の穏やかな範囲で付くわ（特化型の種や特化パッシブはここからは出ないわ）。自然転輪でも消えず、後から果樹園倍率が上がっても積んだ分はそのまま。効きは別枠の乗算で、その種類に関わる要素全部にかかるの。倍率は種類ごとの係数 k で 10^(k×pt)——全増加 k＝0.0025／精霊 k＝0.0020／つる k＝0.0030／花・蜂・鳥・蔦 k＝0.0008。土だけは形が違って、力の側は追加段数 2.0×log10(1＋pt/50)、時間の側は 10^(0.0001×pt) で効くわ。生産中の株は、1時間ごとに基準どおり固定で収穫1回分（' + PASSIVE_BASE_PT + 'pt × 果樹園倍率）のパッシブを自動で得るわ。手で収穫した分とは別に積み上がるの。';
+    pIntro.textContent = '株の実を手で収穫するたび、その種類に ' + PASSIVE_BASE_PT + 'pt × 果樹園倍率 × 品種改良の副接続 が固定で積み上がるわ。それとは別に、園の果実の収穫では追加供給として、ランダムに選ばれた種類の通常パッシブが基準の0.8〜1.2倍の穏やかな範囲で付くわ（特化型の種や特化パッシブはここからは出ないわ）。自然転輪でも消えず、後から果樹園倍率が上がっても積んだ分はそのまま。効きは別枠の乗算で、その種類に関わる要素全部にかかるの。倍率は種類ごとの係数 k で 10^(k×pt)——全増加 k＝0.0025／精霊 k＝0.0020／つる k＝0.0030／花・蜂・鳥・蔦 k＝0.0008。土だけは形が違って、倍率ではなく 10^(0.0001×pt) の加速として土壌の成長速度に掛かり、株の成熟時間に割って効くわ。生産中の株は、1時間ごとに基準どおり固定で収穫1回分（' + PASSIVE_BASE_PT + 'pt × 果樹園倍率）のパッシブを自動で得るわ。手で収穫した分とは別に積み上がるの。';
     box.appendChild(pIntro);
     var pBox = document.createElement('div');
     pBox.className = 'seed-stock';
@@ -525,20 +525,20 @@
       var nm = document.createElement('div'); nm.className = 'sname';
       nm.textContent = def.short + 'のパッシブ';
       /* alpha.116: the summary line carries the passive's total
-         (the factor itself, or for soil the extra steps and the
-         time factor); the formula moves into the tap-opened
-         detail below. The values are the same fmtPassiveMult /
-         soilPassiveExtraSteps the old line showed inline. */
+         (the factor itself); the formula moves into the
+         tap-opened detail below. alpha.132: the soil line drops
+         its retired extra-steps term and shows the time factor
+         alone, like every other passive. */
       var cnt = document.createElement('span'); cnt.className = 'scount';
       cnt.textContent = def.id === 'soil'
-        ? fmtPt(pt) + ' pt・追加 +' + soilPassiveExtraSteps().toFixed(2) + ' 段・時間側 ×' + fmtPassiveMult('soil')
+        ? fmtPt(pt) + ' pt・時間側 ×' + fmtPassiveMult('soil')
         : fmtPt(pt) + ' pt・倍率 ×' + fmtPassiveMult(def.id);
       nm.appendChild(cnt);
       body.appendChild(gardenDetailHead(nm, 'pass:' + def.id, def.short + 'のパッシブ'));
       if(gardenDetailIsOpen('pass:' + def.id)){
         var ds = document.createElement('div'); ds.className = 'sdesc';
         if(def.id === 'soil'){
-          ds.textContent = '土壌の実効段数への追加（2.0×log10(1＋pt/50)・実効段数＝通常段数＋この追加で、生産・成熟・収穫の種ボーナスに効くわ）・時間側の倍率（10^(0.0001×pt)・成長速度は乗算／成熟時間は除算）';
+          ds.textContent = '時間側の倍率（10^(0.0001×pt)・土壌の成長速度は乗算／成熟時間は除算）';
         }else{
           ds.textContent = def.target + 'まわり全部への倍率（式：10^(' + passiveK(def.id).toFixed(4) + '×pt)）';
         }

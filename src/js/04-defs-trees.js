@@ -14,8 +14,8 @@
       { id:'eternal2', name:'永遠の花園', cost:25, req:['eternal'], desc:'花ボーナス ×3。' },
       { id:'timewalk', name:'時渡りの蔦', cost:15, req:['sleep'], desc:'オフライン効率 100%・上限 24時間。' },
       { id:'heartwood', name:'古木の心核', cost:25, req:['finger','eternal'], desc:'全生産 ×3。' },
-      { id:'bargain2', name:'黄金の交易網', cost:60, req:['bargain1','heartwood'], desc:'通常強化の価格 ×0.2（合計 ×0.1）。' },
-      { id:'gift2', name:'祝福の市場', cost:60, req:['gift1','heartwood'], desc:'恵みの価格 ×0.2（合計 ×0.1）。' } ],
+      { id:'bargain2', name:'黄金の交易網', cost:60, req:['bargain1'], desc:'通常強化の価格 ×0.2（合計 ×0.1）。' },
+      { id:'gift2', name:'祝福の市場', cost:60, req:['gift1'], desc:'恵みの価格 ×0.2（合計 ×0.1）。' } ],
     [ { id:'finger3', name:'千手の蔦', cost:70, req:['finger2'], desc:'タップ ×5。' },
       { id:'spirit3', name:'精霊の天穹', cost:70, req:['spirit2'], desc:'自動生産 ×5。' },
       { id:'herald3', name:'大目覚めの森', cost:50, req:['herald2'], desc:'周回開始時、精霊 Lv.5＋つる Lv.3。先駆けの加護：精霊の生産とつるのタップに常時 +1.1桁（累計）の底上げ。' },
@@ -136,27 +136,69 @@
   TREE_ROWS.push(EV_ROW);
   EV_ROW.forEach(function(n){ TREE[n.id] = n; });
 
-  /* ---- Layer branches: 土壌 / 鳥たち / 巡る蔦. Like the fruit-garden
-     branch, these are ordinary 大樹 branches (not separate trees);
-     each head node is the layer's 常駐化 (permanent unlock), the
-     two-stage counterpart of its one-time blessing. They stay
-     hidden until the forest's lifetime production reaches the
-     layer's band (revealLog), mirroring the fruit branch's
-     revealBand gate at e100. Soil hangs off the time branch
-     （時渡りの蔦 — soil grows with time itself), birds off the
-     fruit garden (they carry its seeds), vines off the crown
-     (the all-production limb — the vine network lifts everything). */
+  /* ---- Layer branches: 土壌 / 鳥たち / 巡る蔦 / 蜂. Like the
+     fruit-garden branch, these are ordinary 大樹 branches (not
+     separate trees); each head node is the layer's 常駐化
+     (permanent unlock), the two-stage counterpart of its
+     one-time blessing. They stay hidden until the forest's
+     lifetime production reaches the layer's band (revealLog),
+     mirroring the fruit branch's revealBand gate at e100. Soil
+     hangs off the time branch （時渡りの蔦 — soil grows with
+     time itself), birds off the fruit garden (they carry its
+     seeds), vines off the crown (the all-production limb — the
+     vine network lifts everything), and bees off the flower
+     node （永遠の花 — bees live on flowers, and the branch can
+     open in their own e20 band). */
   var LAYER_ROWS = [
-    [ { id:'so_home', name:'土壌の常駐', cost:20, req:['timewalk'], revealLog:50, desc:'土壌が常駐化する（恵みによる周回ごとの解放が不要になり、自然転輪を跨いで土が残る）。' },
-      { id:'so_deep1', name:'肥沃な大地', cost:25, req:['so_home'], revealLog:50, desc:'土壌の上限 +10段（合計 20段）。' },
-      { id:'so_deep2', name:'沃土の深み', cost:40, req:['so_deep1'], revealLog:50, desc:'土壌の上限 +15段（合計 35段）。' },
-      { id:'so_deep3', name:'深耕の大地', cost:70, req:['so_deep2'], revealLog:50, desc:'土壌の上限 +3段（合計 38段）。沃土のさらに下へ、根を耕し進める。' },
-      { id:'so_deep4', name:'黒沃の深淵', cost:120, req:['so_deep3'], revealLog:50, desc:'土壌の上限 +3段（合計 41段）。黒く肥えた土が、深淵まで続いている。' },
-      { id:'so_deep5', name:'大地の核', cost:200, req:['so_deep4'], revealLog:50, desc:'土壌の上限 +4段（合計 45段）。大地の核に届く深さ——土壌の枝の到達点。' },
-      { id:'so_fruit', name:'実りを育む土', cost:30, req:['so_home'], revealLog:100, desc:'果実園の収穫で取れる種 ×1.3・株ブースト +0.1。深い土は、実りを育む。' } ],
+    [ { id:'so_home', name:'土壌の常駐', cost:20, req:['timewalk'], revealLog:50, desc:'土壌が常駐化する（恵みによる周回ごとの解放が不要になる）。深さは自然転輪で 0 に戻るが、ピークの深さは残り、復帰加速が周回の序盤に土を引き戻す。' },
+      { id:'so_deep1', name:'肥沃な大地', cost:25, req:['so_home'], revealLog:50, desc:'土壌が育つ速さ ×2。深さに上限はなく、速さがそのまま届く深さになる。' },
+      { id:'so_deep2', name:'沃土の深み', cost:40, req:['so_deep1'], revealLog:50, desc:'土壌が育つ速さ さらに ×2（この枝の合計 ×4）。' },
+      { id:'so_deep3', name:'深耕の大地', cost:70, req:['so_deep2'], revealLog:50, desc:'土壌が育つ速さ さらに ×2（この枝の合計 ×8）。沃土のさらに下へ、根を耕し進める。' },
+      { id:'so_deep4', name:'黒沃の深淵', cost:120, req:['so_deep3'], revealLog:50, desc:'土壌が育つ速さ さらに ×2（この枝の合計 ×16）。黒く肥えた土が、深淵まで続いている。' },
+      { id:'so_deep5', name:'大地の核', cost:200, req:['so_deep4'], revealLog:50, desc:'土壌が育つ速さ さらに ×2（この枝の合計 ×32）。大地の核に届く速さ——土壌の枝の到達点。' },
+      { id:'so_fruit', name:'実りを育む土', cost:30, req:['so_home'], revealLog:100, desc:'果実園の収穫で取れる種 ×1.3・株ブースト +0.1。深い土は、実りを育む。' },
+      /* alpha.133: the humus branch off so_home — the two
+         generation dials of the soil's quality axis as tree
+         nodes (the 2026-12-05 decision: NOT vine-skill lottery
+         slots, and no fixed milestone frames). Costs and the
+         x2 effects are PLACEHOLDERS pending test play. */
+      { id:'so_litter', name:'落ち葉の集い', cost:35, req:['so_home'], revealLog:50, desc:'腐葉土のもとになる落ち葉の積もりが 2 倍になる。蜂が使い終えた花と散った葉が、森の床に厚く積もる。' },
+      { id:'so_decomp', name:'分解の促し', cost:55, req:['so_litter'], revealLog:50, desc:'落ち葉が腐葉土へ変わる速さが 2 倍になる。土の中の小さな働き手たちが、静かに質を育てる。' } ],
     [ { id:'bd_home', name:'鳥たちの常駐', cost:40, req:['fr_garden'], revealLog:150, desc:'鳥たちが常駐化する（恵みによる周回ごとの解放が不要になる）。' },
       { id:'bd_carry', name:'遠運びの翼', cost:35, req:['bd_home'], revealLog:150, desc:'遠方の株の上限 4 → 8・種運びの速さ 2 倍。' },
-      { id:'bd_song', name:'さえずりの共鳴', cost:45, req:['bd_home'], revealLog:150, desc:'さえずりの蓄積の効きが 1.5 倍になる。' } ],
+      { id:'bd_song', name:'さえずりの共鳴', cost:45, req:['bd_home'], revealLog:150, desc:'さえずりの蓄積の効きが 1.5 倍になる。' },
+      /* alpha.134: the working flock's size moved here from the
+         blessings 群れを呼ぶ声／群れを呼ぶ声・弐 (abolished):
+         the number of work birds is infrastructure, not a per-run
+         purchase (the 2026-12-05 decision). Costs are
+         PLACEHOLDERS. Saves that had bought either blessing are
+         granted the matching node by migrateFlockV1, so no save
+         loses a bird. */
+      { id:'bd_flock1', name:'群れを呼ぶ声', cost:30, req:['bd_home'], revealLog:150, desc:'仕事（増殖／特化型の作成）を任せられる鳥が +1 羽増える。もとは鳥帯の恵みだった呼び声が、根の力に移って常駐の力になった。' },
+      { id:'bd_flock2', name:'群れを呼ぶ声・弐', cost:50, req:['bd_flock1'], revealLog:150, desc:'仕事を任せられる鳥がさらに +1 羽増える。遠く高い空まで届く呼び声が、森に根づいた。' } ],
+    /* alpha.134: the bee branch — new layer row, same shape as
+       the soil / bird / vine rows. Its head is the bees'
+       permanent unlock, moved here from the primal tree's
+       m_bee (the 2026-12-05 decision: birds ended up in the
+       root tree, so the bees join them; m_bee itself stays in
+       the primal tree for now and EITHER home unlocks the bees
+       — see beeUnlocked). The head hangs off 永遠の花： bees
+       live on flowers (their work is the flowers' pollination),
+       and the flower node is a first-ring node, so the branch
+       can open in the bees' own e20 band — the fruit garden
+       (reveal e100) would gate the earliest layer's permanence
+       behind a far later band. Two lanes follow the head
+       (agreed 2026-12-05): pollination throughput （受粉の巡り
+       — the axis that matters once blooms saturate) and colony
+       growth （群れの広がり — how fast the population itself
+       grows). Honey-side nodes are deliberately NOT here yet:
+       they wait on the uncapped-multiplier inventory. All
+       costs and x2 steps are PLACEHOLDERS. */
+    [ { id:'be_home', name:'蜂の常駐', cost:15, req:['eternal'], revealLog:20, desc:'蜂の園が常駐化する（恵みによる周回ごとの解放が不要になる）。花のあるところに、蜂はいつもいる。' },
+      { id:'be_poll1', name:'受粉の巡り', cost:20, req:['be_home'], revealLog:20, desc:'蜂が花を訪れる速さが 2 倍になる。花が咲き溢れるほど、巡りの速さがそのまま実りになる。' },
+      { id:'be_poll2', name:'受粉の巡り・弐', cost:35, req:['be_poll1'], revealLog:20, desc:'蜂が花を訪れる速さが さらに 2 倍（この枝の合計 4 倍）になる。' },
+      { id:'be_grow1', name:'群れの広がり', cost:20, req:['be_home'], revealLog:20, desc:'蜂の群れが増える速さが 2 倍になる。巣の賑わいが、早く満ちていく。' },
+      { id:'be_grow2', name:'群れの広がり・弐', cost:35, req:['be_grow1'], revealLog:20, desc:'蜂の群れが増える速さが さらに 2 倍（この枝の合計 4 倍）になる。' } ],
     [ { id:'vn_home', name:'巡る蔦', cost:60, req:['crown'], revealLog:200, desc:'巡る蔦が常駐化する（恵みによる周回ごとの解放が不要になる）。' },
       { id:'vn_bind', name:'束ねる蔦', cost:50, req:['vn_home'], revealLog:200, desc:'蔓を束ねれば、一度に多くの仕事が進む。クエストの進行速度が 2 倍になる。あわせて、蔦が最大到達点まで戻る復帰加速も 2 倍になる。' },
       { id:'vn_deep', name:'根源の蔦', cost:80, req:['vn_bind'], revealLog:200, desc:'蔦の巡る速さが 2 倍になる。' },

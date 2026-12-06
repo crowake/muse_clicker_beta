@@ -792,19 +792,34 @@
      columns (出現確率／倍率／効果時間) that no longer cross the
      offline column or the discount ray, 土壌 leaves the time column
      to the south-east, and the exponent vine arcs smoothly over the
-     NW instead of zig-zagging. The only crossings left are the
-     古木の心核 bridge lines themselves: heartwood takes two parents
-     (tap + flower) and feeds both discount chains, so a few of its
-     lines must cross the spokes between — they all share the one
-     hub node, which keeps them easy to trace. The entwined-root
-     mood is carried by the faint decorative root curves behind the
-     links (svg.troots), not by the connection lines. Only node
-     coordinates changed here: ids, names, costs, effects and req
-     chains are exactly as before, so existing saves are untouched. */
+     NW instead of zig-zagging. The entwined-root mood is carried by
+     the faint decorative root curves behind the links (svg.troots),
+     not by the connection lines.
+     Layout pass 2 (alpha.134, structural — the 2026-12-05 call
+     that the tangles were old-spec placement, not cosmetics):
+     heartwood moved south-east, close to BOTH its parents (the
+     tap node and the flower node), so its two bridge lines are
+     short; the two longest lines in the old map — heartwood
+     feeding the two discount chains — are gone entirely, since
+     bargain2 / gift2 no longer take heartwood as a prerequisite
+     (a definitions change, made in 04-defs-trees.js). The crown
+     spine and the exponent vine shifted with heartwood so none
+     of their lines crosses the tap ray. The soil chain, which
+     used to fold back on itself (deep3 -> deep4 -> deep5
+     reversed direction twice), now runs as one smooth arc along
+     the bottom and up the east side; the humus twig
+     (so_litter / so_decomp — which alpha.133 defined without
+     coordinates, so they never reached the map) sits inside
+     that arc. The new bee branch fans south of the flower ray
+     between the flower spoke and the soil arc, and the bird
+     cluster gained the two flock nodes on its west side. Only
+     node coordinates changed in THIS pass: ids, names, costs,
+     effects and req chains are exactly as the definitions give
+     them, so existing saves are untouched. */
   var TREE_POS = {
     root:{x:1200,y:1200},
-    heartwood:{x:1050,y:800}, crown:{x:1100,y:550}, canopy:{x:1100,y:320},
-    exp1:{x:880,y:620}, exp2:{x:760,y:430}, exp3:{x:680,y:250},
+    heartwood:{x:1270,y:1000}, crown:{x:1150,y:700}, canopy:{x:1160,y:420},
+    exp1:{x:1010,y:860}, exp2:{x:880,y:660}, exp3:{x:760,y:470},
     finger:{x:1469,y:931}, finger2:{x:1695,y:705}, finger3:{x:1907,y:493},
     spiritbond:{x:1580,y:1200}, spirit2:{x:1900,y:1200}, spirit3:{x:2200,y:1200},
     eternal:{x:1469,y:1469}, eternal2:{x:1695,y:1695}, eternal3:{x:1907,y:1907},
@@ -812,12 +827,12 @@
     bargain1:{x:931,y:1469}, bargain2:{x:705,y:1695}, bargain3:{x:493,y:1907},
     gift1:{x:820,y:1200}, gift2:{x:500,y:1200}, gift3:{x:200,y:1200},
     herald:{x:931,y:931}, herald2:{x:705,y:705}, herald3:{x:493,y:493},
-    canopy2:{x:1100,y:100}, exp4:{x:520,y:150}, exp5:{x:350,y:210}, exp6:{x:210,y:120},
-    finger4:{x:2121,y:279}, spirit4:{x:2330,y:1200}, eternal4:{x:2121,y:2121}, herald4:{x:279,y:279},
+    canopy2:{x:1170,y:150}, exp4:{x:590,y:320}, exp5:{x:430,y:270}, exp6:{x:260,y:190},
+    finger4:{x:2121,y:279}, spirit4:{x:2330,y:1200}, eternal4:{x:2060,y:2060}, herald4:{x:279,y:279},
     fr_garden:{x:1680,y:1330}, fr_plot1:{x:1930,y:1470}, fr_plot2:{x:2170,y:1560},
     fr_boost1:{x:1800,y:1560}, fr_boost2:{x:1930,y:1750},
     fr_cycle1:{x:1920,y:1300}, fr_long1:{x:2130,y:1380}, fr_yield1:{x:2300,y:1300},
-    fr_exp1:{x:2060,y:1620}, fr_exp2:{x:2240,y:1830},
+    fr_exp1:{x:2060,y:1620}, fr_exp2:{x:2260,y:1640},
     link1:{x:1620,y:600}, link2:{x:1800,y:450}, link3:{x:1980,y:310}, link4:{x:2140,y:180},
     ev_root:{x:1030,y:1560},
     ev_pow1:{x:900,y:1820}, ev_pow2:{x:870,y:2030}, ev_pow3:{x:850,y:2240}, ev_alra:{x:730,y:1990},
@@ -825,13 +840,17 @@
     ev_time1:{x:1100,y:1760}, ev_time2:{x:1120,y:1980}, ev_time3:{x:1120,y:2160},
     ev_freq1:{x:800,y:1740}, ev_freq2:{x:640,y:1900}, ev_freq3:{x:520,y:2080},
     ev_luck:{x:900,y:2348},
-    so_home:{x:1480,y:2240}, so_deep1:{x:1740,y:2300}, so_deep2:{x:2020,y:2220}, so_fruit:{x:1620,y:2080},
-    so_deep3:{x:2220,y:2080}, so_deep4:{x:2100,y:1900}, so_deep5:{x:1900,y:1980},
-    bd_home:{x:2330,y:2050}, bd_carry:{x:2340,y:1820}, bd_song:{x:2130,y:2240},
-    vn_home:{x:1400,y:430}, vn_bind:{x:1680,y:300}, vn_deep:{x:1960,y:170}, vn_exp:{x:1470,y:590},
-    g_pre1:{x:1240,y:2340}, g_pre2:{x:1520,y:2352}, g_mult0:{x:1660,y:2352}, g_mult1:{x:1800,y:2352}, g_mult2:{x:2060,y:2330}, g_mult3:{x:2280,y:2290}
+    so_home:{x:1520,y:2260}, so_deep1:{x:1750,y:2310}, so_deep2:{x:2020,y:2270}, so_fruit:{x:1620,y:2080},
+    so_deep3:{x:2150,y:2130}, so_deep4:{x:2130,y:1930}, so_deep5:{x:2010,y:1760},
+    so_litter:{x:1720,y:2130}, so_decomp:{x:1900,y:2200},
+    bd_home:{x:2300,y:2080}, bd_carry:{x:2310,y:1860}, bd_song:{x:2130,y:2240},
+    bd_flock1:{x:2240,y:1990}, bd_flock2:{x:2150,y:1810},
+    be_home:{x:1500,y:1750}, be_poll1:{x:1700,y:1900}, be_poll2:{x:1850,y:2030},
+    be_grow1:{x:1600,y:1930}, be_grow2:{x:1500,y:2150},
+    vn_home:{x:1520,y:470}, vn_bind:{x:1780,y:330}, vn_deep:{x:2010,y:150}, vn_exp:{x:1480,y:660},
+    g_pre1:{x:1240,y:2340}, g_pre2:{x:1560,y:2360}, g_mult0:{x:1660,y:2352}, g_mult1:{x:1830,y:2360}, g_mult2:{x:2080,y:2352}, g_mult3:{x:2290,y:2330}
   };
-  var TREE_GLYPH = { root:'根', finger:'指', finger2:'絡', finger3:'千', spiritbond:'精', spirit2:'都', spirit3:'穹', herald:'迎', herald2:'双', herald3:'覚', eternal:'花', eternal2:'園', eternal3:'輪', sleep:'眠', timewalk:'時', timewalk2:'劫', heartwood:'心', bargain1:'交', gift1:'恵', bargain2:'金', gift2:'祝', bargain3:'淵', gift3:'星', crown:'冠', canopy:'宇', exp1:'数', exp2:'式', exp3:'天', canopy2:'頂', exp4:'果', exp5:'律', exp6:'芯', fr_exp1:'芽', fr_exp2:'樹', finger4:'神', spirit4:'郷', eternal4:'永', herald4:'暁', fr_garden:'園', fr_plot1:'区', fr_plot2:'拡', fr_boost1:'実', fr_boost2:'穣', fr_cycle1:'早', fr_long1:'久', fr_yield1:'結', link1:'連', link2:'蔓', link3:'環', link4:'極', ev_root:'兆', ev_pow1:'増', ev_pow2:'強', ev_pow3:'力', ev_alra:'誘', ev_fever1:'熱', ev_fever2:'炎', ev_fever3:'舞', ev_time1:'延', ev_time2:'伸', ev_time3:'悠', ev_freq1:'径', ev_freq2:'廊', ev_freq3:'風', ev_luck:'運', so_home:'土', so_deep1:'肥', so_deep2:'沃', so_deep3:'耕', so_deep4:'淵', so_deep5:'核', so_fruit:'壌', bd_home:'鳥', bd_carry:'翼', bd_song:'囀', vn_home:'蔦', vn_bind:'束', vn_deep:'源', vn_exp:'網', g_pre1:'畝', g_pre2:'苗', g_mult0:'滋', g_mult1:'潤', g_mult2:'満', g_mult3:'盛' };
+  var TREE_GLYPH = { root:'根', finger:'指', finger2:'絡', finger3:'千', spiritbond:'精', spirit2:'都', spirit3:'穹', herald:'迎', herald2:'双', herald3:'覚', eternal:'花', eternal2:'園', eternal3:'輪', sleep:'眠', timewalk:'時', timewalk2:'劫', heartwood:'心', bargain1:'交', gift1:'恵', bargain2:'金', gift2:'祝', bargain3:'淵', gift3:'星', crown:'冠', canopy:'宇', exp1:'数', exp2:'式', exp3:'天', canopy2:'頂', exp4:'果', exp5:'律', exp6:'芯', fr_exp1:'芽', fr_exp2:'樹', finger4:'神', spirit4:'郷', eternal4:'永', herald4:'暁', fr_garden:'園', fr_plot1:'区', fr_plot2:'拡', fr_boost1:'実', fr_boost2:'穣', fr_cycle1:'早', fr_long1:'久', fr_yield1:'結', link1:'連', link2:'蔓', link3:'環', link4:'極', ev_root:'兆', ev_pow1:'増', ev_pow2:'強', ev_pow3:'力', ev_alra:'誘', ev_fever1:'熱', ev_fever2:'炎', ev_fever3:'舞', ev_time1:'延', ev_time2:'伸', ev_time3:'悠', ev_freq1:'径', ev_freq2:'廊', ev_freq3:'風', ev_luck:'運', so_home:'土', so_deep1:'肥', so_deep2:'沃', so_deep3:'耕', so_deep4:'淵', so_deep5:'核', so_fruit:'壌', so_litter:'落', so_decomp:'分', bd_home:'鳥', bd_carry:'翼', bd_song:'囀', bd_flock1:'呼', bd_flock2:'声', be_home:'蜂', be_poll1:'受', be_poll2:'粉', be_grow1:'群', be_grow2:'巣', vn_home:'蔦', vn_bind:'束', vn_deep:'源', vn_exp:'網', g_pre1:'畝', g_pre2:'苗', g_mult0:'滋', g_mult1:'潤', g_mult2:'満', g_mult3:'盛' };
   /* ---- Node icons (display only): each node gets a simple pictogram
      for its EFFECT category (tree = 全生産, ripple = タップ, wisp = 自動,
      flower = 花, chart = 指数, ...) and a branch colour (--bc, see the
@@ -870,7 +889,8 @@
     chevrons:'<path d="m5.5 13.5 6.5-6 6.5 6"/><path d="m5.5 19.5 6.5-6 6.5 6"/>',
     flame:'<path d="M12 3c.8 3.2 4.8 5.9 4.8 10a4.8 4.8 0 0 1-9.6 0c0-1.7.7-3.1 1.7-4.4.4.9 1 1.6 1.9 2C10.4 8.4 10.9 5.4 12 3Z"/><path d="M12 17.6c.3.8.8 1.4 1.2 2 .4.6.8 1.1.8 1.8"/>',
     wind:'<path d="M9.6 4.6A2 2 0 1 1 11 8H2.5"/><path d="M17.7 7.7A2.5 2.5 0 1 1 19.5 12H2.5"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2.5"/>',
-    star:'<path d="M12 3.5 13.8 10 20.5 12 13.8 14 12 20.5 10.2 14 3.5 12 10.2 10Z"/>'
+    star:'<path d="M12 3.5 13.8 10 20.5 12 13.8 14 12 20.5 10.2 14 3.5 12 10.2 10Z"/>',
+    bee:'<ellipse cx="12" cy="14.8" rx="4.4" ry="5.4"/><path d="M8.3 11.8h7.4M7.8 15h8.4M8.5 18.2h7"/><path d="M9.2 9.8C7.7 7.4 5.2 6.6 3.4 7.5c.7 2.1 2.6 3.3 4.9 3.2M14.8 9.8c1.5-2.4 4-3.2 5.8-2.3-.7 2.1-2.6 3.3-4.9 3.2"/>'
   };
   var TREE_ICON = {
     root:'tree', heartwood:'tree', crown:'tree', canopy:'tree', canopy2:'tree',
@@ -893,6 +913,9 @@
     so_home:'layers', so_deep1:'layers', so_deep2:'layers', so_deep3:'layers',
     so_deep4:'layers', so_deep5:'layers', so_fruit:'seeds',
     bd_home:'bird', bd_carry:'feather', bd_song:'note',
+    bd_flock1:'bird', bd_flock2:'bird',
+    be_home:'bee', be_poll1:'flower', be_poll2:'flower', be_grow1:'bee', be_grow2:'bee',
+    so_litter:'layers', so_decomp:'layers',
     vn_home:'vine', vn_bind:'bundle', vn_deep:'swirl', vn_exp:'chart',
     g_pre1:'furrow', g_pre2:'cycle', g_mult0:'mult', g_mult1:'mult', g_mult2:'mult', g_mult3:'mult'
   };
@@ -907,6 +930,7 @@
     if(id.indexOf('eternal') === 0) return 'flower';
     if(id.indexOf('fr_') === 0) return 'fruit';
     if(id.indexOf('bd_') === 0) return 'bird';
+    if(id.indexOf('be_') === 0) return 'bee';
     if(id.indexOf('vn_') === 0) return 'vine';
     if(id.indexOf('so_') === 0) return 'soil';
     if(id.indexOf('g_') === 0) return 'grove';

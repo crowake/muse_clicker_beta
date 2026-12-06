@@ -49,23 +49,20 @@
       state.bee = defaultBee();
       state.bee.offered = bOff; state.bee.fields = bFld; state.bee.swarms = bSw; state.bee.lifePollinated = bLife;
     }
-    /* soil persists ONLY once 土壌の常駐 is owned; until then the
-       time wall restarts with each run, like the other layers */
+    /* soil (alpha.132): the depth is the RUN's progress and
+       returns to 0 at every ascension. With 土壌の常駐 the layer
+       itself stays unlocked and the PEAK depth is held on the
+       permanent side, so the return acceleration can pull the
+       new run's soil back up in its opening minutes; without the
+       node the soil returns to the forest entirely, peak
+       included, and the time wall restarts with the run like the
+       other layers. (Blessings are per-run and were cleared
+       above: their acceleration simply stops applying.) */
     if(state.soil && !(state.tree && state.tree.so_home)) state.soil = defaultSoil();
-    /* Blessing-lifted cap does NOT persist: blessings are per-run
-       (state.once was just cleared above), so depth grown into the
-       blessing margin (e.g. 40 steps under a 35-step tree cap) is
-       clamped back to the tree-only cap here. Re-buying the
-       blessings in the new run lifts the cap again and the soil
-       resumes growing. The harvest passive's extra steps are a
-       separate frame added on top of the depth (soilBoostLog) and
-       are NOT clamped. */
-    if(state.soil && state.tree && state.tree.so_home){
-      var treeCap = soilTreeCap();
-      if(soilLevel() > treeCap){
-        state.soil.level = treeCap;
-        state.soil.frac = 0;
-      }
+    else if(state.soil){
+      state.soil.peak = Math.max(state.soil.peak || 0, soilLevel());
+      state.soil.level = 0;
+      state.soil.frac = 0;
     }
     /* birds: flock, song and groves return to the forest; the
        lifetime carried total persists (the permanent side) */
@@ -466,6 +463,7 @@
      forest's clock. */
   function capShiftAnchors(spanMs){
     if(state.soil && state.soil.lastAt > 0) state.soil.lastAt += spanMs;
+    if(state.humus && state.humus.lastAt > 0) state.humus.lastAt += spanMs;
     if(state.fruit){
       if(state.fruit.nextAt > 0) state.fruit.nextAt += spanMs;
       if(state.fruit.plants) state.fruit.plants.forEach(function(p){

@@ -161,6 +161,47 @@
     rfBakedFlowers = 0;
   }
 
+  /* ---------- vine density setting (alpha.131) ----------
+     The vine-side counterpart of the flower density （あけ's
+     request, 2026-12-05): normal paints every strand, low
+     paints a stable subset of them, none paints no strands at
+     all. Display only — growStep's pts, the segment counters
+     and every game number run in 12-classic regardless of what
+     is painted here (P5).
+     The subset is per-tendril and stable: each tendril carries
+     a random key (t.rk, assigned in newTendril) and is painted
+     while its key sits under the setting's threshold, so a
+     strand never flickers in and out between flushes; switching
+     to 'low' stops the upper half of strands where they stand
+     and the canvas fades gradually settle the field thinner.
+     Leaves are part of the vine ground: a leaf only spawns on
+     a strand that is being painted (see addLeaf in 12-classic),
+     and switching to 'none' clears the vine canvas — stamps
+     and baked leaves alike — and retires live leaf sprites,
+     mirroring applyFlowerDensity.
+     Flowers are NOT strand-bound: since alpha.94 they land in
+     bloom groves scattered over the frame and bake onto their
+     own canvas (beta.76), never anchored to a strand. So the
+     vine setting never moves, removes or strands a flower —
+     with vines at 'none' the groves bloom on the bare ground,
+     exactly as they already bloom in the thicket's clearings. */
+  function vineDensity(){
+    var d = (typeof state !== 'undefined' && state && state.settings) ? state.settings.vineDensity : null;
+    return (d === 'low' || d === 'none') ? d : 'normal';
+  }
+  var RF_VINE_RK = { normal: 1, low: 0.5, none: 0 };
+  function vineStrandPainted(rk){
+    var th = RF_VINE_RK[vineDensity()];
+    return (rk == null ? 0 : rk) < (th == null ? 1 : th);
+  }
+  function applyVineDensity(){
+    if(vineDensity() !== 'none') return;
+    rfVineClear();
+    var list = rfSprites.slice();
+    for(var i = 0; i < list.length; i++) if(list[i].kind === 'leaf') rfRemoveSprite(list[i]);
+    rfPending = rfPending.filter(function(p){ return p.kind === 'flower'; });
+  }
+
   /* ---------- (a) stamp layer: the vine canvas ---------- */
   var VINE_SCALE = 2; /* backing store 800x1040 over the 400x520 field */
   var vineCtx = null;

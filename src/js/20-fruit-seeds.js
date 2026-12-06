@@ -26,8 +26,11 @@
        its own type every 15 minutes. The production phase lasts
        1 hour (久遠の株 doubles it); maturation time is NOT part
        of that span. Maturation length follows the soil depth at
-       planting time: minutes = 30 x 1.5^((35 - soil steps)/10),
-       anchored at 30 minutes for 35 steps, with no floor.
+       planting time: minutes = 30 x 1.5^((2 - log10(soil
+       steps)) x 3.5), anchored at 30 minutes for 100 steps,
+       with no floor (alpha.144 re-based the input onto
+       log10(depth) for the new depth scale — see
+       maturationMs).
        A株 holds at most ONE ripe fruit: while one waits, the
        ripening timer keeps being consumed (neglect is loss),
        but the株's boost stays in force. Harvesting a株 fruit
@@ -91,18 +94,26 @@
      hour, doubled by 久遠の株， stretched +25% by 果樹園の畝.
      Maturation time is NOT included in this span. */
   function productionDurationMs(){ return 3600 * 1000 * (state.tree.fr_long1 ? 2 : 1) * (state.tree.g_pre1 ? 1.25 : 1); }
-  /* Maturation length, from the soil depth at planting time:
-     minutes = 30 x 1.5^((35 - soil steps) / 10) — 30 minutes at
-     35 steps, shorter the deeper the soil runs, no floor. The
-     working curve is deliberately kept in this one place so it
-     can be retuned later. The depth here is the EFFECTIVE level
-     (soilEffectiveLevel: normal steps + the 土 passive's extra
-     steps, v3.4.0). The passive's TIME side still divides this
-     length by its factor 10^(0.0001 x pt) as a separate frame —
-     the two are not the same effect applied twice. */
+  /* Maturation length, from the soil depth at planting time.
+     alpha.144 re-based the input onto log10(depth) for the
+     new depth scale (the candidate formula of the 2026-12-06
+     decisions): minutes = 30 x 1.5^((2 - log10(steps)) x 3.5)
+     — 30 minutes at 100 steps, ~7.3 min at 1,000, ~1.8 min at
+     10,000, ~25 s at 100,000. NO floor, by decision:
+     below-10s territory only begins around 460,000 layers,
+     deep in primal-mastery land, where near-instant
+     maturation is a deserved reward. The working curve is
+     deliberately kept in this one place so it can be retuned
+     later. The depth here is the grown depth itself
+     (alpha.132: the effective-level frame is retired). The
+     passive's TIME side still divides this length by its
+     factor 10^(0.0001 x pt) as a separate frame — the two are
+     not the same effect applied twice. The soil specialized
+     passive's maturation divisor below is untouched here —
+     the specialized side's re-pointing is 便3's scope. */
   function maturationMs(){
-    var steps = (typeof soilEffectiveLevel === 'function') ? soilEffectiveLevel() : 0;
-    var base = 30 * Math.pow(1.5, (35 - steps) / 10) * 60 * 1000;
+    var steps = (typeof soilLevel === 'function') ? soilLevel() : 0;
+    var base = 30 * Math.pow(1.5, (2 - Math.log10(Math.max(steps, 1))) * 3.5) * 60 * 1000;
     var tMult = (typeof soilPassiveTimeMult === 'function') ? soilPassiveTimeMult() : 1;
     /* vine2 (beta.16): the soil family's thin-and-wide time
        channel divides this length too — the same factor that

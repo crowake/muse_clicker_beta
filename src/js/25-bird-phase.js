@@ -233,9 +233,12 @@
        運んだ種 20個  -> birds +1 / 40個 -> breed yield 2
        80個 -> birds +1, breed interval stage 1 (4 min)
        150個 -> birds +1, grove return 3 / 300個 -> return 4
-       群れを呼ぶ声 (e170帯) -> birds +1 / 速翼の恵み (e186)
-       -> interval stage 2 (3 min) / 豊穣の翼 (e193) -> yield 3
-       群れを呼ぶ声・弐 (e210帯) -> birds +1                      */
+       速翼の恵み (e186) -> interval stage 2 (3 min) /
+       豊穣の翼 (e193) -> yield 3
+       群れを呼ぶ声 (tree bd_flock1) -> birds +1 /
+       群れを呼ぶ声・弐 (tree bd_flock2) -> birds +1
+       (alpha.134: the two 群れを呼ぶ声 were bird-band blessings
+       until alpha.133; they are root-tree nodes now)              */
   function bpAchOn(id){ return !!(state.ach && state.ach[id]); }
   function improveEffMult(){
     var n = 0;
@@ -274,17 +277,21 @@
     return BIRD_GROVE_SEED_RETURN;
   }
   /* The working flock: birds that can hold a job. 2 at unlock,
-     +3 from the carried-seed ladder, +1 per 群れを呼ぶ声
-     blessing — 7 in practice (one future slot stays unreleased,
-     so the structural ceiling is 8). */
+     +3 from the carried-seed ladder, +1 per 群れを呼ぶ声 tree
+     node (bd_flock1 / bd_flock2 — root-tree nodes since
+     alpha.134; they were per-run blessings before, and
+     migrateFlockV1 grants the nodes to saves that had bought
+     them, so the count never drops in the move) — 7 in
+     practice (one future slot stays unreleased, so the
+     structural ceiling is 8). */
   function birdIndividualCount(){
     if(!birdUnlocked()) return 0;
     var n = BPHASE.BASE_BIRDS;
     if(bpAchOn('bird_t20')) n++;
     if(bpAchOn('bird_t80')) n++;
     if(bpAchOn('bird_t150')) n++;
-    if(state.once && state.once.flockcall) n++;
-    if(state.once && state.once.flockcall2) n++;
+    if(state.tree && state.tree.bd_flock1) n++;
+    if(state.tree && state.tree.bd_flock2) n++;
     return n;
   }
   function syncBirdJobs(){
@@ -342,8 +349,10 @@
      one cycle of now (5 minutes breeding, 6h crafting, both
      under the 8h minimum cap) — but a job that sat DORMANT
      past the cap would otherwise settle its whole frozen span
-     at once: the flock shrinks at an ascension (the flock-call
-     blessings are per-cycle) or the layer locks, and when the
+     at once: the flock shrinks when the layer locks (the birds
+     themselves are permanent tree nodes since alpha.134, but
+     the layer still closes until it is re-opened) or the flock
+     otherwise contracts, and when the
      birds come back in the same session, with no reload in
      between, the frozen start was never re-clamped. Running
      the clamp on every settle closes that resume path with
@@ -465,11 +474,12 @@
   /* The improvement points the birds have banked in vprog (the
      breed job's micro-increments and the craft job's progress)
      discount a direct improvement: whole points on hand, capped
-     at the cost, come off the seed price. When a discount is
-     applied the points are spent — vprog resets to zero in
-     directImprove before the improvement's own gain lands, so
-     the same points can never discount twice. With no whole
-     points banked there is no discount and no reset, and the
+     at the cost, come off the seed price. The points themselves
+     are progress already earned — they stay in vprog and are
+     consumed as part of the level the improvement completes
+     (addVProgress settles the pooled progress against the level
+     curve), so the same points can never discount twice. With
+     no whole points banked there is no discount, and the
      behaviour is exactly what it was before. */
   function breedPointDiscount(id, cost){
     var pts = Math.floor(Number(bphase().vprog[id]) || 0);
@@ -486,8 +496,10 @@
      base seeds only, specialized seeds only, or 複合 — split
      across both stocks by mixPaySplit. A single-stock mode
      never touches the other stock. The progress gained is the
-     full cost carrying the 改良効率 multiplier and counts
-     toward the lifetime improvement total, discounted or not.
+     seed price actually paid, carrying the 改良効率 multiplier
+     (alpha.130: the banked points are already progress and are
+     not amplified a second time), and counts toward the
+     lifetime improvement total at the amount that lands.
      Locked until the reach log hits 180. */
   function directImprove(id){
     if(!birdUnlocked() || !seedTypeKnown(id) || !varietyUnlocked()) return;
@@ -519,8 +531,31 @@
     }
     if(payBase > 0) addSeedStock(id, -payBase);
     if(paySp > 0) addSpStock(id, -paySp);
-    if(discount > 0) bphase().vprog[id] = 0; /* banked points spent: reset before the gain lands */
-    addVProgress(id, cost * improveEffMult(), true);
+    /* alpha.130: consumption is calculated on the amplified
+       scale, the same scale as the gain. The banked points are
+       NOT reset and NOT amplified a second time — they are
+       already progress inside vprog, and the seed price above
+       was the cost with those points deducted; the gain is the
+       amplified value of the seeds actually paid, landing on
+       top of them. (Before, the reset plus a full-cost
+       amplified gain let the efficiency surplus re-bank itself
+       and discount the next improvement forever, unbacked: at
+       an efficiency of 2 or more the seed price fell to zero
+       outright. Now every point is amplified at most once —
+       banked points count at face value, paid seeds at the
+       efficiency rate — and the surplus that lands is backed
+       by the seeds just paid.) */
+    var gain = seedCost * improveEffMult();
+    if(gain > 0){
+      addVProgress(id, gain, true);
+    }else{
+      /* seedCost is 0 only when the banked points alone cover
+         the whole level — addVProgress's settle keeps vprog
+         below the cost in normal play, so this is reachable
+         only from a hand-repaired or legacy save; settle the
+         bank into the level it already pays for. */
+      addVProgress(id, 0.000001, false);
+    }
     lastBreedSig = null;
     lastGardenSig = null;
     say(seedDef(id).name + 'の品種改良が進んだわ。品種レベル ' + varietyLevel(id) + ' よ。');
@@ -705,8 +740,19 @@
           effTxt = '実効ボーナス +' + effBonusOf(def.id).toFixed(2) + '／株（基本 +' + def.bonus.toFixed(2) + ' ＋ 改良 +' + varietyBonusAdd(def.id).toFixed(2) + '）' +
             (spSeedCountOf(def.id, breedNow) > 0 ? '・特化株 ' + spSeedCountOf(def.id, breedNow) + ' 株（特化ボーナス +' + spBonusOf(def.id).toFixed(2) + '／株）' : '');
         }
+        /* alpha.130: the three numbers a player needs to price
+           an improvement, in one breath — progress still to go
+           (remain), what one paid seed brings in (the standing
+           改良効率 rate: a direct improvement lands seedCost x
+           improveEffMult of progress, the same in every pay
+           mode — only WHICH stock the seeds come out of
+           changes), and how many seeds the improvement takes
+           (seedCost, the mode's total). */
+        var perSeed = improveEffMult();
+        var perSeedTxt = (perSeed % 1 === 0) ? String(perSeed) : perSeed.toFixed(2);
         ds.textContent = effTxt +
           '・次のレベルまで あと ' + fmtPt(remain) + 'pt' +
+          '・種1個で ' + perSeedTxt + 'pt 入る' +
           '・直接改良は ' + seedCost + ' 個で即時（使う種：' + breedPayName() + (discount > 0 ? '・鳥の改良ポイント −' + discount : '') + '）';
         body.appendChild(ds);
       }

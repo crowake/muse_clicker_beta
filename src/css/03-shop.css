@@ -52,3 +52,36 @@
   .seed-row button.dig-mini{background:var(--bg);color:var(--ink);border:1px solid var(--card-line);}
   .dig-toolbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px;}
   .dig-selbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border:1.5px solid var(--emerald);border-radius:12px;padding:8px 10px;margin-bottom:8px;font-size:13px;}
+  /* alpha.129: the mail-style equipment toolbar — row 1 the
+     view toggle (2x2-squares / lines marks) + the size-step
+     pulldown + the funnel button, row 2 the bulk-dismantle
+     entry, row 3 the auto-dismantle status strip (its height
+     varies with the summary, which is why the bulk button
+     sits above it). Grid sizes are fixed column counts (A 3 /
+     B 4 / C 5); list densities mostly change the row body,
+     with C tightening the row padding. */
+  .dig-tbar{margin-bottom:10px;}
+  .dig-tbar-row{display:flex;gap:6px;align-items:stretch;margin-bottom:6px;}
+  .dig-viewtog{display:flex;}
+  .dig-icobtn{font-family:inherit;display:inline-flex;align-items:center;justify-content:center;width:38px;border:1px solid var(--card-line);background:var(--bg);color:var(--ink-soft);cursor:pointer;padding:6px 0;}
+  .dig-icobtn:first-child{border-radius:8px 0 0 8px;}
+  .dig-icobtn:last-child{border-radius:0 8px 8px 0;border-left:none;}
+  .dig-icobtn.on{background:var(--emerald);color:#fff;border-color:var(--emerald);}
+  .dig-icobtn svg{display:block;}
+  .dig-sizesel{font-family:inherit;font-size:12.5px;font-weight:700;border:1px solid var(--card-line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 4px;cursor:pointer;}
+  .dig-funnelbtn{flex:1 1 auto;font-family:inherit;font-weight:700;font-size:12.5px;border:1px solid var(--card-line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 10px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;}
+  .dig-funnel-dot{color:var(--gold);font-size:9px;}
+  .dig-bulkbtn{width:100%;font-family:inherit;font-weight:700;font-size:12.5px;border:1px solid var(--card-line);background:var(--bg);color:var(--ink);border-radius:8px;padding:7px 10px;cursor:pointer;margin-bottom:6px;}
+  .dig-autorow{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--card);border:1px solid var(--card-line);border-radius:8px;padding:5px 6px 5px 10px;font-size:12px;color:var(--ink-soft);}
+  .dig-autotxt{min-width:0;}
+  .dig-autoset{font-family:inherit;font-weight:700;font-size:12px;border:1px solid var(--card-line);background:var(--bg);color:var(--ink);border-radius:7px;padding:4px 10px;cursor:pointer;flex:0 0 auto;}
+  .dig-grid-a{grid-template-columns:repeat(3,1fr);}
+  .dig-grid-b{grid-template-columns:repeat(4,1fr);}
+  .dig-grid-c{grid-template-columns:repeat(5,1fr);gap:6px;}
+  .dig-cell-c{padding:6px 4px;text-align:center;}
+  .dig-cell-cname{font-weight:700;font-size:12.5px;line-height:1.35;}
+  .dig-lockmark{position:absolute;top:4px;right:6px;font-size:11px;line-height:1;}
+  .dig-rows-c .dig-row{padding-top:5px;padding-bottom:5px;}
+  .dig-ftabs{display:flex;gap:6px;margin:10px 0 2px;}
+  .dig-ftab{flex:1;font-family:inherit;font-weight:700;font-size:13px;border:1px solid var(--card-line);background:var(--bg);color:var(--ink-soft);border-radius:8px;padding:7px 8px;cursor:pointer;}
+  .dig-ftab.on{background:var(--emerald);color:#fff;border-color:var(--emerald);}

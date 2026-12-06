@@ -27,7 +27,7 @@
           if(typeof d.exp === 'number') o.exp = d.exp;
           if(typeof d.tapPct === 'number') o.tapPct = d.tapPct;
           if(typeof d.bloom === 'number') o.bloom = d.bloom;
-          if(typeof d.soilUp === 'number') o.soilUp = d.soilUp;
+          if(typeof d.soilAccel === 'number') o.soilAccel = d.soilAccel;
           if(d.bee) o.bee = true;
           if(d.soil) o.soil = true;
           if(d.fruit) o.fruit = true;

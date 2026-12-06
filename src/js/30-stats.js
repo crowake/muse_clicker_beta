@@ -123,11 +123,14 @@
         ['分蜂・分野', fmt(state.bee.swarms || 0) + ' 回／分野 ' + beeFieldCount() + ' / ' + BEE_FIELDS.length]
       );
     }
-    /* Soil records join once the layer has ever been opened. */
+    /* Soil records join once the layer has ever been opened.
+       alpha.132: no cap and no effective level remain — the row
+       shows the depth, the held peak and the clock's current
+       acceleration. */
     if(state.soil && (soilUnlocked() || soilLevel() > 0)){
-      var sExtra = soilPassiveExtraSteps();
+      var sAccel = soilAccelMult();
       rows.push(
-        ['土壌の深さ', soilLevel() + ' / ' + soilCap() + ' 段（時間の経過でのみ育つ・全生産 ×' + fmtMultCoreBN(bnFromLog10(soilBoostLog())) + '／収穫の種ボーナス +' + soilSeedBonus() + '）' + (sExtra > 0 ? '・通常 ' + soilLevel() + ' 段 ＋ 土パッシブ ' + sExtra.toFixed(2) + ' 段 ＝ 実効 ' + soilEffectiveLevel().toFixed(2) + ' 段' : '') + ((state.tree && state.tree.so_home) ? '・常駐化済み' : '')]
+        ['土壌の深さ', soilLevel() + ' 段（ピーク ' + soilPeak() + ' 段・時間の経過でのみ育つ・全生産 ×' + fmtMultCoreBN(bnFromLog10(soilBoostLog())) + '／収穫の種ボーナス +' + soilSeedBonus() + '）' + (sAccel > 1 ? '・加速 ×' + (sAccel >= 100 ? Math.round(sAccel) : sAccel.toFixed(2)) : '') + ((state.tree && state.tree.so_home) ? '・常駐化済み' : '') + '・腐葉土の補正 ' + humusCorrection().toFixed(2) + '（転輪でも残る）']
       );
     }
     /* Bird records join once the flock has ever gathered or any

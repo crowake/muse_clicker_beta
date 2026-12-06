@@ -41,6 +41,7 @@
   function achNeedText(a){
     if(a.cat === 'dew') return '条件：累計生産が 10^' + a.threshold + ' しずくに到達';
     if(a.cat === 'reach') return '条件：周回の生産が e' + a.threshold + ' に到達';
+    if(a.decMetric) return '条件：' + a.threshold.toFixed(2) + ' ' + a.unit;
     return '条件：' + fmt(a.threshold) + ' ' + a.unit;
   }
   function achBonusText(a){

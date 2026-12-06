@@ -342,14 +342,14 @@
      blessing has nothing left to unlock: it leaves the shop list
      for good and can no longer be bought. */
   function onceLayerPermanent(def){
-    if(def.bee) return !!(state.primal && state.primal.m_bee);
+    if(def.bee) return !!((state.tree && state.tree.be_home) || (state.primal && state.primal.m_bee));
     if(def.soil) return !!(state.tree && state.tree.so_home);
     if(def.fruit) return !!(state.tree && state.tree.fr_garden);
     if(def.bird) return !!(state.tree && state.tree.bd_home);
     if(def.vine) return !!(state.tree && state.tree.vn_home);
     return false;
   }
-  /* 根の力コンプ：大樹ツリー（根の力）の全ノード（85ノード）を
+  /* 根の力コンプ：大樹ツリー（根の力）の全ノード（94ノード）を
      解放し尽くした状態。原初の恵みの購入条件。ツリーは永続で
      リセットされないので、一度満たせば以後ずっと満たし続ける。 */
   function rootTreeComplete(){

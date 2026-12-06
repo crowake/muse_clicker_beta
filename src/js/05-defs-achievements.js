@@ -95,14 +95,55 @@
       names:['千匹の羽音'],
       rewards:['報酬：巣箱のまとめ買いが解放（全生産 +2%）'],
       bonus:{type:'all', pct:2}, unit:'匹（蜂の数・この周回）' },
-    /* soil achievements deliberately keep the NORMAL (saved) level
-       as the metric even after the v3.4.0 effective-level change:
-       the ladder tops out at 75 steps, exactly soilCap()'s maximum,
-       and the passive's extra steps must not inflate it. */
-    { id:'soil', label:'土壌', medal:'🌍', metric:function(s){ return s.soil ? Math.floor(s.soil.level || 0) : 0; },
-      steps:[1,3,5,8,12,16,20,25,30,35,40,45,50,55,65,75],
-      names:['最初の土','三段の土','五段の深さ','八段の土壌','土の恵み','深まる大地','二十段の沃土','土壌の極み','三十段の深淵','大地の底','四十段の沃土','四十五段の深淵','五十段の大地','五十五段の底','六十五段の森羅','七十五段の極み'],
-      bonus:{type:'all', pct:2}, unit:'段（土壌の深さ）' },
+    /* soil achievements (alpha.132): the metric is the PEAK
+       depth — since the rebuild, the depth itself resets at
+       every ascension, so the lifetime record is the only
+       stable measure (pre-rebuild saves get their peak from
+       migrateSoilV1). The ladder is EXTENDED past the old
+       75-step top along the new time curve (depth grows with
+       the cube root of time, so the rungs spread out): the
+       added rungs are PLACEHOLDERS pending test play. The
+       humus multiplier gets its own ladder in the humus
+       flight — this one is depth only.
+       alpha.144 RE-CUT: the depth scale moved again (curve
+       案3 — a P14-band peak converts to ~3,655), so the
+       ladder is re-cut geometrically (x~1.5) from 10 to the
+       decided ceiling of 100,000, keeping the frame of 24
+       rungs x +2% (+48% total). The rung values deliberately
+       avoid every alpha.132-form step value, so the rank
+       carry in migrateAchIds (SOIL_ACH_CARRY) can map each
+       earned tier exactly, the humus alpha.137 precedent.
+       Rungs and names are PLACEHOLDERS pending test play. */
+    { id:'soil', label:'土壌', medal:'🌍', metric:function(s){ return s.soil ? Math.floor(s.soil.peak || s.soil.level || 0) : 0; },
+      steps:[10,15,23,34,52,78,117,176,264,396,594,891,1337,2006,3009,4513,6770,10155,15232,22848,34272,51408,77112,100000],
+      names:['最初の土','十五段の土','二十三段の深さ','三十四段の土壌','土の恵み','深まる大地','百十七段の沃土','土壌の極み','二百六十四段の深淵','大地の底','五百九十四段の沃土','八百九十一段の深淵','千三百三十七段の大地','二千六段の底','三千九段の森羅','四千五百十三段の極み','六千七百七十段の沃土','一万百五十五段の大地','一万五千二百三十二段の深淵','二万二千八百四十八段の森羅','三万四千二百七十二段の沃土','五万千四百八段の深淵','七万七千百十二段の大地','十万段の極み'],
+      bonus:{type:'all', pct:2}, unit:'段（土壌のピークの深さ）' },
+    /* humus achievements (alpha.133; re-based alpha.137 and
+       alpha.144): the quality-side ladder the soil brief
+       asked for as the depth ladder's twin. The metric is a
+       lifetime quantity (humus never resets) — the retired
+       multiplier in alpha.133, the STRENGTH in alpha.137,
+       and (alpha.144, below) the CORRECTION. decMetric
+       (alpha.141): the metric is a decimal quantity, so this
+       ladder's progress numbers render at two decimals
+       (achValText in 13-achievements.js) — fmt()'s integer
+       units showed them as "0 / 0". Earned tiers carry over
+       by rank through migrateAchIds at every re-base, the
+       core_t6085 precedent. */
+    /* alpha.144 RE-BASE: the metric is the humus CORRECTION
+       (the 1-based multiplier the composition now reads —
+       humusCorrectionFromTotal in 23-soil.js), and the rungs
+       are its whole numbers 2..10, about +1 of correction
+       per rung (the brief's reading). The frame is unchanged
+       (9 rungs x +2%); earned tiers carry over BY RANK from
+       both earlier forms (see HUMUS_ACH_CARRY /
+       HUMUS_ACH_CARRY2 in migrateAchIds). decMetric stays:
+       the correction is a decimal quantity and its progress
+       reads at two decimals. */
+    { id:'humus', label:'腐葉土', medal:'🍂', decMetric:true, metric:function(s){ return humusCorrectionFromTotal(s.humus ? (s.humus.total || 0) : 0); },
+      steps:[2,3,4,5,6,7,8,9,10],
+      names:['質の芽生え','腐葉土の香り','根づく強さ','深まる質','巡りの強さ','豊かな腐葉土','土を支える質','質の森羅','強さの極み'],
+      bonus:{type:'all', pct:2}, unit:'（腐葉土の補正・生涯）' },
     /* 発掘 (beta.72): the metric is the deepest tier a find was
        actually dug at (stats.digMaxTier, recorded in
        digProcessFinds) — NOT the reached depth counter, which
@@ -183,7 +224,7 @@
     cat.steps.forEach(function(th, i){
       ACHS.push({ id: cat.id + '_t' + th, cat: cat.id, name: cat.names[i], threshold: th,
                   bonus: cat.bonus, reward: cat.rewards ? cat.rewards[i] : null, logBonus: cat.logBonus || 0,
-                  unit: cat.unit, metric: cat.metric, catLabel: cat.label, medal: cat.medal, logMetric: !!cat.logMetric });
+                  unit: cat.unit, metric: cat.metric, catLabel: cat.label, medal: cat.medal, logMetric: !!cat.logMetric, decMetric: !!cat.decMetric });
     });
   });
   var ACH_BY_ID = {};
@@ -216,6 +257,49 @@
   Object.keys(LEGACY_ACH_STEPS).forEach(function(cid){
     LEGACY_ACH_STEPS[cid].forEach(function(th, i){ LEGACY_ACH_MAP[cid + '_' + i] = cid + '_t' + th; });
   });
+  /* alpha.137: the humus ladder's rank carry (see the
+     migrateAchIds branch below): the alpha.133 multiplier
+     rungs, in order, mapped onto the strength rungs.
+     alpha.144: re-targeted onto the CORRECTION rungs (the
+     ladder's third form) — rank i to rank i, as before. The
+     four alpha.133 ids that coincide with new rung ids
+     (t2/t3/t4/t5) pass through the ACH_BY_ID check first
+     and read as the new rungs of the same value; a save
+     still carrying alpha.133-form ids has not been loaded
+     since alpha.136, and every such tier is re-earnable by
+     the metric at the totals those saves hold. One id is
+     deliberately ABSENT here: 'humus_t1.1' was the
+     alpha.133 rung 1 but is ALSO the alpha.137 rung 8 —
+     every save loaded since alpha.137 carries it in the
+     alpha.137 meaning, so HUMUS_ACH_CARRY2 (checked first)
+     owns it. */
+  var HUMUS_ACH_CARRY = {
+    'humus_t1.5':'humus_t3', 'humus_t2':'humus_t4',
+    'humus_t2.5':'humus_t5', 'humus_t3':'humus_t6', 'humus_t3.5':'humus_t7',
+    'humus_t4':'humus_t8', 'humus_t4.5':'humus_t9', 'humus_t5':'humus_t10'
+  };
+  /* alpha.144: the alpha.137 strength rungs' rank carry
+     onto the correction rungs — the live form every current
+     save carries, so this is the carry that matters. No id
+     here coincides with a new rung id. */
+  var HUMUS_ACH_CARRY2 = {
+    'humus_t0.15':'humus_t2', 'humus_t0.3':'humus_t3', 'humus_t0.45':'humus_t4',
+    'humus_t0.6':'humus_t5', 'humus_t0.75':'humus_t6', 'humus_t0.9':'humus_t7',
+    'humus_t1':'humus_t8', 'humus_t1.1':'humus_t9', 'humus_t1.25':'humus_t10'
+  };
+  /* alpha.144: the soil depth ladder's rank carry — the
+     alpha.132-form rungs (1..300) onto the re-cut rungs
+     (10..100,000), tier i to tier i, the frame unchanged
+     (24 rungs x +2%). The new rung values avoid every old
+     value, so no id coincides and the carry is exact. */
+  var SOIL_ACH_CARRY = {
+    'soil_t1':'soil_t10', 'soil_t3':'soil_t15', 'soil_t5':'soil_t23', 'soil_t8':'soil_t34',
+    'soil_t12':'soil_t52', 'soil_t16':'soil_t78', 'soil_t20':'soil_t117', 'soil_t25':'soil_t176',
+    'soil_t30':'soil_t264', 'soil_t35':'soil_t396', 'soil_t40':'soil_t594', 'soil_t45':'soil_t891',
+    'soil_t50':'soil_t1337', 'soil_t55':'soil_t2006', 'soil_t65':'soil_t3009', 'soil_t75':'soil_t4513',
+    'soil_t85':'soil_t6770', 'soil_t100':'soil_t10155', 'soil_t120':'soil_t15232', 'soil_t145':'soil_t22848',
+    'soil_t175':'soil_t34272', 'soil_t210':'soil_t51408', 'soil_t250':'soil_t77112', 'soil_t300':'soil_t100000'
+  };
   function migrateAchIds(ach){
     if(!ach || typeof ach !== 'object') return {};
     var out = {}, k, nu;
@@ -228,6 +312,23 @@
          5,598 after the root-tree rebalance: an already-earned
          core_t6085 or core_t6193 carries over to core_t5598 */
       else if((k === 'core_t6085' || k === 'core_t6193') && ACH_BY_ID['core_t5598']) out['core_t5598'] = true;
+      /* alpha.137: the humus ladder's metric changed (the
+         retired multiplier x1.1..x5 -> the strength
+         0.15..1.25), so its threshold IDs changed with it:
+         an earned tier carries over BY RANK (tier i to
+         tier i, the ladder keeps its nine rungs), so no
+         earned humus achievement is ever lost in the move.
+         alpha.144: the ladder changed again (strength ->
+         correction 2..10); both earlier forms carry by rank
+         onto the new rungs. CARRY2 (the alpha.137 form, the
+         live one) is checked BEFORE CARRY (alpha.133)
+         because 'humus_t1.1' exists in both forms with
+         different ranks and the alpha.137 meaning is the
+         one current saves carry. The soil ladder's re-cut
+         carries the same way (SOIL_ACH_CARRY). */
+      else if(HUMUS_ACH_CARRY2[k] && ACH_BY_ID[HUMUS_ACH_CARRY2[k]]) out[HUMUS_ACH_CARRY2[k]] = true;
+      else if(HUMUS_ACH_CARRY[k] && ACH_BY_ID[HUMUS_ACH_CARRY[k]]) out[HUMUS_ACH_CARRY[k]] = true;
+      else if(SOIL_ACH_CARRY[k] && ACH_BY_ID[SOIL_ACH_CARRY[k]]) out[SOIL_ACH_CARRY[k]] = true;
     }
     return out;
   }

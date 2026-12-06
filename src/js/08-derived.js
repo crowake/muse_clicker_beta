@@ -3,7 +3,7 @@
   function achCount(){ var n = 0; for(var id in state.ach){ if(state.ach[id]) n++; } return n; }
   /* ---- multiplier aggregate caches (v3.6.2) -------------------
      achBonusMult / achLogBonus / onceMult / onceTapPct /
-     onceExpBoost / onceBloomMult / onceSoilBonus / msMult each
+     onceExpBoost / onceBloomMult / onceAggregates / msMult each
      used to re-walk their whole definition table (323 achievements,
      87 blessings, 73 milestones) on EVERY call — and the production
      pipeline calls several of them per channel, several channels
@@ -333,11 +333,11 @@
      exponent total, the bloom product and the soil total, each
      accumulated in definition order so the floating-point results
      match the old per-call walks exactly. */
-  var onceAggCache = { ref:null, ver:-1, mult:null, tapPct:0, exp:0, bloom:1, soilUp:0 };
+  var onceAggCache = { ref:null, ver:-1, mult:null, tapPct:0, exp:0, bloom:1, soilAccel:1 };
   function onceAggregates(){
     if(onceAggCache.ref === state && onceAggCache.ver === onceVersion) return onceAggCache;
     var mult = { all:1, click:1, auto:1, flower:1 };
-    var tapPct = 0, exp = 0, bloom = 1, soilUp = 0;
+    var tapPct = 0, exp = 0, bloom = 1, soilAccel = 1;
     ONCE.forEach(function(def){
       if(!state.once[def.id]) return;
       var f = def.mult || {};
@@ -348,9 +348,12 @@
       if(def.tapPct) tapPct += def.tapPct;
       if(def.exp) exp += def.exp;
       if(def.bloom) bloom *= def.bloom;
-      if(def.soilUp) soilUp += def.soilUp;
+      /* alpha.132: the soil blessings multiply the soil clock
+         (soilAccel product) — the soilUp cap total they used to
+         sum into has no reader left */
+      if(def.soilAccel) soilAccel *= def.soilAccel;
     });
-    onceAggCache = { ref: state, ver: onceVersion, mult: mult, tapPct: tapPct, exp: exp, bloom: bloom, soilUp: soilUp };
+    onceAggCache = { ref: state, ver: onceVersion, mult: mult, tapPct: tapPct, exp: exp, bloom: bloom, soilAccel: soilAccel };
     return onceAggCache;
   }
   var msAggCache = { ref:null, ver:-1, map:null };

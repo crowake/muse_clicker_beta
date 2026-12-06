@@ -549,6 +549,7 @@
        category at 0 (no retroactive credit). */
     if(d.stats) d.stats.primalPts = sanitizePrimalPts(d.stats.primalPts);
     d.soil = sanitizeSoil(data.soil);
+    d.humus = sanitizeHumus(data.humus);
     d.bird = sanitizeBird(data.bird);
     d.bphase = sanitizeBPhase(data.bphase);
     if(reconcileBackups) reconcileBPhaseBackup(d);
@@ -557,6 +558,11 @@
     d.dig = sanitizeDig(data.dig, d);
     migratePlotFloor(d);
     migrateCeilAbolition(d);
+    migrateSoilV1(d);
+    migrateHumusV1(d);
+    migrateHumusV2(d);
+    migrateFlockV1(d);
+    migrateSoilV2(d);
     migratePrimalDiscovery(d);
     migratePrimalUnification(d, data);
     sanitizeCapGranted(d);

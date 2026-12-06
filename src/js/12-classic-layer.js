@@ -22,11 +22,17 @@
     if(!rfReady.stamp) return;
     for(var i = 0; i < tendrils.length; i++){
       var t = tendrils[i];
+      /* alpha.131: the vine density setting thins the PAINTING
+         only. An unpainted strand's segments are marked drawn
+         without stamping (and never reach the stamp budget), so
+         its bookkeeping — growth, retirement, the segment
+         counters — runs exactly as if it had been painted (P5). */
+      var painted = (typeof vineStrandPainted === 'function') ? vineStrandPainted(t.rk) : true;
       while(t.drawn < t.pts.length - 1){
         var a = t.pts[t.drawn], b = t.pts[t.drawn + 1];
-        rfStampSegment(a.x, a.y, b.x, b.y, t.tone);
+        if(painted) rfStampSegment(a.x, a.y, b.x, b.y, t.tone);
         t.drawn++;
-        if(++rfStampBudget >= RF_STAMP_BUDGET_MAX){ rfStampBudget = 0; rfVineFade(0.12); }
+        if(painted && ++rfStampBudget >= RF_STAMP_BUDGET_MAX){ rfStampBudget = 0; rfVineFade(0.12); }
       }
     }
     /* fully grown, fully stamped tendrils retire from the array
@@ -36,7 +42,11 @@
   }
   function newTendril(){
     var x = 30 + Math.random() * (W - 60);
-    var t = { pts: [{x:x, y:H + 6}], drawn: 0, tone: Math.random() < 0.5 ? 0 : 1 };
+    /* alpha.131: rk is the tendril's stable key for the vine
+       density setting (12a) — which strands get painted is
+       decided by this key against the setting's threshold, so
+       the painted subset never reshuffles between flushes. */
+    var t = { pts: [{x:x, y:H + 6}], drawn: 0, tone: Math.random() < 0.5 ? 0 : 1, rk: Math.random() };
     tendrils.push(t);
     return t;
   }
@@ -54,7 +64,13 @@
     /* beta.74: a leaf sprite in the stamp's own art (the sprite
        was cut out of the stamp texture, so the two always match).
        The stamp also carries leaves along its length; this is the
-       extra leaf the growth point used to pop in the SVG era. */
+       extra leaf the growth point used to pop in the SVG era.
+       alpha.131: leaves belong to the vine ground — one only
+       lands on a strand the vine density setting is painting
+       (the active tendril is always the last one), so a thinned
+       or emptied thicket grows no leaves floating on bare ground. */
+    var t = tendrils.length ? tendrils[tendrils.length - 1] : null;
+    if(t && typeof vineStrandPainted === 'function' && !vineStrandPainted(t.rk)) return;
     rfSpawnLeaf(x, y, 13 + Math.random()*7, Math.random()*Math.PI*2);
   }
   /* alpha.94: bloom groves. Flowers used to land wherever the
@@ -207,6 +223,39 @@
     if(Math.random() < 0.3) addLeaf(nx, ny);
     sinceFlower++;
     if(sinceFlower >= bloomEvery()){ sinceFlower = 0; bloomAt(nx, ny, false); }
+  }
+  /* alpha.142: the offline settlement's bulk form of growStep.
+     A run of real growSteps inside one offline step changes
+     state in exactly three ways — state.segments, the
+     sinceFlower counter, and the blooms it fires (the flower
+     counters, the unpollinated pool, the per-bloom dew) — and
+     everything else it does is presentation: tendril geometry,
+     leaf spawns, the flower sprite, the chime, the stage line.
+     The bulk form applies the state in O(1) and skips the
+     presentation (tendrils and field flowers regrow online;
+     the stage is re-derived once at the end). The per-bloom
+     factors are read once per call, which matches a real run
+     inside one offline step: they only move when beeWork
+     runs, and beeWork runs between steps, never inside one. */
+  function growStepsBulk(n){
+    n = Math.floor(n);
+    if(!(n > 0)) return;
+    state.segments = (state.segments || 0) + n;
+    var every = bloomEvery();
+    var tot = sinceFlower + n;
+    var blooms = Math.floor(tot / every);
+    sinceFlower = tot - blooms * every;
+    if(blooms <= 0) return;
+    var bn = bnFromNumber(blooms);
+    state.flowers = bnAdd(state.flowers || BN_ZERO, bn);
+    state.run.flowers = bnAdd(state.run.flowers || BN_ZERO, bn);
+    state.stats.totalFlowers = bnAdd(state.stats.totalFlowers || BN_ZERO, bn);
+    if(beeUnlocked()){
+      var bloomBase = bloomMult() * onceBloomMult() * vine2ChanMult('flower', 'bloom');
+      state.bee.unpollinated = bnAdd(state.bee.unpollinated, bnMulNum(bnMulLog(bnFromNumber(bloomBase), passiveLog('flower') + spBloomLog()), blooms));
+    }
+    gainDew(bnMulNum(flowerBonus(), blooms));
+    checkStage();
   }
 
   /* ================= particles ================= */

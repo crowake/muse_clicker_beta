@@ -64,6 +64,15 @@
   });
   window.addEventListener('pointerup', function(){ frame.classList.remove('pressed'); });
   frame.addEventListener('keydown', function(e){
-    if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); doClick(null, null); }
+    if(e.key === 'Enter' || e.key === ' '){
+      e.preventDefault();
+      /* alpha.144: a held key auto-repeats keydown — one press
+         must stay one tap, so repeats are dropped here. The
+         keyboard tap itself is a legitimate input (the frame is
+         focusable for exactly this); only the machine-gun
+         repetition goes. */
+      if(e.repeat) return;
+      doClick(null, null);
+    }
   });
 

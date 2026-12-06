@@ -4,8 +4,10 @@
      band (~30 orders of magnitude). Unlock mirrors the fruit garden's
      two-stage shape: the one-time blessing ミツバチの恵み (priced in
      the e20 band) opens the garden for the current run only, and the
-     second layer carries the permanent-unlock receptacle (原初の
-     ツリー node 蜂の常駐， m_bee) — see beeUnlocked().
+     permanent-unlock receptacle is a 常駐 node — since alpha.134
+     that is the root tree's bee branch head 蜂の常駐 (be_home);
+     the primal tree's m_bee, the old receptacle, still counts
+     too (either home unlocks the bees) — see beeUnlocked().
      Everything is deterministic: no rolls anywhere. Blooms feed an
      unpollinated pool; assigned bees visit flowers at a fixed rate,
      so the flower supply itself is the work cap （咲いた花が多いほど
@@ -43,7 +45,25 @@
     { id:'field_rear2',    name:'大共鳴の羽音', job:'auto',      mult:2, desc:'オートクリックの速さ ×2' }
   ];
   function beeUnlocked(){
-    return !!((state.primal && state.primal.m_bee) || (state.once && state.once.bees));
+    return !!((state.tree && state.tree.be_home) || (state.primal && state.primal.m_bee) || (state.once && state.once.bees));
+  }
+  /* The root tree's bee branch lanes (alpha.134, placeholder
+     x2 steps): 受粉の巡り multiplies how fast the pollinate
+     bees VISIT flowers (the demand side of beeWork — the
+     throughput axis that binds once blooms saturate the pool),
+     and 群れの広がり multiplies the population's own growth
+     rate in beeGrow. Neither touches yields or capacities. */
+  function beeTreePollMult(){
+    var m = 1;
+    if(state.tree && state.tree.be_poll1) m *= 2;
+    if(state.tree && state.tree.be_poll2) m *= 2;
+    return m;
+  }
+  function beeTreeGrowMult(){
+    var m = 1;
+    if(state.tree && state.tree.be_grow1) m *= 2;
+    if(state.tree && state.tree.be_grow2) m *= 2;
+    return m;
   }
   function beeFieldCount(){
     var n = 0;
@@ -97,7 +117,7 @@
        vine2 (beta.16): the bee family's thin-and-wide growth
        channel multiplies the rate itself — the capacity it eases
        toward is untouched (capacities are not a repeatable tap) */
-    var grow = ((b.bees || 0) * 0.02 + 0.2) * (room / cap) * dt * vine2ChanMult('bee', 'grow');
+    var grow = ((b.bees || 0) * 0.02 + 0.2) * (room / cap) * dt * vine2ChanMult('bee', 'grow') * beeTreeGrowMult();
     if(grow > 0) b.bees = Math.min(cap, b.bees + grow);
   }
   /* The job split is specified in weights (state.beeCfg.allocW) —
@@ -314,7 +334,10 @@
     var b = state.bee;
     if(!b) return;
     var a = beeAllocCounts();
-    var demG = (a.gather || 0) * dt, demP = (a.pollinate || 0) * dt;
+    /* alpha.134: the tree's 受粉の巡り lane multiplies the
+       pollinate demand itself (flowers visited per second) —
+       processing speed, not yield; the gather side is untouched. */
+    var demG = (a.gather || 0) * dt, demP = (a.pollinate || 0) * dt * beeTreePollMult();
     var dem = demG + demP;
     if(dem > 0 && bnCmp(b.unpollinated || BN_ZERO, BN_ZERO) > 0){
       /* the demand scale factor, read off the pool's log so the
@@ -323,6 +346,16 @@
       var sc = unLog >= demLog ? 1 : Math.pow(10, unLog - demLog);
       var vG = demG * sc, vP = demP * sc;
       b.unpollinated = bnSub(b.unpollinated, bnFromNumber(vG + vP));
+      /* alpha.137: the visited flowers are USED UP — they fall
+         to the forest floor and become the humus layer's
+         supply (the forest's metabolism: the humus strength
+         grows on what the bees consume, never on the soil's
+         depth). The count is banked on the permanent side;
+         humusSync (23-soil.js) turns it into litter. Online
+         ticks and the offline settlement's hourly steps both
+         run through here, so both feed the same bank. */
+      if(state.humus && isFinite(vG + vP) && vG + vP > 0)
+        state.humus.consumed = (state.humus.consumed || 0) + (vG + vP);
       /* 蜂の種 lifts the honey take itself; the extra honey then
          flows into 蜜の加護 through offering, as designed. The
          蜂 harvest passive frames the bees' whole work rate —

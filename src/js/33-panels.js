@@ -178,6 +178,9 @@
     panelDrawerEl.setAttribute('aria-hidden', 'false');
     if(panelBackdropEl){ panelBackdropEl.classList.add('open'); panelBackdropEl.setAttribute('aria-hidden', 'false'); }
     document.body.style.overflow = 'hidden';
+    /* alpha.130: toasts switch to drawer mode (one at a time,
+       over the drawer head, no fades) while a pane is open */
+    if(typeof toastDrawerBegin === 'function') toastDrawerBegin();
     /* opening a panel means the player has seen its items: that
        category's 新規 badges clear (the log entry stays), the
        same rule the old tabs applied */
@@ -202,6 +205,9 @@
     });
     var treeSc = $('treeScreen');
     if(!(treeSc && treeSc.classList.contains('open'))) document.body.style.overflow = '';
+    /* alpha.130: toasts queued behind the drawer flush back
+       through the normal path now that the drawer is closed */
+    if(typeof toastDrawerFlush === 'function') toastDrawerFlush();
   }
   document.querySelectorAll('.task-btn').forEach(function(btn){
     btn.addEventListener('click', function(){ openPanel(btn.getAttribute('data-panel')); });

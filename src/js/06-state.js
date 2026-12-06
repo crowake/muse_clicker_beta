@@ -212,7 +212,20 @@
      Vines carry a per-run web plus a LIFETIME woven total. The
      sanitizers coerce every field the way sanitizeBee does, so a
      stale or partial save can never lose or corrupt a layer. */
-  function defaultSoil(){ return { started:false, level:0, frac:0, lastAt:0 }; }
+  function defaultSoil(){ return { started:false, level:0, frac:0, peak:0, lastAt:0 }; }
+  /* alpha.133 (soil rebuild flight 2): the humus state — the
+     soil's QUALITY axis, on the permanent side (it is NOT an
+     ascension reset target: the depth is the run's progress,
+     the quality is the lifetime's). litter is the fallen-leaf
+     stock waiting to decompose; total is the lifetime humus
+     amount the strength curve reads (never consumed, so the
+     cumulative IS the state); lastAt is the wall-clock anchor
+     humusSync credits from, soilSync's twin. alpha.137:
+     consumed is the bank of flowers the bees have used up
+     since the last humus settlement (beeWork's deposit,
+     humusSync's feed) — the supply counter of the
+     consumption-based model. */
+  function defaultHumus(){ return { litter:0, total:0, consumed:0, lastAt:0 }; }
   function defaultBird(){ return { started:false, birds:0, song:{ m:0, e:0 }, carried:{ m:0, e:0 }, groves:[], carryAcc:0 }; }
   /* alpha.81 (numeric-core Phase 2, vine flight): web / woven /
      peak are BigNumbers { m, e } now, not plain doubles. */
@@ -264,10 +277,18 @@
      equipment properties already feed (never a new formula).
      kind: 'mult' channels are applied as a (1 + acc) factor at
      their site (the dig growth/quest property idiom) and bank
-     10^share - 1 per share; 'add' channels bank the same value
+     the bounded share conversion per share (alpha.145:
+     vine2ChanConv — the raw 10^share - 1 passed through a
+     rational soft cap, never more than the cap per
+     completion); 'add' channels bank the same value
      into an existing (1 + 0.05n)-style additive frame; 'steps'
-     banks share / SOIL_LOG_PER_STEP as extra soil steps (the 土
-     passive's power-side unit). Capacity / count stats (hive
+     banked share / LEGACY_SOIL_LOG_PER_STEP as extra soil steps until
+     alpha.132 retired the channel's EFFECT (the soil rebuild):
+     the def entry stays so sanitizeVine2 keeps carrying the
+     stored value — it is inert now and converts to humus credit
+     in the humus flight — while new env-reward shares for it are
+     redirected into the soil 'time' channel (see
+     vine2ApplyEnvReward). Capacity / count stats (hive
      counts, frame caps, job-bird counts) are deliberately NOT
      channels: they stay the province of main / one-time rewards.
      This table lives beside the sanitizer because sanitizeVine2
@@ -294,7 +315,7 @@
       { id:'passive', kind:'mult',  name:'収穫パッシブの獲得' }
     ],
     soil: [
-      { id:'steps',   kind:'steps', name:'追加段数' },
+      { id:'steps',   kind:'steps', name:'追加段数（廃止・保管中）' },
       { id:'time',    kind:'mult',  name:'成長速度・成熟時間' }
     ]
   };
@@ -833,9 +854,33 @@
     var lv = Number(src.level), fr = Number(src.frac);
     if(isFinite(lv) && lv > 0) s.level = Math.floor(lv);
     if(isFinite(fr) && fr > 0) s.frac = Math.min(fr, 1e9);
+    /* alpha.132: the peak (deepest level ever reached) rides the
+       soil state; pre-alpha.132 saves have no field and start at
+       the current level via migrateSoilV1 below. The peak never
+       reads below the current level. */
+    var pk = Number(src.peak);
+    if(isFinite(pk) && pk > 0) s.peak = Math.floor(pk);
+    if(s.peak < s.level) s.peak = s.level;
     var la = Number(src.lastAt);
     if(isFinite(la) && la > 0) s.lastAt = la;
+    /* alpha.133: the flight-1 migration's pre-grant record
+       (migrateSoilV1 stashes it for migrateHumusV1's
+       double-count adjustment). It only needs to survive until
+       the humus migration consumes it, but carrying it costs
+       nothing and keeps an interrupted load chain exact. */
+    var pg = Number(src.preGrantLog);
+    if(isFinite(pg) && pg > 0) s.preGrantLog = pg;
     return s;
+  }
+  function sanitizeHumus(src){
+    var h = defaultHumus();
+    if(!src || typeof src !== 'object') return h;
+    var li = Number(src.litter), to = Number(src.total), la = Number(src.lastAt), co = Number(src.consumed);
+    if(isFinite(li) && li > 0) h.litter = Math.min(li, 1e300);
+    if(isFinite(to) && to > 0) h.total = Math.min(to, 1e300);
+    if(isFinite(co) && co > 0) h.consumed = Math.min(co, 1e300);
+    if(isFinite(la) && la > 0) h.lastAt = la;
+    return h;
   }
   /* alpha.80 (numeric-core Phase 2, bird flight): the one-way
      BN conversion for the bird value stocks, the bee flight's
@@ -1404,6 +1449,224 @@
     d.ceiltree = {};
     d.migCeilRefundV1 = true;
   }
+  /* One-time migration for the soil rebuild (alpha.132): the old
+     soil had a capped, flat-rate depth plus two frames that added
+     "effective steps" on top (the 土 harvest passive's extra steps
+     and the vine2 soil steps channel). The new soil is an uncapped
+     time curve whose depth is the ONLY depth, so the old EFFECTIVE
+     level — the depth production actually read — becomes the new
+     depth, rounded UP to whole layers: the conversion must never
+     hand back less production than the save had (the brief's
+     no-rewind rule), and whole layers are the new unit. The
+     in-progress fraction carries over by RATIO (old frac was
+     progress through a flat 300s step; the new layer has its own
+     length, so the same share of the new layer is credited). The
+     peak starts at the migrated depth. The vine2 steps VALUE is
+     read here (it was part of the effective level) but is NOT
+     consumed: it stays in vine2.chan.soil.steps, inert, until the
+     humus flight converts it to humus credit. Idempotent via the
+     migSoilV1 flag, exactly like migCeilRefundV1. */
+  function migrateSoilV1(d){
+    if(!d || d.migSoilV1) return;
+    d.migSoilV1 = true;
+    var s = d.soil;
+    if(!s) return;
+    var pt = (d.passive && Number(d.passive.soil)) || 0;
+    var extra = pt > 0 ? 2.0 * Math.log10(1 + pt / 50) : 0;
+    var vSteps = 0;
+    if(d.vine2 && d.vine2.chan && d.vine2.chan.soil){
+      var vs = Number(d.vine2.chan.soil.steps);
+      if(isFinite(vs) && vs > 0) vSteps = vs;
+    }
+    var eff = (Number(s.level) || 0) + extra + vSteps;
+    var newLevel = Math.max(0, Math.ceil(eff - 1e-9));
+    var ratio = Math.min(1, Math.max(0, (Number(s.frac) || 0) / 300));
+    s.level = newLevel;
+    /* alpha.144: the frac is denominated in the alpha.132
+       curve's seconds — read the FROZEN curve (soilLayerSecV1),
+       never the live soilLayerSec, whose curve has moved on. */
+    s.frac = ratio * soilLayerSecV1(newLevel + 1);
+    if((Number(s.peak) || 0) < newLevel) s.peak = newLevel;
+    /* alpha.133: record what the round-UP pre-granted, in log —
+       (newLevel − eff) × LEGACY_SOIL_LOG_PER_STEP. The humus flight's
+       initial credit (migrateHumusV1) deducts exactly this from
+       the credit's effect, so the two migrations together never
+       pay the brief's intended migration value twice. */
+    s.preGrantLog = Math.max(0, (newLevel - eff) * LEGACY_SOIL_LOG_PER_STEP);
+  }
+  /* One-time migration for the humus flight (alpha.133): the
+     vine2 soil steps channel's stored value — retired as an
+     effect in alpha.132 and held inert since — converts to the
+     humus layer's INITIAL CREDIT (the 2026-12-05 decision: the
+     steps value goes to humus, never to depth, so "depth = time
+     x acceleration only" stays true).
+     Conversion: the steps are read through the standard
+     accumulation model (the study's x(N) = sum T(n)*n — the
+     humus a forest would hold had it grown N layers under the
+     new rules), giving a raw amount xRaw whose multiplier
+     effect is E_raw = log10(q(xRaw)).
+     Double-count adjustment (the alpha.132 report's residual):
+     the flight-1 migration rounded the effective level UP, and
+     the round-up's gift — (ceil − eff) × 1.1 log — was granted
+     INSTEAD of part of this credit (the brief's design was
+     floor + a humus seed worth about the same). So the credit
+     actually paid is E = max(0, E_raw − preGrant), converted
+     back to an amount through the same q curve. Combined, the
+     two migrations pay max(flight-1 outcome, brief outcome) —
+     never the sum. preGrant comes from migrateSoilV1's stash
+     when it ran (this load, or any load since alpha.133); for
+     saves alpha.132 already migrated, it is reconstructed from
+     the fractional part of (extraSteps + steps) — the old level
+     was an integer, so ceil(eff) − eff is exactly
+     1 − frac(extra + steps) — which is exact while the passive
+     pt and steps stand as they were at that migration (steps
+     can no longer change; pt can grow, which only ever makes
+     the reconstruction slightly conservative).
+     After conversion the steps value is CONSUMED (zeroed):
+     it can never be converted twice, and the migHumusV1 flag
+     makes the whole pass idempotent besides. */
+  function migrateHumusV1(d){
+    if(!d || d.migHumusV1) return;
+    d.migHumusV1 = true;
+    if(!d.humus) d.humus = defaultHumus();
+    var vSteps = 0;
+    if(d.vine2 && d.vine2.chan && d.vine2.chan.soil){
+      var vs = Number(d.vine2.chan.soil.steps);
+      if(isFinite(vs) && vs > 0) vSteps = vs;
+    }
+    if(vSteps <= 0) return;
+    /* the standard accumulation model, closed form:
+       sum_{n=1..N} (30 + 0.3132 n^2) * n
+         = 30 * N(N+1)/2 + 0.3132 * (N(N+1)/2)^2,
+       plus the fractional layer's share at its own weight */
+    var N = Math.floor(vSteps), f = vSteps - N;
+    var tri = N * (N + 1) / 2;
+    /* alpha.144: this accounting was written against the
+       alpha.132 curve — read the FROZEN constants and curve
+       (LEGACY_SOIL_LAYER_* / soilLayerSecV1), never the live
+       ones, whose values have moved on. */
+    var xRaw = LEGACY_SOIL_LAYER_BASE * tri + LEGACY_SOIL_LAYER_QUAD * tri * tri
+      + f * soilLayerSecV1(N + 1) * (N + 1);
+    var eRaw = Math.log10(Math.max(1, humusMultFromTotal(xRaw)));
+    var preGrant = 0;
+    if(d.soil && isFinite(Number(d.soil.preGrantLog))){
+      preGrant = Math.max(0, Number(d.soil.preGrantLog) || 0);
+    } else {
+      var pt = (d.passive && Number(d.passive.soil)) || 0;
+      var extra = pt > 0 ? 2.0 * Math.log10(1 + pt / 50) : 0;
+      var fr = (extra + vSteps) % 1;
+      preGrant = fr > 1e-9 ? (1 - fr) * LEGACY_SOIL_LOG_PER_STEP : 0;
+    }
+    var eCredit = Math.max(0, eRaw - preGrant);
+    if(eCredit > 0){
+      /* invert the q curve: the H whose multiplier is
+         10^eCredit, then the amount that stands at that H */
+      var qT = Math.pow(10, eCredit), lo = 0, hi = 12;
+      for(var i = 0; i < 80; i++){
+        var mid = (lo + hi) / 2;
+        if(humusMultFromH(mid) < qT) lo = mid; else hi = mid;
+      }
+      var hStar = (lo + hi) / 2;
+      d.humus.total = (Number(d.humus.total) || 0) + HUMUS_X0 * (Math.pow(10, hStar) - 1);
+    }
+    d.vine2.chan.soil.steps = 0;
+    if(d.soil) delete d.soil.preGrantLog;
+  }
+  /* One-time migration for the composition rebuild
+     (alpha.137): the humus supply changes from the depth
+     model to the bees' flower consumption, and the effect
+     from the legacy multiplier to the STRENGTH
+     (depth x strength at soilBoostLog). Two carry-overs,
+     both loss-less by construction:
+     (1) the accumulated amount itself is untouched — the
+     total a save holds (depth-model growth plus the
+     alpha.133 steps credit) carries over as-is and is
+     simply re-read as the strength function's input.
+     (2) a save whose bee work predates the consumption
+     bank has its consumption history recorded in exactly
+     one place: the lifetime pollination total
+     (bee.lifePollinated — the pollinate half of the
+     visits, yield-inflated, so an order-of-magnitude
+     record of the flowers the bees have used). The total
+     is topped up to that record read at the going-forward
+     conversion (HUMUS_PER_FLOWER per flower) — a MAX, not
+     a sum, so a save that already accumulated more under
+     the depth model keeps the larger figure and nothing
+     is ever paid twice. The pollination log is clamped
+     at 300 before the power, so a post-discovery save's
+     astronomical record lands on a huge but finite seed
+     (the strength curve's cap absorbs it from there).
+     Idempotent via the migHumusV2 flag. */
+  function migrateHumusV2(d){
+    if(!d || d.migHumusV2) return;
+    d.migHumusV2 = true;
+    if(!d.humus) d.humus = defaultHumus();
+    if(!(Number(d.humus.consumed) >= 0)) d.humus.consumed = 0;
+    var lp = (d.bee && d.bee.lifePollinated) ? bnLog10(d.bee.lifePollinated) : 0;
+    if(lp > 0 && isFinite(lp)){
+      var seed = Math.pow(10, Math.min(lp, 300)) * HUMUS_PER_FLOWER;
+      if(seed > (Number(d.humus.total) || 0)) d.humus.total = seed;
+    }
+  }
+  /* One-time migration for the flock move (alpha.134): the
+     bird-band blessings 群れを呼ぶ声 (flockcall, e170) and
+     群れを呼ぶ声・弐 (flockcall2, e210) are abolished, and the
+     +1 work bird each granted is now the root-tree nodes
+     bd_flock1 / bd_flock2. A save that had bought either
+     blessing in its current run is granted the matching node,
+     so the working flock never shrinks in the move (the count
+     reads the tree now — see birdIndividualCount). The stored
+     once.flockcall flags are left in place, inert: the
+     blessings no longer exist to read them, and the count no
+     longer does either. Idempotent via the migFlockV1 flag,
+     exactly like migCeilRefundV1. */
+  function migrateFlockV1(d){
+    if(!d || d.migFlockV1) return;
+    d.migFlockV1 = true;
+    if(!d.once || !d.tree) return;
+    if(d.once.flockcall) d.tree.bd_flock1 = true;
+    if(d.once.flockcall2) d.tree.bd_flock2 = true;
+  }
+  /* One-time migration for the soil form 2 (alpha.144): the
+     depth curve is replaced （案3: T(n) = 10 + 1e-6 n^2), so
+     the stored depth — grown under the alpha.132 curve —
+     converts by TIME: the new depth is the one whose
+     cumulative seconds under the new curve equal the old
+     depth's cumulative seconds under the frozen old curve
+     (soilCumSecV1 / soilCumSec / soilDepthForCumSec in
+     23-soil.js — the calibration sweep's conversion, so a
+     P14-band save's 78 old layers land at ~3,655). The
+     in-progress fraction rides along inside the same total
+     (it is denominated in old-curve seconds, so the total
+     E = S_old(level) + frac converts as one quantity and
+     the new frac is the remainder under the new curve).
+     The peak converts by the same total (it carries no
+     frac of its own) and never drops below the converted
+     depth. Nothing else moves: the humus amount is not
+     part of the depth and is NOT converted (its effect is
+     re-read through the new correction mapping as-is),
+     and totals already inflated by the alpha.137-era
+     migHumusV2 re-application are NOT rewound. Runs after
+     migrateSoilV1, so a pre-alpha.132 save arrives here
+     already normalized to the alpha.132 form. Idempotent
+     via the migSoilV2 flag (declared in defaultState, per
+     the alpha.143 rule). */
+  function migrateSoilV2(d){
+    if(!d || d.migSoilV2) return;
+    d.migSoilV2 = true;
+    var s = d.soil;
+    if(!s) return;
+    var lv = Math.max(0, Math.floor(Number(s.level) || 0));
+    var fr = Math.max(0, Number(s.frac) || 0);
+    var pk = Math.max(0, Math.floor(Number(s.peak) || 0));
+    var eLv = soilCumSecV1(lv) + fr;
+    if(!isFinite(eLv)) return;
+    var nLv = Math.floor(soilDepthForCumSec(eLv));
+    s.level = nLv;
+    s.frac = Math.max(0, eLv - soilCumSec(nLv));
+    var nPk = Math.floor(soilDepthForCumSec(soilCumSecV1(pk)));
+    s.peak = Math.max(nPk, nLv);
+  }
   /* ================= settings schema =================
      The single registry of the player settings: every key, its
      default, its type and its allowed values are declared HERE
@@ -1505,14 +1768,44 @@
        Sanitizes to 'soil' on old saves — the section the pane
        has always opened with. Display only. */
     { key:'soilTab',        def:'soil',   type:'string', values:['soil','dig','equip'], fix:'enum' },
+    /* alpha.129: the equipment inventory's remembered cell /
+       row sizes for the mail-style UI — one key per view mode,
+       in the digView mould ('A' = large / 'B' = standard /
+       'C' = small; grid A/B/C = 3/4/5 columns, list A/B/C =
+       row densities). Sanitizes to 'B' (the standard density,
+       closest to the pre-alpha.129 rendering) on old saves.
+       Display only. */
+    { key:'digGridSize',    def:'B',      type:'string', values:['A','B','C'], fix:'enum' },
+    { key:'digListSize',    def:'B',      type:'string', values:['A','B','C'], fix:'enum' },
     { key:'breedPay',       def:'base',   type:'string', values:['base','sp','mix'], fix:'enum' },
     { key:'toastLines',     def:0,        type:'number', values:[0,1,2,3,4], fix:'choice' },
     { key:'toastPos',       def:'bottom', type:'string', values:['bottom','top','center'], fix:'enum' },
-    { key:'toastMs',        def:3400,     type:'number', values:[1500,3400,6000,10000], fix:'choice' },
+    /* alpha.140: toastMs is a slider value now, not one of
+       four choices — the fix is a range clamp over the
+       slider's own span (500..10000 ms), NOT a snap to the
+       slider's 500 ms grid: a stored 3400 from the choice
+       era is a valid duration and passes through untouched,
+       exactly as all four old choices do. The grid is a
+       property of the controls, not of the stored value. */
+    { key:'toastMs',        def:3400,     type:'number', min:500, max:10000, fix:'range' },
+    /* alpha.140: while a panel drawer is open, show no
+       toasts at all (opt-in; default OFF = the behaviour
+       before this setting existed). Display only — the
+       news log and badges still record, and untyped
+       warning toasts are not notifications and still show
+       (the beta.65 rule). No fix: the key is read as
+       === true, so a missing or broken value can never
+       mute a toast the player never asked to mute. */
+    { key:'toastDrawerMute', def:false,   type:'boolean' },
     /* alpha.94: top-screen flower density (normal / low / none),
        the trypophobia mitigation — a display-only setting read by
        the render framework (12a); it never touches production. */
     { key:'flowerDensity',  def:'normal', type:'string', values:['normal','low','none'], fix:'enum' },
+    /* alpha.131: top-screen vine density (normal / low / none),
+       the vine-side counterpart of the flower density — also a
+       display-only setting read by the render framework (12a);
+       it never touches vine growth, segments or production. */
+    { key:'vineDensity',  def:'normal', type:'string', values:['normal','low','none'], fix:'enum' },
     { key:'playerName',     def:'あなた', type:'string', fix:'text', inDefaults:false }
   ];
   function defaultSettings(){
@@ -1537,6 +1830,13 @@
       }else if(e.fix === 'choice'){
         if(e.values.indexOf(Number(v)) >= 0) s[e.key] = Number(v);
         else if(!('extra' in e) || v !== e.extra) s[e.key] = e.def;
+      }else if(e.fix === 'range'){
+        /* alpha.140: clamp a number into the entry's
+           [min, max]; an in-range value is stored back
+           exactly as it arrived (no rounding, no grid) */
+        var n = Number(v);
+        if(!isFinite(n)) s[e.key] = e.def;
+        else s[e.key] = Math.min(e.max, Math.max(e.min, n));
       }else if(e.fix === 'text'){
         if(!v) s[e.key] = e.def;
       }
@@ -1565,6 +1865,25 @@
       mystery: 0,
       limitBroken: false,
       migCeilRefundV1: false,
+      migSoilV1: false,
+      migHumusV1: false,
+      /* alpha.143: migHumusV2 / migFlockV1 must be declared here
+         like every other migration latch — normalizeLoadedData
+         copies only keys that exist on defaultState, so an
+         undeclared latch never reaches the load pipeline and
+         its migration silently re-runs on every load (the
+         migHumusV2 top-up bug). Rule: every one-time migration
+         flag lives in defaultState. */
+      migHumusV2: false,
+      migFlockV1: false,
+      /* alpha.144: the soil form-2 time-conversion latch —
+         declared here under the same rule (an undeclared
+         latch never reaches the load pipeline and its
+         migration re-runs on every load; for a CONVERSION
+         migration like this one, a re-run would convert the
+         already-converted depth a second time and inflate
+         it on every load). */
+      migSoilV2: false,
       lastAscAt: 0,
       fruit: { nextAt: 0, plants: [], stock: { all:0, tsuru:0, spirit:0, flower:0, bee:0, soil:0, bird:0, tsuta:0 }, plots: 0, kind: null, started: false, lastLayout: [] },
       passive: { all:0, tsuru:0, spirit:0, flower:0, bee:0, soil:0, bird:0, tsuta:0 },
@@ -1578,6 +1897,7 @@
          defaultBeeCfg */
       beeCfg: defaultBeeCfg(),
       soil: defaultSoil(),
+      humus: defaultHumus(),
       bird: defaultBird(),
       bphase: defaultBPhase(),
       vine: defaultVine(),

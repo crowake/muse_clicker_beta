@@ -58,6 +58,7 @@
     /* ---- soil (time itself), birds (gather / chirp / carry),
        vines (the web spreads over the other layers) ---- */
     soilSync();
+    humusSync();
     if(birdUnlocked()){ birdGrow(dt); birdWork(dt); bphaseWork(now); }
     if(vineUnlocked()) vineGrow(dt);
     vine2Tick(dt);

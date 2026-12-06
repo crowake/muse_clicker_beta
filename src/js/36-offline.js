@@ -47,6 +47,9 @@
       soilCap: Math.floor(num(src.soilCap)),
       soilFrac: num(src.soilFrac),
       soilShown: !!src.soilShown,
+      humusGained: num(src.humusGained),
+      humusAfter: num(src.humusAfter),
+      humusShown: !!src.humusShown,
       vineSteps: Math.floor(num(src.vineSteps)),
       flowers: Math.floor(num(src.flowers)),
       fruitReady: !!src.fruitReady,
@@ -81,7 +84,7 @@
     var ptickTotal = 0;
     for(var ptk in ptick) ptickTotal += ptick[ptk];
     for(var ptkS in ptickSp) ptickTotal += ptickSp[ptkS];
-    if(r.elapsed <= 0 && r.soilGained <= 0 && !r.dew.m && r.vineSteps <= 0 && r.beeGained <= 0 && r.beeHoney <= 0 && r.beePollinated <= 0 && r.plantsReturned <= 0 && r.vineQuests <= 0 && ptickTotal <= 0) return null;
+    if(r.elapsed <= 0 && r.soilGained <= 0 && r.humusGained <= 0 && !r.dew.m && r.vineSteps <= 0 && r.beeGained <= 0 && r.beeHoney <= 0 && r.beePollinated <= 0 && r.plantsReturned <= 0 && r.vineQuests <= 0 && ptickTotal <= 0) return null;
     return r;
   }
   function renderOfflineReport(r){
@@ -93,9 +96,15 @@
     rows.push(['花のしずく', bnCmp(r.dew, BN_ZERO) > 0 ? '+' + fmt(r.dew) : '0']);
     if(r.soilShown || r.soilGained > 0 || r.soilAfter > 0){
       rows.push(['土壌の深さ', r.soilBefore + ' 段 → ' + r.soilAfter + ' 段（+' + r.soilGained + ' 段）']);
-      if(r.soilCap > 0 && r.soilAfter >= r.soilCap) rows.push(['土壌の進み', '上限の ' + r.soilCap + ' 段まで育ったわ']);
-      else rows.push(['次の土壌まで', 'あと ' + fmtTime(Math.max(0, Math.ceil(SOIL_SEC_PER_STEP - (r.soilFrac || 0)))) + '（この段の進み ' + Math.min(99, Math.floor((r.soilFrac || 0) / SOIL_SEC_PER_STEP * 100)) + '%）']);
+      /* alpha.132: no cap remains — the next-layer line shows
+         the REAL remaining time at the current acceleration
+         (the frac is in effective seconds against this layer's
+         own length, so it is divided back by the accel sum) */
+      rows.push(['次の土壌まで', 'あと ' + fmtTime(Math.max(0, Math.ceil((soilLayerSec(r.soilAfter + 1) - (r.soilFrac || 0)) / Math.max(soilAccelMult(), 1e-9)))) + '（この段の進み ' + Math.min(99, Math.floor((r.soilFrac || 0) / soilLayerSec(r.soilAfter + 1) * 100)) + '%）']);
       if(r.soilAfter > 0) rows.push(['土の力', '全生産 ×' + fmtMultCoreBN(bnFromLog10(soilBoostLog())) + '（土壌の底上げ）']);
+    }
+    if(r.humusShown && r.humusGained > 0){
+      rows.push(['腐葉土', '+' + humusFmt(r.humusGained) + '（強さ ' + humusStrengthFromTotal(r.humusAfter).toFixed(2) + '）']);
     }
     if(r.vineSteps > 0) rows.push(['蔦の伸び', '+' + (r.vineSteps * 0.03).toFixed(1) + ' m（' + r.vineSteps + ' 節）']);
     if(r.vineQuests > 0){
@@ -131,14 +140,20 @@
     var btn = $('offlineClose');
     if(btn && document.activeElement !== btn) btn.focus();
   }
+  /* alpha.142: the taps the last beeAutoTapOffline call paid,
+     read by applyOffline to count the auto-click channel's
+     vine growth for the same step */
+  var beeAutoTapOfflineTaps = 0;
   /* The offline half of beeAutoTap: the same accumulation as
      online (one tap per auto bee per 10 seconds, sped up by the
      auto fields), but the whole step's yield is computed as
      taps × the step's per-tap gain instead of looping tap by
-     tap, and the taps do NOT grow vines here — offline vine
-     tending is the separate capped spirit pass in applyOffline,
-     so the auto-click channel never stacks with it. */
+     tap. The taps themselves pay no vine growth here; their
+     growth is counted by applyOffline's per-step tending
+     (alpha.142: growStepsBulk, at the live loop's per-tick
+     cap), so the two channels compose exactly as online. */
   function beeAutoTapOffline(dt){
+    beeAutoTapOfflineTaps = 0;
     var b = state.bee;
     if(!b) return BN_ZERO;
     var n = beeAllocCounts().auto;
@@ -154,6 +169,7 @@
        beeAutoTap (19-bees.js) — see the note there. */
     b.autoAcc = dblAddSat(b.autoAcc, n * 0.1 * beeFieldMult('auto') * passiveMult('bee') * dt);
     var taps = Math.floor(b.autoAcc);
+    beeAutoTapOfflineTaps = Math.max(0, taps);
     if(taps <= 0) return BN_ZERO;
     b.autoAcc -= taps;
     /* alpha.83: same BN counters as the online beeAutoTap —
@@ -188,6 +204,7 @@
     if(elapsed <= 0) return;
     var shift = elapsed * 1000;
     if(state.soil) state.soil.lastAt = now;
+    if(state.humus) state.humus.lastAt = now;
     if(state.fruit){
       if(state.fruit.nextAt > 0) state.fruit.nextAt += shift;
       if(state.fruit.plants) state.fruit.plants.forEach(function(p){
@@ -247,11 +264,24 @@
         /* soil deepens with the absence itself: the time wall runs
            on elapsed real time whether or not the spirits produced
            anything meanwhile (and it is not subject to the
-           production offline cap — the soil's own level cap is its
-           limit) */
+           production offline cap — alpha.132: there is no depth
+           cap either; the quadratic layer curve is the limit) */
         var soilBefore = soilLevel();
         soilSync();
         var soilGained = soilLevel() - soilBefore;
+        /* alpha.133: the humus layer runs on the same wall
+           clock and settles with the same absence. It is
+           likewise outside the production offline cap: the
+           quality is never left behind. alpha.137: this
+           first pass decomposes the standing litter pool for
+           the elapsed span (and feeds whatever consumption
+           was banked before the absence); the absence's own
+           bee work banks its consumption during the steps
+           below, and a second pass after them (humusFeedBurst)
+           settles that into the same report. */
+        var humusBefore = state.humus ? (state.humus.total || 0) : 0;
+        humusSync();
+        var humusGained = (state.humus ? (state.humus.total || 0) : 0) - humusBefore;
         /* vine2 growth runs offline at the same effective rate as
            online (intended for this layer): the absence is counted
            with the game's usual offline cap, and only vine2.growth
@@ -264,7 +294,7 @@
         /* a report is owed when the absence was long enough for dew
            OR the soil crossed a step (possible under 60s when the
            step was nearly done) */
-        if(elapsed >= 60 || soilGained > 0 || (bootPlantReturn && bootPlantReturn.plants > 0) || passiveTickTotal(bootPassiveTickGain) > 0){
+        if(elapsed >= 60 || soilGained > 0 || humusGained > 0 || (bootPlantReturn && bootPlantReturn.plants > 0) || passiveTickTotal(bootPassiveTickGain) > 0){
           var segBefore = state.segments || 0;
           /* alpha.83: run.flowers is a BN — the before-value is
              kept as a BN copy and the report delta below is the
@@ -307,11 +337,11 @@
                lifts production from the next step on. No offering
                happens: honey only accumulates in stock. */
             var effSec = capped * offlineRate();
-            var vineTotal = 0;
-            if(bnCmp(perSecond(), BN_ZERO) > 0 || beeAllocCounts().auto > 0)
-              vineTotal = Math.min(60, Math.floor(capped / 30));
-            var nSteps = Math.max(1, Math.ceil(effSec / 3600));
-            var remaining = effSec, stepIdx = 0, vineDone = 0;
+            var remaining = effSec, stepIdx = 0;
+            /* alpha.142: the vine tending's fractional carry —
+               the spirit channel's expected count over a step
+               need not come out a whole number of growSteps */
+            var vineCarry = 0;
             while(remaining > 0){
               var stepSec = Math.min(3600, remaining);
               remaining -= stepSec;
@@ -329,11 +359,30 @@
                  constant fixed for the whole absence */
               if(honeyOffMult !== 1) stepDew = bnMulNum(stepDew, honeyOffMult);
               if(bnCmp(stepDew, BN_ZERO) > 0){ gainDew(stepDew); gained = bnAdd(gained, stepDew); }
-              /* the spirits' vine tending, spread across the steps
-                 so flowers blooming mid-absence join the
-                 unpollinated pool in time for later steps */
-              var vineTarget = Math.floor(vineTotal * (stepIdx + 1) / nSteps);
-              while(vineDone < vineTarget){ growStep(); vineDone++; }
+              /* alpha.142: the vine tending runs at the ONLINE
+                 rate inside the offline frame, spread across
+                 the steps as before so flowers blooming
+                 mid-absence join the unpollinated pool in time
+                 for later steps. Two channels, composed exactly
+                 as in the live loop: the spirits' tending
+                 (expected min(3, spirit) steps a second, gated
+                 on production just as the live loop gates it)
+                 and the auto-click channel's growth (the taps
+                 beeAutoTapOffline just paid for this step,
+                 capped at the live loop's 6 steps per 250ms
+                 tick). The old flat cap — 60 steps per absence,
+                 however long — froze the flower cycle, and with
+                 it the bees' consumption that is the humus
+                 layer's whole supply, for any absence past 30
+                 minutes, while the soil kept deepening on the
+                 wall clock; the count is therefore applied in
+                 bulk (growStepsBulk), never as a literal loop. */
+              var stepGrow = Math.min(beeAutoTapOfflineTaps, Math.floor(24 * stepSec));
+              if(bnCmp(sdps, BN_ZERO) > 0) stepGrow += Math.min(3, state.lv.spirit || 0) * stepSec;
+              vineCarry += stepGrow;
+              var vineWhole = Math.floor(vineCarry);
+              vineCarry -= vineWhole;
+              if(vineWhole > 0) growStepsBulk(vineWhole);
               beeGrow(stepSec);
               beeWork(stepSec);
               if(COST_DRYRUN) COST_DRY_STEPS++;
@@ -351,12 +400,24 @@
             }
             if(bnCmp(gained, BN_ZERO) > 0){
               gainDew(gained);
-              /* spirits also tended the vines a little while away */
-              var steps = Math.min(60, Math.floor(capped / 30));
-              for(var i = 0; i < steps; i++) growStep();
+              /* alpha.142: the spirits tended the vines at the
+                 online rate over the counted span (cap × rate),
+                 applied in bulk — the old flat cap of 60 steps
+                 per absence froze the flower cycle for any
+                 absence past 30 minutes (see the bee path). */
+              growStepsBulk(Math.min(3, state.lv.spirit || 0) * capped * offlineRate());
             }
           }
           activeBuffs = keptBuffs;
+          /* alpha.137: the absence's bee work banked its
+             flower consumption in state.humus.consumed (the
+             bee steps above run beeWork, which deposits it);
+             feed it now — the flowers fell across the whole
+             absence, so the fed litter decomposes for the
+             absence's own span — and fold the gain into the
+             report's humus figure. */
+          humusFeedBurst(elapsed);
+          humusGained = (state.humus ? (state.humus.total || 0) : 0) - humusBefore;
           var segGained = (state.segments || 0) - segBefore;
           /* alpha.83: the offline report's flower delta is the
              BN difference read back as a floored double,
@@ -390,9 +451,15 @@
               soilBefore: soilBefore,
               soilAfter: soilLevel(),
               soilGained: soilGained,
-              soilCap: soilCap(),
+              /* alpha.132: no cap remains; the field stays in the
+                 report shape (sanitized, rendered nowhere) so old
+                 pending reports keep parsing */
+              soilCap: 0,
               soilFrac: state.soil ? (state.soil.frac || 0) : 0,
               soilShown: soilUnlocked(),
+              humusGained: humusGained,
+              humusAfter: state.humus ? (state.humus.total || 0) : 0,
+              humusShown: soilUnlocked(),
               vineSteps: segGained,
               flowers: flowersGained,
               fruitReady: !!(typeof fruitUnlocked === 'function' && fruitUnlocked() && fruitReady()),
@@ -424,6 +491,9 @@
       pending.soilCap = fresh.soilCap;
       pending.soilFrac = fresh.soilFrac;
       pending.soilShown = pending.soilShown || fresh.soilShown;
+      pending.humusGained = (pending.humusGained || 0) + (fresh.humusGained || 0);
+      pending.humusAfter = fresh.humusAfter;
+      pending.humusShown = pending.humusShown || fresh.humusShown;
       pending.vineSteps += fresh.vineSteps;
       pending.vineQuests = (pending.vineQuests || 0) + (fresh.vineQuests || 0);
       pending.vineQuestGrowth = Math.round(((pending.vineQuestGrowth || 0) + (fresh.vineQuestGrowth || 0)) * 10) / 10;

@@ -19,7 +19,10 @@
      width its state class gives it (4, or 6 when owned). */
   .tree-world svg.tlinks line.preblink{stroke:var(--emerald);animation:lineBlink 1.1s ease-in-out infinite;}
   @keyframes lineBlink{0%,100%{opacity:.5;}50%{opacity:1;}}
-  .tree-screen .tree-detail{margin:0;border:none;border-top:1px solid var(--card-line);border-radius:0;background:var(--card);max-height:40vh;max-height:40dvh;overflow-y:auto;padding:12px 16px calc(12px + env(safe-area-inset-bottom));}
+  /* alpha.139: same scroll-chaining guard as the drawer body —
+     the detail strip is an independent scroller over a fixed
+     screen, so its overscroll would otherwise chain to the page. */
+  .tree-screen .tree-detail{margin:0;border:none;border-top:1px solid var(--card-line);border-radius:0;background:var(--card);max-height:40vh;max-height:40dvh;overflow-y:auto;overscroll-behavior:contain;padding:12px 16px calc(12px + env(safe-area-inset-bottom));}
   .tree-hint{font-size:11.5px;color:var(--ink-soft);padding:6px 14px;background:var(--card);border-bottom:1px solid var(--card-line);line-height:1.6;}
   .tnode{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:none;padding:2px;cursor:pointer;font-family:inherit;z-index:2;}
   .tnode .tglyph{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:"Kaisei Decol",serif;font-size:19px;font-weight:700;border:2px solid var(--card-line);background:var(--card);color:var(--ink-soft);transition:transform .12s ease, box-shadow .12s ease;}
@@ -66,14 +69,14 @@
   .br-fruit{--bc:#c2482b;} .br-bird{--bc:#3d8ab5;} .br-time{--bc:#5f7fa6;}
   .br-soil{--bc:#8a5a28;} .br-grove{--bc:#6d9426;} .br-bargain{--bc:#a87f14;}
   .br-gift{--bc:#a34d7d;} .br-herald{--bc:#bf4a3a;} .br-ev{--bc:#7a5fc0;}
-  .br-vine{--bc:#4f9c38;}
+  .br-vine{--bc:#4f9c38;} .br-bee{--bc:#c2700a;}
   @media (prefers-color-scheme: dark){
     .br-prod{--bc:#5cb87f;} .br-exp{--bc:#8ba6e8;} .br-tap{--bc:#f0a04a;}
     .br-link{--bc:#ec8a63;} .br-auto{--bc:#4fc4a5;} .br-flower{--bc:#ec8fb6;}
     .br-fruit{--bc:#ec8a68;} .br-bird{--bc:#74bce4;} .br-time{--bc:#96b2d8;}
     .br-soil{--bc:#d0a35f;} .br-grove{--bc:#a9cc5e;} .br-bargain{--bc:#e3c565;}
     .br-gift{--bc:#d68fb8;} .br-herald{--bc:#ec8a76;} .br-ev{--bc:#b09ae8;}
-    .br-vine{--bc:#8fce74;}
+    .br-vine{--bc:#8fce74;} .br-bee{--bc:#f2a93b;}
   }
   .tnode .tglyph{position:relative;}
   .tnode .tglyph svg.ticon{width:27px;height:27px;flex:0 0 auto;color:var(--bc,var(--ink-soft));}

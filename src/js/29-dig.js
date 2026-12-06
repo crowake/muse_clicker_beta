@@ -132,9 +132,15 @@
   var DIG_RARITY_COLORS = ['#7d8471', '#3f9e4d', '#3a7bd5', '#9b59d0', '#d99a16'];
   var DIG_MAT_NAMES = { amber:'琥珀', fossil:'化石' };
   /* The 10 properties: value coefficient per level. Every value
-     is coef x level — plog/beelog/birdlog/soillog/vinelog are
-     log10 adds, pmult/growth/quest/evtfreq are (1 + v) style
-     factors, offcap is seconds. */
+     is coef x level — plog/beelog/birdlog/vinelog are log10
+     adds, pmult/growth/quest/evtfreq are (1 + v) style
+     factors, offcap is seconds. soillog WAS a log10 add into
+     the soil aggregate; alpha.133 (the humus flight) re-points
+     it at the humus yield dial instead: its summed value feeds
+     humusYieldMult in 23-soil.js (+HUMUS_SOILLOG_YIELD_PER as a
+     factor per point). The property id, coefficient and every
+     existing item are unchanged — only what the value DOES
+     moved, so no item migrates. */
   var DIG_PROP_COEF = { plog:0.15, pmult:0.02, beelog:0.12, birdlog:0.12, soillog:0.12, vinelog:0.12, growth:0.01, quest:0.01, offcap:120, evtfreq:0.01 };
   var DIG_PROP_IDS = ['plog', 'pmult', 'beelog', 'birdlog', 'soillog', 'vinelog', 'growth', 'quest', 'offcap', 'evtfreq'];
   var DIG_PROP_SET = {};
@@ -148,7 +154,7 @@
       case 'pmult': return '全生産 ×' + (1 + v).toFixed(2);
       case 'beelog': return '蜂の対数 +' + digFmtNum(v);
       case 'birdlog': return '鳥の対数 +' + digFmtNum(v);
-      case 'soillog': return '土壌の対数 +' + digFmtNum(v);
+      case 'soillog': return '腐葉土の変換効率 +' + digFmtNum(v * HUMUS_SOILLOG_YIELD_PER * 100) + '%';
       case 'vinelog': return '蔦の対数 +' + digFmtNum(v);
       case 'growth': return '蔦の成長 ×' + (1 + v).toFixed(2);
       case 'quest': return 'クエスト速度 ×' + (1 + v).toFixed(2);
@@ -717,7 +723,17 @@
      the bulk-select filter (session only) and the auto-dismantle
      rule (stored on state.dig). Filter editing is staged like
      the bird work (beta.45/49): edits live in digFilterStage
-     and land only on 決定； closing discards them. */
+     and land only on 決定； closing discards them.
+     alpha.129: the mail-style rework (spec addenda 2026-12-01 /
+     2026-12-05). The bulk-select filter system is ABOLISHED —
+     it was session-only, so nothing migrates — and bulk
+     selection now reads the DISPLAY filter's narrowed set
+     （表示中を全選択）, mail-app style. Filters are two systems
+     (display / auto-dismantle), edited on ONE tabbed screen.
+     The toolbar is three fixed rows (view toggle + size-step
+     pulldown + funnel / bulk-dismantle / auto status), and
+     each view mode carries its own 3-step size (grid 3/4/5
+     columns, list row densities), remembered in settings. */
   /* Robust numeric input (spec §2-5, a hard requirement):
      exponent notation is accepted (1e5, 2.5e9, 1.35E9), full-
      width forms fold to half-width, and anything uninterpretable
@@ -855,11 +871,12 @@
     var m = digFilterMatch(f, it);
     return (f.polarity === 'except') ? !m : m;
   }
-  /* session-only UI state (never saved): the display and
-     bulk-select filter states, selection mode and its picks,
-     the open detail item, and the staged filter edit */
+  /* session-only UI state (never saved): the display filter
+     state, selection mode and its picks, the open detail item,
+     and the staged filter edit. (alpha.129: the bulk-select
+     filter that used to sit here is gone with its system —
+     it never touched a save, so its removal migrates nothing.) */
   var digViewFilter = defaultDigFilter();
-  var digSelFilter = defaultDigFilter();
   var digSelectMode = false;
   var digSelection = {};
   var digDetailUid = null;
@@ -879,6 +896,12 @@
   var digTierDraft = null;
   var digTierRebuilding = false;
   function digViewMode(){ return (state.settings && state.settings.digView === 'list') ? 'list' : 'grid'; }
+  /* alpha.129: the per-mode size steps, remembered in settings
+     (digGridSize / digListSize). Anything but 'A' / 'C' reads
+     as the standard 'B' — the schema's enum fix already keeps
+     stored values inside the set, so this is just the read. */
+  function digGridSize(){ var v = state.settings && state.settings.digGridSize; return (v === 'A' || v === 'C') ? v : 'B'; }
+  function digListSize(){ var v = state.settings && state.settings.digListSize; return (v === 'A' || v === 'C') ? v : 'B'; }
   function digSelectable(it){
     if(!it) return false;
     return dig().equipped.indexOf(it.uid) < 0 && !it.lock;
@@ -900,17 +923,42 @@
     }
     return { n: n, pts: pts };
   }
-  /* the bulk-select button is the ONLY thing that turns the
-     selection filter into a selection: editing the filter
-     alone never changes the picks (decided 2026-12-01) */
-  function digBulkSelectByFilter(){
+  /* alpha.129: mail-style bulk selection — the button selects
+     exactly what the inventory is currently SHOWING: the
+     unequipped items, narrowed by the display filter when one
+     is active (the same set renderDig paints, computed on the
+     data side, so the paint cap never limits it). Equipped and
+     protected items are never picked (digSelectable). There is
+     no separate selection filter any more: what you see is
+     what you select. */
+  function digBulkSelectVisible(){
     var added = 0;
-    (dig().items || []).forEach(function(it){
+    var d = dig();
+    var narrowed = digFilterActiveCount(digViewFilter) > 0;
+    (d.items || []).forEach(function(it){
+      if(d.equipped.indexOf(it.uid) >= 0) return;
       if(!digSelectable(it) || digSelection[it.uid]) return;
-      if(digFilterPicks(digSelFilter, it)){ digSelection[it.uid] = true; added++; }
+      if(narrowed && !digFilterPicks(digViewFilter, it)) return;
+      digSelection[it.uid] = true; added++;
     });
     digSig = '';
     return added;
+  }
+  /* alpha.129: the auto-dismantle status line's summary — the
+     toolbar's third row. '未設定' while no category of the
+     standing rule participates; otherwise the polarity's own
+     reading plus one short part per active category, so the
+     player can see what will happen to new finds without
+     opening the editor. */
+  function digAutoSummary(){
+    var f = dig().autoFilter;
+    if(digFilterActiveCount(f) <= 0) return '未設定';
+    var parts = [];
+    if(f.rarityOn && f.rarities && f.rarities.length) parts.push(f.rarities.map(function(i){ return DIG_RARITY_NAMES[i]; }).join('・'));
+    if(f.levelOn) parts.push('Lv' + f.levelVal + (f.levelDir === 'ge' ? '以上' : '以下'));
+    if(f.catsOn && f.cats && f.cats.length) parts.push('種別' + f.cats.length + '件');
+    if(f.propsOn && f.props){ var pk = 0; for(var k in f.props){ if(f.props[k] > 0) pk++; } if(pk) parts.push('効果' + pk + '種'); }
+    return (f.polarity === 'except' ? '一致だけ残す' : '一致を分解') + '（' + parts.join('／') + '）';
   }
   function digBulkExecute(){
     var done = 0, pts = 0;
@@ -924,11 +972,13 @@
     digSig = '';
     return { n: done, pts: pts };
   }
-  var DIG_PROP_SHORT = { plog:'全対数', pmult:'全生産', beelog:'蜂対数', birdlog:'鳥対数', soillog:'土壌対数', vinelog:'蔦対数', growth:'成長', quest:'クエ速', offcap:'オフ上限', evtfreq:'イベ頻' };
+  var DIG_PROP_SHORT = { plog:'全対数', pmult:'全生産', beelog:'蜂対数', birdlog:'鳥対数', soillog:'腐葉効率', vinelog:'蔦対数', growth:'成長', quest:'クエ速', offcap:'オフ上限', evtfreq:'イベ頻' };
   function digPropShortText(propId, level){
     var v = digPropValue(propId, level);
     switch(propId){
-      case 'plog': case 'beelog': case 'birdlog': case 'soillog': case 'vinelog':
+      case 'soillog':
+        return DIG_PROP_SHORT[propId] + ' +' + digFmtNum(v * HUMUS_SOILLOG_YIELD_PER * 100) + '%';
+      case 'plog': case 'beelog': case 'birdlog': case 'vinelog':
         return DIG_PROP_SHORT[propId] + ' +' + digFmtNum(v);
       case 'pmult': case 'growth': case 'quest': case 'evtfreq':
         return DIG_PROP_SHORT[propId] + ' ×' + (1 + v).toFixed(2);
@@ -1007,10 +1057,26 @@
   var digLocks = {};
   var DIG_BTN = 'font-family:inherit;font-weight:700;border:1px solid var(--card-line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 10px;cursor:pointer;font-size:12.5px;';
   var DIG_BTN_ON = 'font-family:inherit;font-weight:700;border:none;background:var(--emerald);color:#fff;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:12.5px;';
+  /* alpha.129: the toolbar marks (Ake, 2026-12-05) — grid is
+     the 2x2 squares, list is the horizontal lines, drawn as
+     inline SVG so they stay crisp at button size; the funnel
+     is the filter editor's mark. */
+  var DIG_ICON_GRID = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.6" y="1.6" width="5.2" height="5.2" rx="1"/><rect x="9.2" y="1.6" width="5.2" height="5.2" rx="1"/><rect x="1.6" y="9.2" width="5.2" height="5.2" rx="1"/><rect x="9.2" y="9.2" width="5.2" height="5.2" rx="1"/></svg>';
+  var DIG_ICON_LIST = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.2 4h11.6M2.2 8h11.6M2.2 12h11.6"/></svg>';
+  var DIG_ICON_FUNNEL = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="currentColor"><path d="M1.8 2.6h12.4c.5 0 .8.6.4 1L9.9 8.4v4.5c0 .3-.2.6-.5.7l-2.3.8c-.4.1-.9-.2-.9-.7V8.4L1.4 3.6c-.4-.4-.1-1 .4-1z"/></svg>';
   /* beta.55: the one item component, in its two densities.
      A cell carries NO commands — tapping it opens the detail
-     modal (or toggles the pick in selection mode, where a small
-     詳細 button keeps the detail reachable). */
+     modal (or toggles the pick in selection mode).
+     alpha.129: each density gains the 3-step size. Grid (the
+     size mock's reading): A = name + meta + the head of the
+     properties (2 lines, the rest counted) + a corner lock
+     MARK for protected items; B = name + meta + the first
+     property line; C = category name + Lv only, the rarity
+     read off the top border. List: A = full property texts,
+     B = short texts on one line, C = the name line alone.
+     The lock mark is a mark, not a button — every command,
+     the protection toggle included, lives in the detail
+     modal (spec §2-6), at every size. */
   function digItemCellHtml(it, mode){
     var d = dig();
     var equipped = d.equipped.indexOf(it.uid) >= 0;
@@ -1020,21 +1086,38 @@
     if(equipped) badges += '<span class="dig-badge">装備中</span>';
     if(it.lock) badges += '<span class="dig-badge lock">保護中</span>';
     if(sel) badges += '<span class="dig-badge sel">選択中</span>';
-    var detailBtn = digSelectMode ? '<button type="button" class="dig-mini" data-digact="detail" data-diguid="' + it.uid + '">詳細</button>' : '';
     if(mode === 'list'){
+      var ls = digListSize();
+      var desc = '';
+      if(ls === 'A') desc = '<div class="sdesc">' + it.props.map(function(p){ return digPropText(p, it.level); }).join(' ・ ') + '</div>';
+      else if(ls === 'B') desc = '<div class="sdesc">' + it.props.map(function(p){ return digPropShortText(p, it.level); }).join(' ・ ') + '</div>';
       return '<div class="seed-row dig-row' + (sel ? ' dig-selected' : '') + (nosel ? ' dig-nosel' : '') + '" data-digact="cell" data-diguid="' + it.uid + '">'
         + '<div class="sbody"><div class="sname">' + digItemName(it)
         + ' <span style="color:' + DIG_RARITY_COLORS[it.rarity] + ';">' + DIG_RARITY_NAMES[it.rarity] + '</span>'
         + ' <span class="scount">Lv' + it.level + '</span>' + badges + '</div>'
-        + '<div class="sdesc">' + it.props.map(function(p){ return digPropText(p, it.level); }).join(' ・ ') + '</div></div>'
-        + detailBtn + '</div>';
+        + desc + '</div></div>';
+    }
+    var gs = digGridSize();
+    if(gs === 'C'){
+      var catDefC = DIG_CAT_DEFS[it.mat] && DIG_CAT_DEFS[it.mat][it.cat];
+      return '<div class="dig-cell dig-cell-c' + (sel ? ' dig-selected' : '') + (nosel ? ' dig-nosel' : '') + '" data-digact="cell" data-diguid="' + it.uid + '" style="border-top:3px solid ' + DIG_RARITY_COLORS[it.rarity] + ';">'
+        + '<div class="dig-cell-cname">' + (catDefC ? catDefC.name : it.cat) + '</div>'
+        + '<div class="dig-cell-meta">Lv' + it.level + '</div></div>';
+    }
+    var propLines;
+    if(gs === 'A'){
+      var shorts = it.props.map(function(p){ return digPropShortText(p, it.level); });
+      propLines = shorts.slice(0, 2).join('<br>') + (shorts.length > 2 ? '<br>ほか ' + (shorts.length - 2) + ' 件' : '');
+    }else{
+      propLines = digPropShortText(it.props[0], it.level);
     }
     return '<div class="dig-cell' + (sel ? ' dig-selected' : '') + (nosel ? ' dig-nosel' : '') + '" data-digact="cell" data-diguid="' + it.uid + '" style="border-top:3px solid ' + DIG_RARITY_COLORS[it.rarity] + ';">'
+      + (gs === 'A' && it.lock ? '<span class="dig-lockmark" title="保護中">🔒</span>' : '')
       + '<div class="dig-cell-name">' + digItemName(it) + '</div>'
       + '<div class="dig-cell-meta"><span style="color:' + DIG_RARITY_COLORS[it.rarity] + ';font-weight:700;">' + DIG_RARITY_NAMES[it.rarity] + '</span> Lv' + it.level + '</div>'
-      + '<div class="dig-cell-props">' + it.props.map(function(p){ return digPropShortText(p, it.level); }).join('<br>') + '</div>'
+      + '<div class="dig-cell-props">' + propLines + '</div>'
       + (badges ? '<div class="dig-cell-badges">' + badges + '</div>' : '')
-      + detailBtn + '</div>';
+      + '</div>';
   }
   function digRerollPanelHtml(it){
     var d = dig();
@@ -1091,15 +1174,50 @@
     if(digRerollUid === it.uid) h += digRerollPanelHtml(it);
     body.innerHTML = h;
   }
-  /* ---- the shared filter editor (staged, bird-work style) -- */
-  var DIG_FILTER_TITLES = { view: '表示フィルター', select: '一括選択のフィルター', auto: '自動分解のフィルター' };
+  /* ---- the filter editor (staged, bird-work style) --------
+     alpha.129: ONE tabbed screen for the two remaining filter
+     systems — 表示 (view) and 自動分解 (auto). Both systems are
+     staged at open (deep copies); the tabs switch which staged
+     copy the editor shows, and 決定 lands BOTH, while closing
+     discards both — the bird-work staging contract, widened to
+     the pair. The level input is free text, so its raw value is
+     harvested (through the robust parser) whenever the editor
+     is about to re-render or apply: tab switch, apply. */
+  function digCloneFilter(f){ return sanitizeDigFilter(JSON.parse(JSON.stringify(f || {}))); }
   function digOpenFilter(target){
-    var src = target === 'auto' ? dig().autoFilter : (target === 'select' ? digSelFilter : digViewFilter);
-    digFilterStage = { target: target, f: sanitizeDigFilter(JSON.parse(JSON.stringify(src || {}))) };
-    var t = $('digFilterTitle');
-    if(t) t.textContent = DIG_FILTER_TITLES[target] || 'フィルター';
+    digFilterStage = {
+      tab: target === 'auto' ? 'auto' : 'view',
+      fv: digCloneFilter(digViewFilter),
+      fa: digCloneFilter(dig().autoFilter)
+    };
     renderDigFilterEditor();
     openModal('digFilterModal');
+  }
+  function digStageFilter(){
+    if(!digFilterStage) return null;
+    return digFilterStage.tab === 'auto' ? digFilterStage.fa : digFilterStage.fv;
+  }
+  function digHarvestLevelInput(){
+    if(!digFilterStage) return;
+    var inp = $('digFLevelVal');
+    if(inp){ var f = digStageFilter(); if(f) f.levelVal = digParseFilterNum(inp.value, f.levelVal); }
+  }
+  /* alpha.129 (Ake, 2026-12-05): choosing a value inside a
+     category switches the category itself on — the head
+     checkbox follows the contents, so a condition the player
+     filled in can never sit silently inactive because its
+     category was left unchecked. (Switching a category OFF
+     stays manual, and an on-but-empty category is inactive
+     anyway — see digFilterActiveCount.) */
+  function digSectionAutoOn(kind){
+    var f = digStageFilter();
+    if(!f) return;
+    if(kind === 'rarity') f.rarityOn = true;
+    else if(kind === 'level') f.levelOn = true;
+    else if(kind === 'cats') f.catsOn = true;
+    else if(kind === 'props') f.propsOn = true;
+    var head = document.querySelector('#digFilterBody input[data-fon="' + kind + '"]');
+    if(head) head.checked = true;
   }
   function digFilterSectionHead(kind, label, on){
     return '<div style="margin-top:12px;"><label style="font-weight:700;font-size:13.5px;">'
@@ -1108,14 +1226,16 @@
   function renderDigFilterEditor(){
     var body = $('digFilterBody');
     if(!body || !digFilterStage) return;
-    var f = digFilterStage.f;
+    var f = digStageFilter();
+    var target = digFilterStage.tab;
+    var tv = $('digFilterTabView'), ta = $('digFilterTabAuto');
+    if(tv) tv.className = 'dig-ftab' + (target === 'view' ? ' on' : '');
+    if(ta) ta.className = 'dig-ftab' + (target === 'auto' ? ' on' : '');
     var h = '';
-    if(digFilterStage.target === 'auto'){
+    if(target === 'auto'){
       h += '<p class="note" style="margin:0 0 4px;">掘れた瞬間に、条件に合う物をその場で分解ポイントに変えるわ。判定は新規入手の時だけ。残したい物には先に<b>保護</b>を付けておいて——保護中と装備中は、ここに合っても分解されないの。条件を何も有効にしなければ、自動分解は働かないわ。対象で「一致だけ残す」を選んだ時は、条件に合わない新着が全部その場で分解されるの。残したいレア度や効果は、条件に入れ忘れないでね。</p>';
-    } else if(digFilterStage.target === 'select'){
-      h += '<p class="note" style="margin:0 0 4px;">条件を決めるだけでは選択は変わらないわ。「該当を全選択」を押した時に、対象で決めた側——条件に合う物、または合わない物——がまとめて選択されるの。</p>';
     } else {
-      h += '<p class="note" style="margin:0 0 4px;">所持品の表示を絞り込むわ。条件は他のフィルターとは別々に覚えるの。</p>';
+      h += '<p class="note" style="margin:0 0 4px;">所持品の表示を絞り込むわ。一括分解の「表示中を全選択」も、この絞り込みの中から選ぶの。条件は自動分解とは別々に覚えるの。</p>';
     }
     /* beta.66: polarity — whether this system's action lands
        on the matches or on everything else. The list names
@@ -1126,12 +1246,9 @@
        (whitelist). With no condition active the filter does
        nothing in either polarity (see digFilterPicks). */
     var polMatchLabel, polExceptLabel;
-    if(digFilterStage.target === 'auto'){
+    if(target === 'auto'){
       polMatchLabel = '一致を分解';
       polExceptLabel = '一致だけ残す';
-    } else if(digFilterStage.target === 'select'){
-      polMatchLabel = '一致を全選択';
-      polExceptLabel = '一致以外を全選択';
     } else {
       polMatchLabel = '一致だけ表示';
       polExceptLabel = '一致を隠す';
@@ -1188,12 +1305,11 @@
   }
   function digApplyFilter(){
     if(!digFilterStage) return;
-    var inp = $('digFLevelVal');
-    if(inp) digFilterStage.f.levelVal = digParseFilterNum(inp.value, digFilterStage.f.levelVal);
-    var f = sanitizeDigFilter(digFilterStage.f);
-    if(digFilterStage.target === 'auto') dig().autoFilter = f;
-    else if(digFilterStage.target === 'select') digSelFilter = f;
-    else digViewFilter = f;
+    digHarvestLevelInput();
+    /* both staged systems land together — the tabs are one
+       screen, so 決定 is one act (alpha.129) */
+    digViewFilter = sanitizeDigFilter(digFilterStage.fv);
+    dig().autoFilter = sanitizeDigFilter(digFilterStage.fa);
     digFilterStage = null;
     closeModal('digFilterModal');
     digSig = '';
@@ -1234,7 +1350,7 @@
       equipSlotMax(), digTierMax(), digRarityCap(),
       (d.equipped || []).join(','),
       digItemsFingerprint(d),
-      digViewMode(), JSON.stringify(digViewFilter), digSelectMode ? 'sel' : '',
+      digViewMode(), digGridSize(), digListSize(), JSON.stringify(digViewFilter), digSelectMode ? 'sel' : '',
       Object.keys(digSelection).filter(function(u){ return digSelection[u]; }).sort().join(','),
       JSON.stringify(d.autoFilter || null),
       digShowLimit,
@@ -1353,30 +1469,50 @@
       var binfo = digBulkInfo();
       e += '<div class="dig-selbar"><span>選択中 <b>' + binfo.n + ' 件</b> ／ 分解で <b>+' + binfo.pts + ' pt</b></span>'
         + '<span style="display:flex;gap:6px;flex-wrap:wrap;">'
-        + '<button type="button" data-digact="filter" data-digtarget="select" style="' + DIG_BTN + '">フィルター</button>'
-        + '<button type="button" data-digact="selall" style="' + DIG_BTN + '">該当を全選択</button>'
+        + '<button type="button" data-digact="selall" style="' + DIG_BTN + '">表示中を全選択</button>'
         + '<button type="button" data-digact="selclear" style="' + DIG_BTN + '"' + (binfo.n ? '' : ' disabled') + '>選択クリア</button>'
         + '<button type="button" data-digact="selgo" style="' + DIG_BTN_ON + '"' + (binfo.n ? '' : ' disabled') + '>' + binfo.n + '件を分解して +' + binfo.pts + ' pt</button>'
         + '<button type="button" data-digact="selexit" style="' + DIG_BTN + '">やめる</button>'
         + '</span></div>'
-        + '<p class="note" style="margin:0 0 8px;">タップで選択／解除。装備中と保護中は選べないわ（詳細は各アイテムの「詳細」から）。</p>';
+        + '<p class="note" style="margin:0 0 8px;">タップで選択／解除。装備中と保護中は選べないわ（タップで詳細が開く）。「表示中を全選択」は、表示フィルターで絞り込んだ中から選ぶの。</p>';
     }else{
+      /* alpha.129: the mail-style toolbar, three fixed rows.
+         Row 1: the view toggle (marks: 2x2 squares / lines),
+         the size-step pulldown (its steps belong to the CURRENT
+         mode — grid steps beside grid, list steps beside list),
+         and the funnel, which opens the tabbed filter editor
+         and carries a mark while the display filter is set.
+         Row 2: bulk dismantle. Row 3: the auto-dismantle status
+         (summary + 設定， which opens the same editor on its
+         auto tab) — last, because its height varies with the
+         summary and must not push the other rows around. */
       var vActive = digFilterActiveCount(digViewFilter);
-      var aActive = digFilterActiveCount(d.autoFilter);
-      e += '<div class="dig-toolbar">'
-        + '<span style="display:flex;gap:4px;">'
-        + '<button type="button" data-digact="view" data-digview="grid" style="' + (mode === 'grid' ? DIG_BTN_ON : DIG_BTN) + '">グリッド</button>'
-        + '<button type="button" data-digact="view" data-digview="list" style="' + (mode === 'list' ? DIG_BTN_ON : DIG_BTN) + '">リスト</button></span>'
-        + '<button type="button" data-digact="filter" data-digtarget="view" style="' + DIG_BTN + '">表示フィルター' + (vActive ? '（' + vActive + '条件）' : '') + '</button>'
-        + (vActive ? '<button type="button" data-digact="viewclear" style="' + DIG_BTN + '">絞り込みクリア</button>' : '')
-        + '<button type="button" data-digact="filter" data-digtarget="auto" style="' + DIG_BTN + '">自動分解' + (aActive ? '（' + aActive + '条件）' : '（未設定）') + '</button>'
-        + '<button type="button" data-digact="selmode" style="' + DIG_BTN + '">一括分解</button>'
+      var sizeNow = mode === 'grid' ? digGridSize() : digListSize();
+      var sizeLabels = mode === 'grid'
+        ? { A:'大きめ（3列）', B:'標準（4列）', C:'小さめ（5列）' }
+        : { A:'大きめ', B:'標準', C:'小さめ' };
+      var sizeOpts = ['A', 'B', 'C'].map(function(s){
+        return '<option value="' + s + '"' + (sizeNow === s ? ' selected' : '') + '>' + sizeLabels[s] + '</option>';
+      }).join('');
+      e += '<div class="dig-tbar">'
+        + '<div class="dig-tbar-row">'
+        + '<span class="dig-viewtog">'
+        + '<button type="button" data-digact="view" data-digview="grid" class="dig-icobtn' + (mode === 'grid' ? ' on' : '') + '" aria-label="グリッド表示">' + DIG_ICON_GRID + '</button>'
+        + '<button type="button" data-digact="view" data-digview="list" class="dig-icobtn' + (mode === 'list' ? ' on' : '') + '" aria-label="リスト表示">' + DIG_ICON_LIST + '</button>'
+        + '</span>'
+        + '<select id="digSizeSel" class="dig-sizesel" aria-label="表示サイズ">' + sizeOpts + '</select>'
+        + '<button type="button" data-digact="filter" data-digtarget="view" class="dig-funnelbtn">' + DIG_ICON_FUNNEL + 'フィルター' + (vActive ? '<span class="dig-funnel-dot" title="表示フィルター設定中">●</span>' : '') + '</button>'
+        + '</div>'
+        + '<button type="button" data-digact="selmode" class="dig-bulkbtn">一括分解</button>'
+        + '<div class="dig-autorow"><span class="dig-autotxt">自動分解：' + digAutoSummary() + '</span>'
+        + '<button type="button" data-digact="filter" data-digtarget="auto" class="dig-autoset">設定</button></div>'
         + '</div>';
     }
     var eq = digEquippedItems();
+    var contCls = mode === 'grid' ? 'dig-grid dig-grid-' + digGridSize().toLowerCase() : 'dig-rows dig-rows-' + digListSize().toLowerCase();
     if(eq.length){
       e += '<div style="font-weight:700;font-size:13px;color:var(--ink-soft);margin-bottom:6px;">装備中</div>';
-      e += (mode === 'grid' ? '<div class="dig-grid">' : '<div class="dig-rows">');
+      e += '<div class="' + contCls + '">';
       eq.forEach(function(it){ e += digItemCellHtml(it, mode); });
       e += '</div>';
     }else{
@@ -1397,7 +1533,7 @@
           ? '（' + invAll.length + ' 件中 ' + inv.length + ' 件を表示' + (shownN < inv.length ? '・先頭 ' + shownN + ' 件まで' : '') + '）'
           : '（' + invAll.length + ' 件' + (shownN < inv.length ? '・先頭 ' + shownN + ' 件を表示' : '') + '）') + '</div>';
       if(inv.length){
-        e += (mode === 'grid' ? '<div class="dig-grid">' : '<div class="dig-rows">');
+        e += '<div class="' + contCls + '">';
         for(var invI = 0; invI < shownN; invI++) e += digItemCellHtml(inv[invI], mode);
         e += '</div>';
         if(inv.length > shownN){
@@ -1473,15 +1609,19 @@
     setAutoFilter: function(f){ dig().autoFilter = sanitizeDigFilter(f); digSig = ''; },
     viewFilter: function(){ return digViewFilter; },
     setViewFilter: function(f){ digViewFilter = sanitizeDigFilter(f); digSig = ''; },
-    selFilter: function(){ return digSelFilter; },
-    setSelFilter: function(f){ digSelFilter = sanitizeDigFilter(f); digSig = ''; },
+    /* alpha.129: the mail-style surface — per-mode sizes and
+       the visible-set bulk selection (the old selFilter /
+       setSelFilter / bulkSelectByFilter hooks are gone with
+       the abolished third filter system) */
+    gridSize: digGridSize,
+    listSize: digListSize,
     toggleLock: digToggleLock,
     isLocked: function(uid){ var it = digItemByUid(uid); return it ? !!it.lock : null; },
     selectable: function(uid){ var it = digItemByUid(uid); return it ? digSelectable(it) : null; },
     selectMode: function(on){ if(on != null){ digSelectMode = !!on; if(!digSelectMode) digSelection = {}; digSig = ''; } return digSelectMode; },
     selection: function(){ return Object.keys(digSelection).filter(function(u){ return digSelection[u]; }); },
     select: function(uid, on){ if(on === false) delete digSelection[uid]; else digSelection[uid] = true; digSig = ''; },
-    bulkSelectByFilter: digBulkSelectByFilter,
+    bulkSelectVisible: digBulkSelectVisible,
     bulkInfo: digBulkInfo,
     bulkExecute: digBulkExecute,
     viewMode: digViewMode,
@@ -1576,12 +1716,11 @@
     }
     else if(act === 'detail') digOpenDetail(uid);
     else if(act === 'view'){ var v = b.getAttribute('data-digview'); if(v === 'grid' || v === 'list'){ setSetting('digView', v); saveGame(true); } }
-    else if(act === 'viewclear'){ digViewFilter = defaultDigFilter(); }
     else if(act === 'more'){ digShowLimit += DIG_SHOW_STEP; }
     else if(act === 'filter'){ digOpenFilter(b.getAttribute('data-digtarget') || 'view'); }
     else if(act === 'selmode'){ digSelectMode = true; digSelection = {}; }
     else if(act === 'selexit'){ digSelectMode = false; digSelection = {}; }
-    else if(act === 'selall'){ var added = digBulkSelectByFilter(); toast(added ? '<b>' + added + ' 件</b> をまとめて選んだわ' : 'フィルターに合う未選択の物はないわ', 'ntDigOp'); }
+    else if(act === 'selall'){ var added = digBulkSelectVisible(); toast(added ? '<b>' + added + ' 件</b> をまとめて選んだわ' : '表示中の物は、もう全部選ばれているわ', 'ntDigOp'); }
     else if(act === 'selclear'){ digSelection = {}; }
     else if(act === 'selgo'){
       var info = digBulkInfo();
@@ -1599,6 +1738,20 @@
       var b = ev.target && ev.target.closest ? ev.target.closest('[data-digact]') : null;
       if(!b) return;
       digDispatchAct(b);
+      digSig = '';
+      renderDig(true);
+    });
+    /* alpha.129: the toolbar's size pulldown — a <select>, so
+       it rides a change listener rather than the click
+       dispatch. The step belongs to the CURRENT view mode:
+       grid steps write digGridSize, list steps digListSize,
+       each remembered in settings like digView itself. */
+    if(sc) sc.addEventListener('change', function(ev){
+      if(!ev.target || ev.target.id !== 'digSizeSel') return;
+      var v = ev.target.value;
+      if(v !== 'A' && v !== 'B' && v !== 'C') return;
+      setSetting(digViewMode() === 'grid' ? 'digGridSize' : 'digListSize', v);
+      saveGame(true);
       digSig = '';
       renderDig(true);
     });
@@ -1661,12 +1814,32 @@
     var fcancel = $('digFilterCancel');
     if(fcancel) fcancel.addEventListener('click', function(){ digFilterStage = null; closeModal('digFilterModal'); });
     var fclear = $('digFilterClear');
-    if(fclear) fclear.addEventListener('click', function(){ if(digFilterStage){ digFilterStage.f = defaultDigFilter(); renderDigFilterEditor(); } });
+    if(fclear) fclear.addEventListener('click', function(){
+      if(!digFilterStage) return;
+      /* the clear button clears the CURRENT tab's staged
+         filter (spec §2-7: the display filter always has a
+         one-shot clear; the auto tab clears the same way) */
+      if(digFilterStage.tab === 'auto') digFilterStage.fa = defaultDigFilter();
+      else digFilterStage.fv = defaultDigFilter();
+      renderDigFilterEditor();
+    });
+    var ftabs = $('digFilterTabs');
+    if(ftabs) ftabs.addEventListener('click', function(ev){
+      var b = ev.target && ev.target.closest ? ev.target.closest('[data-digftab]') : null;
+      if(!b || !digFilterStage) return;
+      var t = b.getAttribute('data-digftab');
+      if(t !== 'view' && t !== 'auto') return;
+      if(digFilterStage.tab === t) return;
+      digHarvestLevelInput();
+      digFilterStage.tab = t;
+      renderDigFilterEditor();
+    });
     var fbody = $('digFilterBody');
     if(fbody){
       fbody.addEventListener('change', function(ev){
         if(!digFilterStage) return;
-        var t = ev.target, f = digFilterStage.f;
+        var t = ev.target, f = digStageFilter();
+        if(!f) return;
         if(t.hasAttribute && t.hasAttribute('data-fon')){
           var kind = t.getAttribute('data-fon');
           if(kind === 'rarity') f.rarityOn = !!t.checked;
@@ -1675,23 +1848,39 @@
           else if(kind === 'props') f.propsOn = !!t.checked;
         }else if(t.hasAttribute && t.hasAttribute('data-frar')){
           f.rarities = Array.prototype.map.call(fbody.querySelectorAll('input[data-frar]:checked'), function(x){ return Number(x.getAttribute('data-frar')); });
+          /* alpha.129: contents switch their category on */
+          if(f.rarities.length) digSectionAutoOn('rarity');
         }else if(t.hasAttribute && t.hasAttribute('data-fcat')){
           f.cats = Array.prototype.map.call(fbody.querySelectorAll('input[data-fcat]:checked'), function(x){ return x.getAttribute('data-fcat'); });
+          if(f.cats.length) digSectionAutoOn('cats');
         }else if(t.hasAttribute && t.hasAttribute('data-fpmode')){
           f.propsMode = (t.getAttribute('data-fpmode') === 'or') ? 'or' : 'and';
         }else if(t.hasAttribute && t.hasAttribute('data-fpol')){
           f.polarity = (t.getAttribute('data-fpol') === 'except') ? 'except' : 'match';
         }else if(t.id === 'digFLevelDir'){
           f.levelDir = (t.value === 'ge') ? 'ge' : 'le';
+          digSectionAutoOn('level');
+        }else if(t.id === 'digFLevelVal'){
+          digSectionAutoOn('level');
         }
+      });
+      /* typing in the level field is already "choosing a
+         value", so the category follows on input, not only
+         on the field's change (blur) */
+      fbody.addEventListener('input', function(ev){
+        if(!digFilterStage) return;
+        if(ev.target && ev.target.id === 'digFLevelVal') digSectionAutoOn('level');
       });
       fbody.addEventListener('click', function(ev){
         if(!digFilterStage) return;
         var b = ev.target && ev.target.closest ? ev.target.closest('[data-fprop]') : null;
         if(!b) return;
+        var f = digStageFilter();
+        if(!f) return;
         var p = b.getAttribute('data-fprop'), dlt = Number(b.getAttribute('data-fd')) || 0;
-        var n = Math.max(0, Math.min(5, (digFilterStage.f.props[p] || 0) + dlt));
-        if(n > 0) digFilterStage.f.props[p] = n; else delete digFilterStage.f.props[p];
+        var n = Math.max(0, Math.min(5, (f.props[p] || 0) + dlt));
+        if(n > 0) f.props[p] = n; else delete f.props[p];
+        if(n > 0) digSectionAutoOn('props');
         var span = $('digFCount-' + p);
         if(span) span.textContent = n;
       });

@@ -250,6 +250,24 @@ if ('serviceWorker' in navigator) {
             <p class="note" id="soilSummary" style="margin-bottom:6px;"></p>
             <div class="pbar" aria-hidden="true"><div id="soilBar" style="background:#8a6d3b;"></div></div>
             <p class="note" id="soilBoostInfo" style="margin-bottom:0;"></p>
+            <div class="humus-block" id="humusBlock">
+              <h3 class="humus-title">腐葉土<span class="humus-title-sub">転輪でも残る、森の質</span></h3>
+              <div class="humus-main">
+                <div class="humus-fig">
+                  <span class="humus-fig-label">腐葉土の蓄積</span>
+                  <span class="humus-fig-value" id="humusTotalVal">0</span>
+                </div>
+                <div class="humus-fig">
+                  <span class="humus-fig-label">腐葉土の補正</span>
+                  <span class="humus-fig-value" id="humusStrengthVal">0.05</span>
+                  <span class="humus-fig-sub" id="humusThicknessVal"></span>
+                </div>
+              </div>
+              <p class="note" id="humusDecompLine" style="margin-bottom:6px;"></p>
+              <div class="pbar" aria-hidden="true"><div id="humusDecompBar" style="background:#6d8a3f;"></div></div>
+              <p class="note" id="humusNextLine" style="margin-bottom:6px;"></p>
+              <div class="pbar" id="humusNextBarWrap" aria-hidden="true"><div id="humusNextBar" style="background:#a8894a;"></div></div>
+            </div>
           </div>
           <div id="soilSecDig">
             <div id="digBox" style="display:none;">
@@ -614,7 +632,7 @@ if ('serviceWorker' in navigator) {
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">株のライフサイクル</button>
               <div class="help-word-body">
-                <p class="note"><b>株のライフサイクルは2フェーズ。</b>植えた株はまず<b>成熟フェーズ</b>——この間はまだ何も生産しないわ。成熟にかかる時間は<b>植えた時点の土壌の実効段数</b>（通常段数 ＋ 土パッシブの追加段数）で決まるの：成熟時間（分）＝ 30 × 1.5<sup>(35 − 実効段数) / 10</sup>。実効段数35段で30分が錨で、土が深いほど短くなっていくわ（下限はないの）。成熟が済むと<b>生産フェーズ</b>に入って、その株の種の効果が効き始めて、15分ごとに実を実らせるようになるわ。</p>
+                <p class="note"><b>株のライフサイクルは2フェーズ。</b>植えた株はまず<b>成熟フェーズ</b>——この間はまだ何も生産しないわ。成熟にかかる時間は<b>植えた時点の土壌の段数</b>で決まるの：成熟時間（分）＝ 30 × 1.5<sup>(35 − 段数) / 10</sup>。35段で30分が錨で、土が深いほど短くなっていくわ（下限はないの）。成熟が済むと<b>生産フェーズ</b>に入って、その株の種の効果が効き始めて、15分ごとに実を実らせるようになるわ。</p>
               </div>
             </div>
             <div class="help-word">
@@ -632,7 +650,7 @@ if ('serviceWorker' in navigator) {
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">収穫パッシブ</button>
               <div class="help-word-body">
-                <p class="note"><b>収穫パッシブ</b>：株の実を1個手で収穫するごとに、その実の種類のパッシブptが <b>基礎5pt × その時点の果樹園倍率 × 品種改良の副接続</b>（品種レベルで伸びる倍率）で<b>固定</b>で加算されるわ。特化株の実の収穫も、生産中の株が1時間ごとに自動で得る時間供給も、同じ単価で固定よ。それとは別に、園の果実の収穫では<b>追加供給</b>として、ランダムに選ばれた種類（種の抽選と同じく半分は全増加、残りは解放済みの要素から均等）の通常パッシブが、基準の<b>0.8〜1.2倍</b>の穏やかな範囲で付与されるわ。当たり枠ではなく添え物の供給で、ここから特化型の種や特化パッシブが出ることはないわ（特化型の種は従来どおり鳥の作成でのみ得られる）。ptは<b>種類別の生涯累計</b>で、<b>自然転輪でもリセットされない</b>の。すでに積んだptは、後から果樹園倍率が上がっても遡って増えたりはしない——新しい収穫分だけが、新しい果樹園倍率の太さで積み上がるわ。パッシブの効きは<b>別枠の乗算</b>で、その種類の倍率 ＝ <b>10<sup>(k×pt)</sup></b>。係数 k は種類ごとよ：<b>全増加 0.0025／精霊 0.0020／つる 0.0030／花・蜂・鳥・蔦 0.0008</b>。適用範囲はそのカテゴリに関わる要素<b>全部</b>よ：花なら花の供給量・ごほうび・受粉まわり、蜂なら受け入れ容量・仕事の処理速度・オートクリック・蜜の加護まわり、蔦なら巡る速さ・webの蓄積、鳥ならさえずり・種運び・遠方の株まわり、つるならタップ全体、精霊なら自動生産全体。<b>全増加</b>のパッシブは生産全体への別枠乗算になるわ。<b>土だけは例外</b>で、倍率の形はしていないの：力の側は<b>追加段数 ＝ 2.0 × log<sub>10</sub>(1 ＋ pt/50)</b> が通常段数に加わって<b>実効段数</b>になり（通常の上限を超えてよい）、土壌の力 <b>(実効段数) × 1.1</b>・株の成熟時間・収穫の種ボーナスは全部この実効段数で効くわ（時間で貯まる成長と土壌の実績だけは通常段数のまま）。時間の側は <b>10<sup>(0.0001×pt)</sup></b> の倍率が段数とは別枠で残って、土壌の成長速度には掛かり、株の成熟時間には割って効くの。現在のptと倍率は果実園パネルに種類別で表示されているの。</p>
+                <p class="note"><b>収穫パッシブ</b>：株の実を1個手で収穫するごとに、その実の種類のパッシブptが <b>基礎5pt × その時点の果樹園倍率 × 品種改良の副接続</b>（品種レベルで伸びる倍率）で<b>固定</b>で加算されるわ。特化株の実の収穫も、生産中の株が1時間ごとに自動で得る時間供給も、同じ単価で固定よ。それとは別に、園の果実の収穫では<b>追加供給</b>として、ランダムに選ばれた種類（種の抽選と同じく半分は全増加、残りは解放済みの要素から均等）の通常パッシブが、基準の<b>0.8〜1.2倍</b>の穏やかな範囲で付与されるわ。当たり枠ではなく添え物の供給で、ここから特化型の種や特化パッシブが出ることはないわ（特化型の種は従来どおり鳥の作成でのみ得られる）。ptは<b>種類別の生涯累計</b>で、<b>自然転輪でもリセットされない</b>の。すでに積んだptは、後から果樹園倍率が上がっても遡って増えたりはしない——新しい収穫分だけが、新しい果樹園倍率の太さで積み上がるわ。パッシブの効きは<b>別枠の乗算</b>で、その種類の倍率 ＝ <b>10<sup>(k×pt)</sup></b>。係数 k は種類ごとよ：<b>全増加 0.0025／精霊 0.0020／つる 0.0030／花・蜂・鳥・蔦 0.0008</b>。適用範囲はそのカテゴリに関わる要素<b>全部</b>よ：花なら花の供給量・ごほうび・受粉まわり、蜂なら受け入れ容量・仕事の処理速度・オートクリック・蜜の加護まわり、蔦なら巡る速さ・webの蓄積、鳥ならさえずり・種運び・遠方の株まわり、つるならタップ全体、精霊なら自動生産全体。<b>全増加</b>のパッシブは生産全体への別枠乗算になるわ。<b>土だけは例外</b>で、倍率の形はしていないの：効きは時間の側だけで、<b>10<sup>(0.0001×pt)</sup></b> の倍率が土壌の成長速度には掛かり、株の成熟時間には割って効くの（土壌の力そのものは、時間で育った段数だけで決まるわ）。現在のptと倍率は果実園パネルに種類別で表示されているの。</p>
               </div>
             </div>
             <div class="help-word gateL2">
@@ -768,19 +786,25 @@ if ('serviceWorker' in navigator) {
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">土は時間でしか育たない</button>
               <div class="help-word-body">
-                <p class="note"><b>土は時間でしか育たない</b>の。タップでも、生産でも、イベントでも早められない。例外は果実園の<b>土の種</b>だけ——区画に植えている間、土壌の成長速度そのものが上がるわ。森を開いている間も、閉じて離れている間（オフライン）も、現実の時間の経過そのもので深くなっていくわ（設定でオフラインプロセスをオフにしていると、離れている間の進みは止まるわ）。1段深くなるのに <b>5分</b>。最初の上限は <b>10段</b>で、ツリーの「肥沃な大地」「沃土の深み」で上限が 20段 → 35段 まで伸び、その先の「深耕の大地」「黒沃の深淵」「大地の核」で 45段 まで届くの。深い帯の<b>恵み</b>でも上限はさらに伸びて、上限が上がるたびに、土はまた時間で深くなり始めるわ。ただし恵みで伸びた分の上限はその周回限り——自然転輪すると、深さはツリー分だけの上限まで戻るの（収穫パッシブの追加段数は保存される深さとは別に都度計算される実効段数の一部で、この巻き戻しの対象にはならないわ）。周回中に恵みを取り直せば、上限はまた伸びるわよ。急ぐ手段はないから、これは森と付き合う時間そのものへの報酬よ。</p>
+                <p class="note"><b>土は時間でしか育たない</b>の。タップでも、生産でも、イベントでも、深さを直接は増やせない。森を開いている間も、閉じて離れている間（オフライン）も、現実の時間の経過そのもので深くなっていくわ（設定でオフラインプロセスをオフにしていると、離れている間の進みは止まるわ）。深さに<b>上限はない</b>けれど、1段ごとの重さは深くなるほど増えていく——浅いうちは数分、深い帯では何時間もかかるようになるの。その代わり、育つ<b>速さ</b>は上げられるわ：果実園の<b>土の種</b>や土のパッシブ、ツリーの土壌の枝（肥沃な大地〜大地の核）、深い帯の恵みが、それぞれ別枠で成長速度に掛かっていくの。深さは<b>自然転輪で 0 に戻る</b>わ。ただしツリーの「土壌の常駐」を取れば解放は恒常化して、いちばん深くまで育てた記録——<b>ピーク</b>——が残るの。ピークに届いていない間は<b>復帰加速</b>が働いて、周回の序盤のうちに土がピークへ引き戻されるわよ。急ぐ手段はないから、これは森と付き合う時間そのものへの報酬よ。</p>
               </div>
             </div>
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">育った土の力</button>
               <div class="help-word-body">
-                <p class="note">育った土は<b>森の全生産</b>を底上げするわ（1段ごとに効いていく）。それと、土が深いほど果実園の実りも増えるの——収穫で取れる種が増えていく（実効段数16段ごとに種 +1、最大 +2）。株の成熟時間も、この実効段数で決まるわ。</p>
+                <p class="note">育った土は<b>森の全生産</b>を底上げするわ。その力は<b>「段数 × 腐葉土の補正」</b>そのもので決まるの——段数だけ深くても、質が育っていなければ力は弱いわ。それと、土が深いほど果実園の実りも増えるの——収穫で取れる種が増えていく（土壌100段から、深さが5倍になるごとに種 +1、最大 +5）。株の成熟時間も、この段数で決まるわ。</p>
               </div>
             </div>
             <div class="help-word">
-              <button type="button" class="help-word-head" aria-expanded="false">実効段数</button>
+              <button type="button" class="help-word-head" aria-expanded="false">腐葉土（土の質）</button>
               <div class="help-word-body">
-                <p class="note"><b>実効段数</b>：段数には、時間で貯まる通常段数と、土の種の収穫パッシブから換算される追加段数（2.0 × log<sub>10</sub>(1 ＋ pt/50)）があるわ。効果の側——全生産の底上げ・株の成熟時間・収穫の種ボーナス——は全部、この2つを足した<b>実効段数</b>で効くの。逆に、時間で貯まる成長そのもの（上限まで貯まるのは通常段数）と土壌の実績は、通常段数だけで数えるわ。土のパッシブにはもうひとつ、時間の側の倍率 10<sup>(0.0001×pt)</sup> もあって、こちらは段数とは別枠で、土壌の成長速度に掛かり、成熟時間に割って効くの。</p>
+                <p class="note">深さとは別に、土には<b>質</b>があるわ。蜂が使い終えた花が森の床に落ちて、時間で分解されて<b>腐葉土</b>になっていくの。腐葉土が積もるほど、その<b>補正</b>が育つ——土の力は「段数 × 補正」そのものだから、質が育つほど土の力は大きくなるの。補正は序盤のうちにぐっと立ち上がって、10 を過ぎると伸びは強く緩やかになっていくわ。深さは自然転輪で 0 に戻るけれど、<b>質は転輪でも残る</b>の。だから戻ってきた段数は、積み重なった補正の分だけ重く効くわ。花の落ちる量と分解は、根の力の土壌の枝（落ち葉の集い／分解の促し）で速くできるわよ。</p>
+              </div>
+            </div>
+            <div class="help-word">
+              <button type="button" class="help-word-head" aria-expanded="false">ピークと復帰加速</button>
+              <div class="help-word-body">
+                <p class="note"><b>ピーク</b>：これまでに育てた土壌のいちばん深い段数の記録。土壌の実績はこのピークで数えるわ。「土壌の常駐」を取っていると、自然転輪で深さが 0 に戻ってもピークは残って、その差を埋める間は<b>復帰加速</b>（成長速度が大きく上がる）が働くの。ピークに届いた先は、また通常の速さで深くなっていくわ。土のパッシブの時間の側の倍率 10<sup>(0.0001×pt)</sup> は段数とは別枠で、土壌の成長速度に掛かり、成熟時間に割って効くの。</p>
               </div>
             </div>
             <div class="help-word">
@@ -821,13 +845,13 @@ if ('serviceWorker' in navigator) {
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">所持品の見方とフィルター</button>
               <div class="help-word-body">
-                <p class="note">所持品は<b>グリッド／リスト</b>を切り替えて眺められるわ。アイテムをタップすると<b>詳細</b>が開いて、装備・分解・リロール・保護は全部そこで行うの。物が増えてきたら<b>表示フィルター</b>で絞り込むといいわ——レア度と種別は複数選べて（選んだどれか）、レベルは「○以上／○以下」、効果は「その性能を○個以上含む物」という条件で探せて、複数種を指定した時は「すべて含む（AND）」と「どれか1種でよい（OR）」を切り替えられるの。どのフィルターでも、対象を「条件に合う物」にするか「条件に合わない物」にするかを切り替えられるわ——自動分解では「合う物だけ残して、他を分解する」という使い方になるの。条件を何も有効にしていないフィルターは、対象がどちらでも働かないわよ。絞り込みはクリアボタンでいつでも全部外せるわ。</p>
+                <p class="note">所持品は<b>グリッド／リスト</b>と、サイズ<b>3段階</b>を切り替えて眺められるわ。アイテムをタップすると<b>詳細</b>が開いて、装備・分解・リロール・保護は全部そこで行うの。フィルターの編集は、表示と自動分解を1つの画面のタブで切り替えて行うの。物が増えてきたら<b>表示フィルター</b>で絞り込むといいわ——レア度と種別は複数選べて（選んだどれか）、レベルは「○以上／○以下」、効果は「その性能を○個以上含む物」という条件で探せて、複数種を指定した時は「すべて含む（AND）」と「どれか1種でよい（OR）」を切り替えられるの。どのフィルターでも、対象を「条件に合う物」にするか「条件に合わない物」にするかを切り替えられるわ——自動分解では「合う物だけ残して、他を分解する」という使い方になるの。条件を何も有効にしていないフィルターは、対象がどちらでも働かないわよ。絞り込みはクリアボタンでいつでも全部外せるわ。</p>
               </div>
             </div>
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">保護と一括分解</button>
               <div class="help-word-body">
-                <p class="note">残したい装備には詳細から<b>保護</b>を付けておいて。保護中の物は、分解（一括・自動ふくむ）から守られるわ。溜まった物を掃除する時は<b>一括分解</b>——選択モードに入って、タップで選ぶか、フィルターの「該当を全選択」でまとめて選んで、確認してから分解するの。装備中と保護中は、選択モードでも選べないわ。</p>
+                <p class="note">残したい装備には詳細から<b>保護</b>を付けておいて。保護中の物は、分解（一括・自動ふくむ）から守られるわ。溜まった物を掃除する時は<b>一括分解</b>——選択モードに入って、タップで選ぶか、表示フィルターで絞り込んだ状態で「表示中を全選択」でまとめて選んで、確認してから分解するの。装備中と保護中は、選択モードでも選べないわ。</p>
               </div>
             </div>
             <div class="help-word">
@@ -880,7 +904,7 @@ if ('serviceWorker' in navigator) {
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">鳥たち一人ひとり</button>
               <div class="help-word-body">
-                <p class="note"><b>鳥たち一人ひとり</b>：仕事を任せられる鳥は、解放時は2羽。生涯で運んだ種の実績で+3羽、鳥帯の恵み「群れを呼ぶ声」2つで+1羽ずつ増えて、最大7羽よ。鳥は1羽につき1つの仕事だけを任せられるわ。鳥パネルのリストで行をタップすると、その鳥の設定が開くの。仕事は2つ——指定した種を増やす<b>増殖</b>と、基本型の種200個を材料に6時間かけて<b>特化型の種</b>を1個作る<b>特化型の作成</b>。仕事はオフラインでも進むわ（従来のオフライン上限の範囲で）。仕事中の鳥も、さえずりや種運びの働きは止めないの。</p>
+                <p class="note"><b>鳥たち一人ひとり</b>：仕事を任せられる鳥は、解放時は2羽。生涯で運んだ種の実績で+3羽、根の力の鳥の枝の「群れを呼ぶ声」2ノードで+1羽ずつ増えて、最大7羽よ。鳥は1羽につき1つの仕事だけを任せられるわ。鳥パネルのリストで行をタップすると、その鳥の設定が開くの。仕事は2つ——指定した種を増やす<b>増殖</b>と、基本型の種200個を材料に6時間かけて<b>特化型の種</b>を1個作る<b>特化型の作成</b>。仕事はオフラインでも進むわ（従来のオフライン上限の範囲で）。仕事中の鳥も、さえずりや種運びの働きは止めないの。</p>
               </div>
             </div>
             <div class="help-word">
@@ -939,7 +963,7 @@ if ('serviceWorker' in navigator) {
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">環境カテゴリの行き渡り</button>
               <div class="help-word-body">
-                <p class="note"><b>環境カテゴリの行き渡り</b>：環境系の繰り返しクエスト（花壇巡り・蜂の巣房に絡む・鳥の止まり木を編む・種の眠る土を撫でる・菌糸の網と結ぶ）を達成するたび、その実りは相手の層の<b>全体へ薄く広く</b>行き渡るわ。生産だけに寄せず、その層の恵みの通り道ぜんぶへ少しずつ積み上がって、層ごと整っていくの。行き渡る先はカテゴリごとに決まっていて——<b>花壇巡り（花）</b>：生産（花のごほうび）・開花の供給量。<b>蜂の巣房に絡む（蜂）</b>：生産・増殖・受粉速度・蜂蜜生産速度・蜂蜜の加護の獲得倍率。<b>鳥の止まり木を編む（鳥）</b>：生産・さえずりと種運び・増殖の間隔・特化作成の効率・品種改良の効率。<b>種の眠る土を撫でる（種）</b>：生産・種の獲得・収穫パッシブの獲得。<b>菌糸の網と結ぶ（土壌）</b>：生産・追加段数・成長速度と成熟時間。巣箱の数みたいな「枠・上限」の数字は、ここからは増えないわ——あれはメインクエストや一回限りの実りの領分よ。行き渡った分は恒常で、自然転輪でも消えないの。</p>
+                <p class="note"><b>環境カテゴリの行き渡り</b>：環境系の繰り返しクエスト（花壇巡り・蜂の巣房に絡む・鳥の止まり木を編む・種の眠る土を撫でる・菌糸の網と結ぶ）を達成するたび、その実りは相手の層の<b>全体へ薄く広く</b>行き渡るわ。生産だけに寄せず、その層の恵みの通り道ぜんぶへ少しずつ積み上がって、層ごと整っていくの。行き渡る先はカテゴリごとに決まっていて——<b>花壇巡り（花）</b>：生産（花のごほうび）・開花の供給量。<b>蜂の巣房に絡む（蜂）</b>：生産・増殖・受粉速度・蜂蜜生産速度・蜂蜜の加護の獲得倍率。<b>鳥の止まり木を編む（鳥）</b>：生産・さえずりと種運び・増殖の間隔・特化作成の効率・品種改良の効率。<b>種の眠る土を撫でる（種）</b>：生産・種の獲得・収穫パッシブの獲得。<b>菌糸の網と結ぶ（土壌）</b>：生産・成長速度と成熟時間。巣箱の数みたいな「枠・上限」の数字は、ここからは増えないわ——あれはメインクエストや一回限りの実りの領分よ。行き渡った分は恒常で、自然転輪でも消えないの。</p>
               </div>
             </div>
             <div class="help-word">
@@ -1094,6 +1118,14 @@ if ('serviceWorker' in navigator) {
             </div>
           </div>
           <div class="setrow">
+            <div><div class="sname">ツルの密度</div><div class="sdesc">トップ画面に伸びるツルの量。控えめではツルが間引かれ、「なし」ではツルが消えるわ。花の咲き方は変わらないよ。</div></div>
+            <div class="seg">
+              <button type="button" id="vineDensityNormal">通常</button>
+              <button type="button" id="vineDensityLow">控えめ</button>
+              <button type="button" id="vineDensityNone">なし</button>
+            </div>
+          </div>
+          <div class="setrow">
             <div><div class="sname">オフラインプロセス</div><div class="sdesc">離れている間の進行を、次に開いたときに精算するかどうか。オフにすると、離れている間は森の時間が止まって、開いた時点から再開するわ。</div></div>
             <div class="seg">
               <button type="button" id="offlineOn">オン</button>
@@ -1124,7 +1156,14 @@ if ('serviceWorker' in navigator) {
             </div>
           </div>
           <div class="setrow">
-            <div><div class="sname">トーストの表示位置</div><div class="sdesc">通知を出す場所。メニューを開く場所と被らない位置に変えられるわ。</div></div>
+            <div><div class="sname">ペインを開いている間は通知しない</div><div class="sdesc">メニュー（ペイン）を開いている間、トーストを出さないわ。発見の記録とバッジは残るし、閉じたときにまとめて流れたりもしないよ。保存の警告だけは、今までどおり出るわ。</div></div>
+            <div class="seg">
+              <button type="button" id="toastDrawerMuteOn">オン</button>
+              <button type="button" id="toastDrawerMuteOff">オフ</button>
+            </div>
+          </div>
+          <div class="setrow">
+            <div><div class="sname">トーストの表示位置</div><div class="sdesc">通知を出す場所。ペインを開いている間も、この位置に出るわ。</div></div>
             <div class="seg">
               <button type="button" id="toastPosBottom">下</button>
               <button type="button" id="toastPosTop">上</button>
@@ -1132,12 +1171,13 @@ if ('serviceWorker' in navigator) {
             </div>
           </div>
           <div class="setrow">
-            <div><div class="sname">トーストの表示時間</div><div class="sdesc">通知が消えるまでの時間。タップすればいつでも消せるわ。</div></div>
-            <div class="seg">
-              <button type="button" id="toastMs1500">1.5秒</button>
-              <button type="button" id="toastMs3400">3.4秒</button>
-              <button type="button" id="toastMs6000">6秒</button>
-              <button type="button" id="toastMs10000">10秒</button>
+            <div><div class="sname">トーストの表示時間</div><div class="sdesc">通知が消えるまでの時間。0.5秒刻みで変えられるわ。タップすればいつでも消せるよ。</div></div>
+            <div class="toastms-ctl">
+              <button type="button" id="toastMsMinus" aria-label="表示時間を0.5秒短くする">−</button>
+              <input type="range" id="toastMsRange" min="500" max="10000" step="500" value="3400" aria-label="トーストの表示時間（スライダー）">
+              <input type="number" id="toastMsNum" min="0.5" max="10" step="0.5" value="3.4" aria-label="トーストの表示時間（秒）">
+              <span class="tms-unit">秒</span>
+              <button type="button" id="toastMsPlus" aria-label="表示時間を0.5秒長くする">＋</button>
             </div>
           </div>
         </div>
@@ -1163,7 +1203,7 @@ if ('serviceWorker' in navigator) {
 <!-- ALPHA-CHEAT:BEGIN -->
 <!-- ALPHA-CHEAT:END -->
 <!-- LINE-BUILDVER:BEGIN -->
-        <p class="build-ver" id="buildVer">森のミューズ クリッカー β v3.6.6-beta.95</p>
+        <p class="build-ver" id="buildVer">森のミューズ クリッカー β v3.6.6-beta.96</p>
 <!-- LINE-BUILDVER:END -->
       </div>
     </section>
@@ -1347,6 +1387,10 @@ if ('serviceWorker' in navigator) {
 <div class="modal-wrap" id="digFilterModal" role="dialog" aria-modal="true" aria-labelledby="digFilterTitle">
   <div class="modal">
     <h3 id="digFilterTitle">フィルター</h3>
+    <div class="dig-ftabs" id="digFilterTabs">
+      <button type="button" class="dig-ftab" id="digFilterTabView" data-digftab="view">表示フィルター</button>
+      <button type="button" class="dig-ftab" id="digFilterTabAuto" data-digftab="auto">自動分解フィルター</button>
+    </div>
     <div id="digFilterBody"></div>
     <div class="btnrow" style="justify-content:center;">
       <button class="btn" id="digFilterCancel" type="button">キャンセル</button>

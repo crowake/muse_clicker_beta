@@ -1,27 +1,44 @@
 "use strict";
   /* ================= achievements ================= */
   var achFilter = 'all';
-  /* Layer spoiler gate: achievement groups that belong to a layer
-     （蜂／土壌／果実／鳥／巡る蔦） stay off the achievement screen
-     entirely — no subtab, no rows — until that layer has been
-     unlocked, mirroring how the layer cards and taskbar items only
-     appear once their layer opens. Achievement ids, thresholds and
-     earned progress are untouched; this only governs display. Once
-     any achievement in a group has been earned the group stays
-     visible for good, so a per-run layer relocking at ascension
-     can never hide progress the player already made. */
-  function achLayerLocked(catId){
-    if(catId === 'bee' || catId === 'hive') return !beeUnlocked();
-    if(catId === 'soil') return !soilUnlocked();
-    if(catId === 'dig') return !digUnlocked();
-    if(catId === 'fruit') return !fruitUnlocked();
-    if(catId === 'bird') return !birdUnlocked();
-    if(catId === 'vine') return !vineUnlocked();
-    return false;
+  /* Category spoiler gate (unified in alpha.141): every
+     category belongs to a system, and a category shows its
+     name and contents only once that system has been
+     unlocked. Until then its subtab chip reads ？？？ and its
+     unearned rows stay masked — the treatment the primal
+     three (cap / primal / break) always had, now applied to
+     every gated category alike (the layer categories used to
+     vanish from the screen entirely instead). Categories
+     whose systems are part of the base game from the first
+     minute — the tap / flower / dew basics, the shop's
+     blessings and milestones, the ascension pane with its
+     cores and its tree — have no gate and always show.
+     Achievement ids, thresholds, grants, bonuses and the
+     totals are untouched; this governs display only. An
+     achievement earned while its category is still masked is
+     announced as usual and its own row shows in full; the
+     chip stays ？？？ until the system itself opens — again
+     the primal-three rule. */
+  function achCatUnlocked(catId){
+    if(catId === 'cap' || catId === 'primal') return capRevealed();
+    if(catId === 'break') return !!state.limitBroken;
+    if(catId === 'bee' || catId === 'hive') return beeUnlocked();
+    if(catId === 'soil' || catId === 'humus') return soilUnlocked();
+    if(catId === 'dig') return digUnlocked();
+    if(catId === 'fruit') return fruitUnlocked();
+    if(catId === 'bird') return birdUnlocked();
+    if(catId === 'improve') return varietyUnlocked();
+    if(catId === 'vine' || catId === 'replant') return vineUnlocked();
+    return true;
   }
-  function achCatVisible(catId){
-    if(!achLayerLocked(catId)) return true;
-    return ACHS.some(function(a){ return a.cat === catId && state.ach[a.id]; });
+  /* Progress numbers: a decimal-metric category (the humus
+     ladder, whose metric is the 0..1.5 humus strength) shows
+     its current value and threshold at two decimals — the
+     soil pane's own strength display — where fmt()'s integer
+     units rendered them both as 0. Every other category keeps
+     fmt() exactly as before. */
+  function achValText(a, v){
+    return a.decMetric ? v.toFixed(2) : fmt(v);
   }
   function achRewardText(a){
     return a.reward ? a.reward : ((a.bonus.type === 'all' ? '全生産' : a.bonus.type === 'click' ? 'タップ' : a.bonus.type === 'auto' ? '自動生産' : '花ボーナス') + ' +' + a.bonus.pct + '%');
@@ -82,7 +99,6 @@
     return { all: agg.raw.all, click: agg.raw.click, auto: agg.raw.auto, flower: agg.raw.flower, log: agg.log };
   }
   function renderAchievements(){
-    if(achFilter !== 'all' && !achCatVisible(achFilter)) achFilter = 'all';
     var n = achCount();
     $('achTabCnt').textContent = n + '/' + ACHS.length;
     var ath = $('achTotalHelp'); if(ath) ath.textContent = ACHS.length;
@@ -95,9 +111,8 @@
     $('achSummary').innerHTML = '達成 <b>' + n + ' / ' + ACHS.length + '</b>　実績ボーナス合計： 全生産 <b>+' + sums.all + '%</b> ／ タップ <b>+' + sums.click + '%</b> ／ 自動 <b>+' + sums.auto + '%</b> ／ 花 <b>+' + sums.flower + '%</b>' + (sums.log ? ' ／ 全生産の対数 <b>+' + sums.log + '</b>（原初の核実績：全生産 ×10<sup>' + sums.log + '</sup>）' : '') + '<br>実績は自然転輪しても消えない、森の年輪みたいなものよ。';
     var sub = $('achSubtabs');
     sub.innerHTML = '';
-    var cats = [{ id:'all', label:'すべて' }].concat(ACH_CATS.filter(function(c){ return achCatVisible(c.id); }).map(function(c){
-      var hiddenCat = (c.id === 'cap' && !capRevealed()) || (c.id === 'primal' && !capRevealed()) || (c.id === 'break' && !state.limitBroken);
-      return { id:c.id, label: hiddenCat ? '？？？' : c.label };
+    var cats = [{ id:'all', label:'すべて' }].concat(ACH_CATS.map(function(c){
+      return { id:c.id, label: achCatUnlocked(c.id) ? c.label : '？？？' };
     }));
     cats.forEach(function(c){
       var b = document.createElement('button');
@@ -109,7 +124,6 @@
     var list = $('achList');
     list.innerHTML = '';
     ACHS.forEach(function(a){
-      if(!achCatVisible(a.cat)) return;
       if(achFilter !== 'all' && a.cat !== achFilter) return;
       var unlocked = !!state.ach[a.id];
       var cur = a.metric(state);
@@ -122,12 +136,15 @@
       });
       var pct = Math.min(100, cur / a.threshold * 100);
       var bonusTxt = achRewardText(a);
-      var thTxt = a.logMetric ? fmt(bnFromLog10(a.threshold)) : fmt(a.threshold);
-      var curTxt = a.logMetric ? fmt(bnFromLog10(Math.max(0, Math.min(cur, a.threshold)))) : fmt(Math.min(cur, a.threshold));
-      /* Spoiler gate: ceiling / limit-break achievements (and the
-         highest production-ladder names) stay masked until the
-         forced ascension has actually happened. */
-      var achHidden = !unlocked && ((a.cat === 'cap' && !capRevealed()) || (a.cat === 'primal' && !capRevealed()) || (a.cat === 'break' && !state.limitBroken) || (a.cat === 'dew' && a.threshold >= 250 && !capRevealed()) || (a.cat === 'reach' && a.threshold >= 250 && !capRevealed()));
+      var thTxt = a.logMetric ? fmt(bnFromLog10(a.threshold)) : achValText(a, a.threshold);
+      var curTxt = a.logMetric ? fmt(bnFromLog10(Math.max(0, Math.min(cur, a.threshold)))) : achValText(a, Math.min(cur, a.threshold));
+      /* Spoiler gate (alpha.141, unified): an unearned row
+         stays masked while its category's system is locked
+         (achCatUnlocked). The dew / reach ladders additionally
+         keep their own top-rung gate — the ceiling names stay
+         hidden until the first ceiling hit — exactly as
+         before. */
+      var achHidden = !unlocked && (!achCatUnlocked(a.cat) || (a.cat === 'dew' && a.threshold >= 250 && !capRevealed()) || (a.cat === 'reach' && a.threshold >= 250 && !capRevealed()));
       if(achHidden){
         row.innerHTML =
           '<div class="medal">？</div>' +

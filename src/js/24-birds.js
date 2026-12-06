@@ -234,7 +234,7 @@
       if(boostEl){
         var sLog = bnCmp(b.song || BN_ZERO, BN_ZERO) > 0 ? BIRD_SONG_LOG * bnLog10p1(b.song || BN_ZERO) * (state.tree.bd_song ? 1.5 : 1) : 0;
         var cLog = bnCmp(b.carried || BN_ZERO, BN_ZERO) > 0 ? BIRD_CARRIED_LOG * bnLog10p1(b.carried || BN_ZERO) : 0;
-        setTxtIf(boostEl, '鳥の力：全生産 ×' + fmtMultCoreBN(bnFromLog10(birdBoostLog())) + '（さえずり ×' + fmtMultCoreBN(bnFromLog10(sLog)) + ' ＋ 運んだ種の常駐 ×' + fmtMultCoreBN(bnFromLog10(cLog)) + '）・遠方の株は運んだ種の種類の力で生産に数えられ、実ると同じ種類の種を ' + seedGainBoosted(groveReturnCount()) + ' 個返すわ・仕事を任せられる鳥は ' + birdIndividualCount() + ' 羽（実績と恵みで増えるわ）');
+        setTxtIf(boostEl, '鳥の力：全生産 ×' + fmtMultCoreBN(bnFromLog10(birdBoostLog())) + '（さえずり ×' + fmtMultCoreBN(bnFromLog10(sLog)) + ' ＋ 運んだ種の常駐 ×' + fmtMultCoreBN(bnFromLog10(cLog)) + '）・遠方の株は運んだ種の種類の力で生産に数えられ、実ると同じ種類の種を ' + seedGainBoosted(groveReturnCount()) + ' 個返すわ・仕事を任せられる鳥は ' + birdIndividualCount() + ' 羽（実績と根の力で増えるわ）');
       }
     }
     renderBirdList(Date.now(), birdPaneVis);

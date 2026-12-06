@@ -309,7 +309,7 @@ var DEFS_KEY='muse-clicker-line-beta-defs-v1';
    GAME_VERSION と同じビルドで配布される前提の期待値で、スナップショット側の
    バージョンと食い違う場合は、古い定義でCSVを作る事故を防ぐためCSVを無効にする。
    本体のバージョンを上げたら、ここも同じ値に合わせること。 */
-var EXPECTED_VERSION='3.6.6-beta.95';
+var EXPECTED_VERSION='3.6.6-beta.96';
 var CSV_LOAD_INFO={ state:'loading', counts:null, detail:'', savedAt:null, snapVersion:null };
 var CSV_GATES=[
   {key:'upgrades', label:'通常強化', min:9},
@@ -488,7 +488,7 @@ function csvFxText(def){
   if(def.bird) parts.push('鳥たちの解放（この周回）');
   if(def.vine) parts.push('巡る蔦の解放（この周回）');
   if(def.bloom) parts.push('未受粉の花が増える量 ×'+def.bloom);
-  if(def.soilUp) parts.push('土壌の上限 +'+def.soilUp+'段');
+  if(def.soilAccel) parts.push('土壌の成長速度 ×'+def.soilAccel);
   if(f.all) parts.push('全生産 ×'+f.all);
   if(f.click) parts.push('タップ ×'+f.click);
   if(f.auto) parts.push('自動生産 ×'+f.auto);
@@ -1256,7 +1256,7 @@ function renderCostMeta(s){
   costSummaryCache=s;
   $('costMeta').innerHTML=
     '<li>計測日時: <b>'+jst(Date.now())+'</b> ／ 本体 v'+esc(s.version)+'（プローブ実測） ／ 計測フラグ '+(s.measureOn?'<span class="warn">ON</span>':'OFF')+'</li>'
-    +'<li>状態の概要: 到達対数（周回最高記録） <b>'+fmtLog(s.maxRunLog)+'</b> ／ 現在の周回生産 log <b>'+fmtLog(s.runLog)+'</b> ／ しずく log <b>'+fmtLog(s.dewLog)+'</b> ／ 土壌 '+s.soilLevel+'段（実効 '+s.soilEffective+'段）／ 恵み '+s.onceCount+' ・ ツリー '+s.treeCount+' ・ 実績 '+s.achCount+' ・ 株 '+s.plants+'</li>'
+    +'<li>状態の概要: 到達対数（周回最高記録） <b>'+fmtLog(s.maxRunLog)+'</b> ／ 現在の周回生産 log <b>'+fmtLog(s.runLog)+'</b> ／ しずく log <b>'+fmtLog(s.dewLog)+'</b> ／ 土壌 '+s.soilLevel+'段（ピーク '+s.soilPeak+'段）／ 恵み '+s.onceCount+' ・ ツリー '+s.treeCount+' ・ 実績 '+s.achCount+' ・ 株 '+s.plants+'</li>'
     +'<li class="dim">仕様値: tick '+s.tickMs+'ms周期 ／ 自動保存 '+(s.saveIntervalMs/1000)+'秒周期 ／ オフライン上限 '+s.offlineCapHours+'時間・効率 '+s.offlineRatePct+'%</li>';
 }
 function ensureProbe(cb){

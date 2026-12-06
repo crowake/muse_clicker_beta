@@ -8,7 +8,7 @@
      This constant is the ONLY place the version lives: the settings
      build caption and the definition snapshot for the debug page both
      read it from here, so a version bump touches this one line. */
-  var GAME_VERSION = '3.6.6-beta.95';
+  var GAME_VERSION = '3.6.6-beta.96';
   var UPGRADES = [
     { id:'power', name:'つるの力', desc:'1タップでもらえる花のしずくが +1 増える。', base:15, growth:1.7, max:0,
       icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#2e7d4f" stroke-width="1.8" stroke-linecap="round"><path d="M12 21c0-6 1-10 5-14"/><path d="M12 13C9 13 6.5 11 6 7.5 9.5 7.5 12 9.5 12 13Z" fill="#57b87e" stroke="none"/><path d="M13 8c.3-3 2-5 5-5.5C18 6 16.5 8 13 8Z" fill="#8fd6ab" stroke="none"/></svg>' },
@@ -97,7 +97,7 @@
     /* 土壌上限上昇（e100〜e250の帯）：土の深さの上限をツリー側の上限へ
        加算する。上限が上がれば、深さが上限未満の間は既存の成長タイマー
        （5分/段）が自然に再開する。恵み自体は周回リセットされる。 */
-    { id:'soilblack', name:'黒土の恵み',     costLog:100, soilUp:5,               desc:'幾重にも積もった、黒く肥えた土の恵み。この周回、土壌の深さの上限が増える——上限が上がれば、土はまた時間で深くなり始める。' },
+    { id:'soilblack', name:'黒土の恵み',     costLog:100, soilAccel:1.5,           desc:'幾重にも積もった、黒く肥えた土の恵み。この周回、土壌が育つ速さが ×1.5 になる——土は時間でしか深くならないからこそ、速さがそのまま深さになる。' },
     { id:'starheart2', name:'星屑の心臓',   costLog:113, mult:{click:20},        desc:'星屑で編まれた心臓。この周回、タップの実りが大きく跳ね上がる。' },
     { id:'expdrop',    name:'指数の雫',     costLog:113, exp:0.006,              desc:'雫の落下が指数の坂を滑る。この周回、生産の指数に +0.006。' },
     { id:'moonriver',  name:'月光の大河',   costLog:128, mult:{auto:20},         desc:'月光が大河になって森を潤す。この周回、精霊の自動生産が大きく跳ね上がる。' },
@@ -107,16 +107,18 @@
        e150→e200 を運ぶ主役。常駐化はツリーの果実園の枝の先。 */
     { id:'birdflock', name:'鳥たちの恵み',  costLog:150, bird:true,              desc:'果実の実りに誘われて、鳥たちが森へ集まってくる。この周回、鳥たちが使えるようになる（鳥が果実園の種を遠くへ運んで遠方の株を植え、さえずりの蓄積が森を押し上げる仕組み）。根の力の果実園の枝の先を取れば、鳥たちは常駐化する。' },
     { id:'bloomfalls', name:'花の瀑布',     costLog:150, bloom:4,                desc:'花びらが滝になって降り注ぐ瀑布。この周回、開花のたびに未受粉の花が増える量が大きく増す。' },
-    { id:'soildeep',  name:'深土の恵み',     costLog:150, soilUp:5,               desc:'誰の根も届かなかった深い土の恵み。この周回、土壌の深さの上限がさらに増える。' },
-    /* 鳥フェーズの恵み（鳥帯）：群れを呼ぶ声は仕事を任せられる
-       鳥を +1 羽（2つで +2 羽、実績の +3 羽と合わせて実質上限
-       7 羽）。速翼／豊穣は増殖の強化の第2段で、実績の第1段と
-       重なって効く。価格位置は鳥帯の価格式の並びに置く：
-       群れⅠ e170帯、速翼 e186、豊穣 e193、群れⅡ e210帯。 */
-    { id:'flockcall', name:'群れを呼ぶ声',   costLog:170, flock:1,                desc:'遠くの空へ届く、群れを呼ぶ声。この周回、仕事（増殖／特化型の作成）を任せられる鳥が +1 羽増える。' },
+    { id:'soildeep',  name:'深土の恵み',     costLog:150, soilAccel:2,             desc:'誰の根も届かなかった深い土の恵み。この周回、土壌が育つ速さがさらに ×2 になる。' },
+    /* 鳥フェーズの恵み（鳥帯）：速翼／豊穣は増殖の強化の第2段で、
+       実績の第1段と重なって効く。価格位置は鳥帯の価格式の並びに
+       置く：速翼 e186、豊穣 e193。
+       alpha.134: 群れを呼ぶ声／群れを呼ぶ声・弐（旧 flockcall /
+       flockcall2、仕事鳥 +1 羽ずつ）は廃止され、根の力ツリーの
+       鳥の枝（bd_flock1 / bd_flock2）へ移った——鳥の数はインフラ
+       であり、周回ごとの買い直し対象ではない（2026-12-05 の
+       決定）。購入済みセーブへは migrateFlockV1 が対応ノードを
+       付与するので、鳥の数が減ることはない。 */
     { id:'breedswift', name:'速翼の恵み',    costLog:186, breedFast:true,         desc:'鳥たちの翼に速さの加護。この周回、増殖の刻みが 3分に1回 まで短くなる（実績の第1段と重なる・品種連動や特化パッシブの短縮とは別枠）。' },
     { id:'breedplenty', name:'豊穣の翼',     costLog:193, breedYield:true,        desc:'豊穣を運ぶ翼の加護。この周回、増殖で実る種が 1回に 3個 になる（実績の第1段と重なる）。' },
-    { id:'flockcall2', name:'群れを呼ぶ声・弐', costLog:210, flock:1,             desc:'さらに遠く、高い空へ届く群れの呼び声。この周回、仕事を任せられる鳥がさらに +1 羽増える。' },
     { id:'voidgarden', name:'虚空の庭園',   costLog:161, mult:{flower:25},       desc:'虚空に浮かぶ庭園。この周回、花のごほうびが大きく跳ね上がる。' },
     { id:'genesisseed', name:'創世の種子',  costLog:179, mult:{all:10},          desc:'世界を創る種子。この周回、すべての生産が跳ね上がる。' },
     { id:'explimit',   name:'指数の果て',   costLog:198, exp:0.008,              desc:'指数の坂の果てに立つ標。この周回、生産の指数に +0.008。' },
@@ -126,13 +128,13 @@
        常駐化はツリーの冠の枝の先。 */
     { id:'vineroot',  name:'根源の蔦の恵み', costLog:200, vine:true,              desc:'ミューの力の根源——蔦そのものが、森全体に巡り始める。この周回、巡る蔦が使えるようになる（蔦は時間とともに伸び、クエストを果たしても伸びる。伸びた長さが本数になり、進行中のクエストへ重みで配ると、受け取った本数だけ仕事が速く進む）。根の力の冠の枝の先を取れば、蔦は常駐化する。' },
     { id:'bloomsource', name:'花の源泉',    costLog:200, bloom:5,                desc:'森のすべての花が湧き出る源泉そのもの。この周回、開花のたびに未受粉の花が増える量が跳ね上がる。' },
-    { id:'soilabyss', name:'地底の恵み',     costLog:200, soilUp:10,              desc:'地の底で静かに眠っていた土の恵み。この周回、土壌の深さの上限が大きく増える。' },
+    { id:'soilabyss', name:'地底の恵み',     costLog:200, soilAccel:2,             desc:'地の底で静かに眠っていた土の恵み。この周回、土壌が育つ速さがさらに ×2 になる。' },
     { id:'twinworld',  name:'双子世界の盟約', costLog:218, mult:{all:12},        desc:'隣り合う世界と結んだ盟約。この周回、すべての生産が大きく跳ね上がる。' },
     { id:'starcrown2', name:'星冠の戴冠',   costLog:239, mult:{click:30, auto:30}, desc:'星の冠を戴く儀式。この周回、タップと自動生産が大きく跳ね上がる。' },
-    { id:'soilcore',   name:'根源の土',     costLog:250, soilUp:10,              desc:'森の根が最後に辿り着く、大地の根源の土。この周回、土壌の深さの上限が大きく増える。' },
+    { id:'soilcore',   name:'根源の土',     costLog:250, soilAccel:3,             desc:'森の根が最後に辿り着く、大地の根源の土。この周回、土壌が育つ速さがさらに ×3 になる。' },
     /* 原初の恵み（β先行・原初の発見トリガー）：e250 の恵み。設計どおり
        割引は一切効かず（noDiscount）、効果は伏せられたまま（fxText は
-       「？？？」を返す）。購入には根の力（大樹ツリー全85ノード）の
+       「？？？」を返す）。購入には根の力（大樹ツリー全94ノード）の
        コンプが必須で、未コンプのまま手を伸ばすと専用トーストで
        弾かれる（buyOnce のゲート）。一度受けると stats.primalBought
        で恒常保持され、二度と並ばない。受けた瞬間に原初の発見が
@@ -188,7 +190,7 @@
     if(def.bird) parts.push('鳥たちの解放（この周回）');
     if(def.vine) parts.push('巡る蔦の解放（この周回）');
     if(def.bloom) parts.push('未受粉の花が増える量 ×' + def.bloom);
-    if(def.soilUp) parts.push('土壌の上限 +' + def.soilUp + '段');
+    if(def.soilAccel) parts.push('土壌の成長速度 ×' + def.soilAccel);
     if(def.flock) parts.push('仕事を任せられる鳥 +' + def.flock + ' 羽');
     if(def.breedFast) parts.push('増殖の間隔が 3分 に短縮（第2段）');
     if(def.breedYield) parts.push('増殖の実りが 3個 に増加（第2段）');

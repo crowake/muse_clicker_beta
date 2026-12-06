@@ -70,6 +70,19 @@
     });
     if(capFanfareQueued){ capFanfareQueued = false; fanfare(); }
   }
+  /* alpha.140: the display duration is a slider value
+     (500..10000 ms), read here with the same contract the
+     loader's range fix applies: a non-number falls back to
+     the 3400 default, an out-of-range number clamps, and
+     an in-range value — including the choice era's
+     1500 / 3400 / 6000 / 10000 — is used exactly as stored. */
+  function toastMsOf(st){
+    var ms = st ? Number(st.toastMs) : NaN;
+    if(!isFinite(ms)) return 3400;
+    if(ms < 500) return 500;
+    if(ms > 10000) return 10000;
+    return ms;
+  }
   /* A toast dismisses itself after settings.toastMs, or at once
      when tapped (the stack itself stays pointer-events:none, so
      only an actual toast swallows the tap). settings.toastLines
@@ -80,9 +93,28 @@
        silence; untyped (warning) toasts are never held */
     if(capSilenceOn && type){ capSilenceQueue.push({ kind:'toast', html:html, type:type }); return; }
     if(type && !notifyOn(type)) return;
+    /* alpha.130: while the panel drawer is open, toasts take
+       the drawer path below — the normal stack would lie over
+       the drawer's own text and blend with it while fading */
+    /* alpha.140: the drawer mute setting drops TYPED toasts
+       while a pane is open. It is a display drop, not a
+       hold: nothing is queued, so closing the pane cannot
+       flood out what was suppressed. The event itself is
+       not lost — notifyNew / announceUnlock have already
+       written their news-log entry and badges before the
+       toast is raised, and the per-type nt* gate above is
+       an independent axis (a type can be off everywhere, or
+       on everywhere but muted only behind a pane). Untyped
+       toasts are the warning channel (beta.65) and are
+       never muted. */
+    if(toastDrawerOpen()){
+      if(type && toastDrawerMuted()) return;
+      drawerToastPush(html, type); return;
+    }
     var box = $('toasts');
     var t = document.createElement('div');
     t.className = 'toast'; t.innerHTML = named(html);
+    t.__html = html; t.__type = type;
     var st = (typeof state !== 'undefined' && state && state.settings) ? state.settings : null;
     var lines = st ? (Number(st.toastLines) || 0) : 0;
     if(lines > 0){
@@ -100,10 +132,146 @@
     };
     t.addEventListener('click', dismiss);
     box.appendChild(t);
-    var ms = st ? Number(st.toastMs) : NaN;
-    if([1500, 3400, 6000, 10000].indexOf(ms) < 0) ms = 3400;
-    t.__timer = setTimeout(dismiss, ms);
+    t.__timer = setTimeout(dismiss, toastMsOf(st));
     while(box.children.length > 3) box.removeChild(box.firstChild);
+  }
+  /* ---------- alpha.130: drawer toast mode ----------
+     The toast stack rides above the panel drawer (z-index 140
+     against the drawer's 90). With the toast position at the
+     top it lands squarely on the drawer head and the first
+     lines of the pane body, and every toast fades in (.3s) and
+     out (.4s) — at the shortest duration setting that is
+     nearly half its life spent translucent, so with a steady
+     stream of dig / quest toasts the pane text and the toast
+     text blend into unreadable double print (Ake's
+     screenshots, production v3.13.0). While the drawer is
+     open, toasts therefore show ONE at a time, pinned over
+     the drawer head — the one band of the drawer that carries
+     no body text — fully opaque: no fade in, no fade out.
+     The rest queue (newest 4 kept, oldest dropped; the news
+     log and badges still record every event) and step forward
+     as each one ends. Untyped warning toasts preempt, as they
+     do everywhere. Opening the drawer adopts any toasts
+     already on screen into the queue; closing it flushes what
+     remains back through the normal path. With no drawer
+     open, nothing about toast display changes. The queue is
+     display state only — nothing here touches the save.
+     alpha.140: two changes to this mode. (1) The stack no
+     longer pins to the drawer head: the toastPos setting's
+     band decides in drawer mode too (see .over-drawer in
+     08-overlays.css) — what keeps the pane readable is the
+     rendering (one at a time, fully opaque, no fades), not
+     the geography, and applyToastPos() moves even the toast
+     currently on show, so the setting answers at once.
+     (2) The toastDrawerMute setting (06-state.js) can
+     suppress drawer toasts entirely; see the gate in
+     toast() above. */
+  var drawerToastQueue = [];
+  var drawerToastEl = null;
+  var drawerToastTimer = 0;
+  function toastDrawerOpen(){
+    var d = $('panelDrawer');
+    return !!(d && d.classList.contains('open'));
+  }
+  /* alpha.140: the drawer mute reads === true, so only an
+     explicit ON in the settings mutes anything (schema in
+     06-state.js). */
+  function toastDrawerMuted(){
+    return (typeof state !== 'undefined' && state && state.settings && state.settings.toastDrawerMute === true);
+  }
+  /* Called when the mute setting is switched ON: whatever
+     the drawer is showing or holding is display state, and
+     the setting means "no toasts while a pane is open" from
+     this moment on, so it goes now instead of timing out.
+     Switching OFF needs no counterpart — later toasts take
+     the drawer path as usual. */
+  function toastDrawerMuteApply(){
+    if(!toastDrawerMuted()) return;
+    if(drawerToastTimer){ clearTimeout(drawerToastTimer); drawerToastTimer = 0; }
+    if(drawerToastEl){ drawerToastEl.remove(); drawerToastEl = null; }
+    drawerToastQueue = [];
+    syncDrawerToastBox();
+  }
+  function syncDrawerToastBox(){
+    var box = $('toasts');
+    if(box && !drawerToastEl && !drawerToastQueue.length) box.classList.remove('over-drawer');
+  }
+  function showDrawerToast(html, type){
+    var box = $('toasts');
+    if(!box) return;
+    box.classList.add('over-drawer');
+    var t = document.createElement('div');
+    t.className = 'toast drawer-toast'; t.innerHTML = named(html);
+    t.__html = html; t.__type = type; t.__drawer = true;
+    var st = (typeof state !== 'undefined' && state && state.settings) ? state.settings : null;
+    var lines = st ? (Number(st.toastLines) || 0) : 0;
+    if(lines > 0){
+      t.style.display = '-webkit-box';
+      t.style.setProperty('-webkit-box-orient', 'vertical');
+      t.style.setProperty('-webkit-line-clamp', String(lines));
+      t.style.overflow = 'hidden';
+    }
+    t.addEventListener('click', function(){ dismissDrawerToast(); });
+    box.appendChild(t);
+    drawerToastEl = t;
+    drawerToastTimer = setTimeout(dismissDrawerToast, toastMsOf(st));
+  }
+  function dismissDrawerToast(){
+    if(drawerToastTimer){ clearTimeout(drawerToastTimer); drawerToastTimer = 0; }
+    if(drawerToastEl){ drawerToastEl.remove(); drawerToastEl = null; }
+    if(toastDrawerOpen()){
+      var next = drawerToastQueue.shift();
+      if(next){ showDrawerToast(next.html, next.type); return; }
+    }
+    syncDrawerToastBox();
+  }
+  function drawerToastPush(html, type){
+    if(!type){
+      /* warnings preempt the queue's current toast */
+      if(drawerToastTimer){ clearTimeout(drawerToastTimer); drawerToastTimer = 0; }
+      if(drawerToastEl){ drawerToastEl.remove(); drawerToastEl = null; }
+      showDrawerToast(html, type);
+      return;
+    }
+    if(!drawerToastEl){ showDrawerToast(html, type); return; }
+    drawerToastQueue.push({ html: html, type: type });
+    while(drawerToastQueue.length > 4) drawerToastQueue.shift();
+  }
+  /* called from openPanel() once the drawer carries .open:
+     toasts already on screen move into the drawer queue, in
+     order, ahead of anything queued behind them */
+  function toastDrawerBegin(){
+    var box = $('toasts');
+    if(!box) return;
+    var adopted = [];
+    box.querySelectorAll('.toast:not(.drawer-toast)').forEach(function(t){
+      if(t.__timer) clearTimeout(t.__timer);
+      adopted.push({ html: t.__html != null ? t.__html : t.innerHTML, type: t.__type });
+      t.remove();
+    });
+    /* alpha.140: under the drawer mute the adopted toasts
+       are dropped with the rest of the drawer display
+       instead of being queued into it */
+    if(adopted.length && !toastDrawerMuted()) drawerToastQueue = adopted.concat(drawerToastQueue);
+    if(!drawerToastEl && drawerToastQueue.length){
+      var next = drawerToastQueue.shift();
+      showDrawerToast(next.html, next.type);
+    }
+    syncDrawerToastBox();
+  }
+  /* called from closePanelDrawer() once .open is gone: the
+     toast on show and everything queued behind it re-enter
+     through the normal path, in order */
+  function toastDrawerFlush(){
+    var pending = [];
+    if(drawerToastEl) pending.push({ html: drawerToastEl.__html, type: drawerToastEl.__type });
+    pending = pending.concat(drawerToastQueue);
+    if(drawerToastTimer){ clearTimeout(drawerToastTimer); drawerToastTimer = 0; }
+    if(drawerToastEl){ drawerToastEl.remove(); drawerToastEl = null; }
+    drawerToastQueue = [];
+    var box = $('toasts');
+    if(box) box.classList.remove('over-drawer');
+    pending.forEach(function(item){ toast(item.html, item.type); });
   }
   function applyToastPos(){
     var box = $('toasts');
@@ -154,6 +322,20 @@
     toast: toast,
     notifyNew: notifyNew,
     announceUnlock: announceUnlock,
+    /* alpha.140: the drawer-mode surface, for the harness:
+       whether the mute reads ON, the apply hook the settings
+       toggle calls, and the drawer's live display state */
+    drawerMuted: toastDrawerMuted,
+    muteApply: toastDrawerMuteApply,
+    drawerState: function(){
+      var box = $('toasts');
+      return {
+        open: toastDrawerOpen(),
+        showing: !!drawerToastEl,
+        queued: drawerToastQueue.length,
+        overDrawer: !!(box && box.classList.contains('over-drawer'))
+      };
+    },
     state: function(){ return state; }
   };
   /* 新しいキー系統はここに1行足す。所属タブ（shop/asc）・消去ポイント

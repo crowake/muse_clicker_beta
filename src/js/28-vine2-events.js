@@ -1347,7 +1347,7 @@
         bee: { prodLog: beeBoostLog(), growMult: vine2ChanMult('bee', 'grow'), pollMult: vine2ChanMult('bee', 'poll'), honeyMult: vine2ChanMult('bee', 'honey'), honeyBuff: honeyBuffMult(), honeyOffline: honeyOfflineMult(), hives: st.bee ? (st.bee.hives || 0) : null, beeCap: (typeof beeCap === 'function' && st.bee) ? beeCap() : null },
         bird: { prodLog: birdBoostLog(), workMult: vine2ChanMult('bird', 'work'), breedSecAll: breedIntervalSec('all'), craftEff: craftEffMult(), improveEff: improveEffMult(), jobBirds: (typeof birdIndividualCount === 'function') ? birdIndividualCount() : null },
         seed: { prodLog: plantBoostLog(), gain100: seedGainBoosted(100), gainBig: seedGainBoosted(100000), passiveGainAll: passiveHarvestGain('all') },
-        soil: { prodLog: soilBoostLog(), effLevel: soilEffectiveLevel(), timeMult: soilPassiveTimeMult() * vine2ChanMult('soil', 'time'), maturationMs: maturationMs() }
+        soil: { prodLog: soilBoostLog(), effLevel: soilLevel(), peak: soilPeak(), timeMult: soilAccelMult(), maturationMs: maturationMs() }
       };
     },
     beeWork: beeWork,
