@@ -1132,24 +1132,35 @@
     var qs = v2BatchQuests, finds = v2BatchFinds, findHtml = v2BatchFindHtml;
     v2BatchQuests = null; v2BatchFinds = 0; v2BatchFindHtml = '';
     if(!v2QuestNotifyOn()) qs = [];
-    if(qs.length === 1) toast(v2QuestToastHtml(qs[0]));
+    /* alpha.149: these toasts carry their registry keys
+       ('questNotify' / 'ntFind') as toast()'s type. They used
+       to go out untyped, which made them indistinguishable
+       from the warning channel: they bypassed the drawer mute
+       (toastDrawerMute drops only typed toasts) and preempted
+       the drawer queue like warnings, so quest completions
+       kept appearing in the drawer slot while a pane was open
+       with the mute ON. The caller-side gates above stay as
+       they are; the type only lets toast()'s own gates (the
+       nt* switch, the cap silence, the drawer mute) see what
+       these always were — notifications, not warnings. */
+    if(qs.length === 1) toast(v2QuestToastHtml(qs[0]), 'questNotify');
     else if(qs.length > 1){
       var gSum = BN_ZERO, cSum = 0, dSum = 0;
       qs.forEach(function(x){ gSum = bnAdd(gSum, toBN(x.growth || 0)); cSum += x.cycleLog || 0; dSum += x.depth || 0; });
-      toast('<b>クエストを ' + qs.length + ' つ達成</b>' + (gSum.m ? '（蔦の成長 +' + fmt(gSum) + 'm）' : '') + (cSum ? '（輪の恵み 生産対数 +' + cSum + '）' : '') + (dSum ? '（発掘の深さ +' + dSum + '）' : ''));
+      toast('<b>クエストを ' + qs.length + ' つ達成</b>' + (gSum.m ? '（蔦の成長 +' + fmt(gSum) + 'm）' : '') + (cSum ? '（輪の恵み 生産対数 +' + cSum + '）' : '') + (dSum ? '（発掘の深さ +' + dSum + '）' : ''), 'questNotify');
     }
-    if(finds === 1) toast(findHtml);
-    else if(finds > 1) toast('<b>発掘で ' + finds + ' 件の発見</b>があったわ');
+    if(finds === 1) toast(findHtml, 'ntFind');
+    else if(finds > 1) toast('<b>発掘で ' + finds + ' 件の発見</b>があったわ', 'ntFind');
   }
   function v2QuestNotify(q, r){
     if(!v2QuestNotifyOn()) return;
     if(v2BatchDepth > 0 && v2BatchQuests){ v2BatchQuests.push({ name: q.name, growth: r.growth || 0, cycleLog: r.cycleLog || 0, depth: r.depth || 0 }); return; }
-    toast(v2QuestToastHtml({ name: q.name, growth: r.growth || 0, cycleLog: r.cycleLog || 0, depth: r.depth || 0 }));
+    toast(v2QuestToastHtml({ name: q.name, growth: r.growth || 0, cycleLog: r.cycleLog || 0, depth: r.depth || 0 }), 'questNotify');
   }
   function v2FindNotify(html){
     if(!v2FindNotifyOn()) return;
     if(v2BatchDepth > 0 && v2BatchQuests){ v2BatchFinds++; v2BatchFindHtml = html; return; }
-    toast(html);
+    toast(html, 'ntFind');
   }
   /* alpha.121: the bulk sibling of v2FindNotify, for the
      offline excavation's bulk find conversion — n finds enter
@@ -1162,7 +1173,7 @@
       if(!v2BatchFindHtml) v2BatchFindHtml = '発掘で発見があったわ';
       return;
     }
-    toast('<b>発掘で ' + fmt(n) + ' 件の発見</b>があったわ');
+    toast('<b>発掘で ' + fmt(n) + ' 件の発見</b>があったわ', 'ntFind');
   }
   /* beta.19 (PROVISIONAL): the repeat-quest reward multiplier.
      陽だまりへ伸びる banks the raw stack into vine2.rewardPow;
