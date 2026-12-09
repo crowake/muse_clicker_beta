@@ -11,44 +11,51 @@
     if(tsEl){
       var ownedN = 0, totalN = 0;
       for(var tid in TREE){ totalN++; if(state.tree[tid]) ownedN++; }
-      tsEl.textContent = 'ツリー解放状況：' + ownedN + ' / ' + totalN + ' ノード（総コスト ' + fmt(treeTotalCost()) + ' 核）・所持している森の核 ' + fmt(state.cores) + ' 個';
+      tsEl.textContent = t('asc.treeSummary', { owned: ownedN, total: totalN, cost: fmt(treeTotalCost()), cores: fmt(state.cores) });
     }
     var tscEl = $('tsCores');
-    if(tscEl) tscEl.textContent = '森の核 ' + fmt(state.cores) + ' 個';
+    if(tscEl) tscEl.textContent = t('asc.coresHeld', { cores: fmt(state.cores) });
     var bd = coreBreakdown(capAscensionNow());
     var pend = bd.total;
     var req = ascRequirement();
+    /* alpha.163: the card note's requirement value is filled here
+       through fmt() so it follows the notation setting (the static
+       text used to hardcode 1億, outside the setting entirely).
+       renderAscInfo runs on every refresh, and the notation buttons
+       call refresh(), so a notation switch updates the note too. */
+    var reqEl = $('ascReqVal');
+    if(reqEl) reqEl.textContent = fmt(req);
     var info = '';
     if(canAscend()){
       info = coreForecastHTML(bd);
     }else{
       var pct = Math.min(100, bnLog10(state.run.dew) === -Infinity ? 0 : Math.pow(10, bnLog10(state.run.dew) - 8) * 100);
-      info = '自然転輪には、この周回で <b>1億（' + fmt(req) + '）しずく</b> の生産が必要よ（現在：' + fmt(state.run.dew) + ' ／ ' + fmt(req) + '、' + pct.toFixed(1) + '%）。' + coreForecastHTML(bd);
+      info = t('asc.requirement', { req: fmt(req), now: fmt(state.run.dew), pct: pct.toFixed(1) }) + coreForecastHTML(bd);
     }
     if(!state.limitBroken && bnLog10(state.run.dew) >= 200){
       if(capRevealed()){
-        info += '<br>……それと、森のざわめきが強くなってきてる。生産が <b>e250</b> を超えると臨界が始まって、森は止まらなくなるわ。<b>旧き天井（約1.8e308）</b>に届いた周回は、無秩序の自然に呑まれて強制自然転輪になるの。核は通常の計算で得られるし、天井に届くたびに謎の通貨も手に入るわ。';
+        info += '<br>' + t('asc.capHintRevealed');
       }else{
-        info += '<br>……それと、森のざわめきが、少しずつ強くなってきてる気がするの。うまく言えないけど……気のせいかもしれないわ。';
+        info += '<br>' + t('asc.capHintVague');
       }
     }
     if(state.limitBroken){
-      info += '<br><b>原初回帰済み</b>：無秩序の自然はもう制御下よ。天井を超えて、どこまでも生産を伸ばせるわ。';
+      info += '<br>' + t('asc.limitBroken');
       var mysPend = pendingMystery();
       if(mysPend > 0){
-        info += '<br>この周回は旧き天井を超えているわ。今自然転輪すると、超えた分に応じて <b>原初の核 +' + fmt(mysPend) + '</b> も得られるの（天井を10桁超えるごとに +1 増えて、「混沌の実り」などの +1 も乗るわ）。';
+        info += '<br>' + t('asc.primalPending', { amount: fmt(mysPend) });
       }else{
-        info += '<br>原初の核の供給は止まらないわ：旧き天井（約1.8e308）を超えた状態で自然転輪すると、超えた分に応じて原初の核も得られるの。';
+        info += '<br>' + t('asc.primalSupply');
       }
     }
     var cdLeft = ascCooldownLeft();
     if(cdLeft > 0){
       var cdSec = Math.ceil(cdLeft / 1000);
       var cdTxt = Math.floor(cdSec / 60) + '分' + (cdSec % 60) + '秒';
-      info += '<br><b>自然転輪の間隔</b>：儀式のあとは森が落ち着くまで待つ時間があるの。次の自然転輪まで <b>あと ' + cdTxt + '</b>（間隔は ' + Math.round(ascCooldownMs() / 60000) + '分' + (state.limitBroken ? '・第二層の「還帰の調律」で短縮できるわ' : '') + '）。';
+      info += '<br>' + t('asc.cooldown', { left: cdTxt, mins: Math.round(ascCooldownMs() / 60000), tail: state.limitBroken ? t('asc.cooldownTailPrimal') : '' });
     }
     if(ceilingHoldActive() && bnCmp(state.run.dew, CAP_BN) >= 0){
-      info += '<br>……森は旧き天井に届いて、静かに止まっているわ。これ以上は、もう伸びない。けれど、恵みの中に、まだ手を伸ばせる何かが残っていたはず。あれが、この止まった森を動かす鍵なのかもしれない。';
+      info += '<br>' + t('asc.ceilingHold');
     }
     var infoNamed = named(info);
     setHtmlIf($('ascInfo'), infoNamed);

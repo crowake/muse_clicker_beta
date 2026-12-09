@@ -1,14 +1,14 @@
 "use strict";
   var ACH_CATS = [
-    { id:'click', label:'指先', medal:'✦', metric:function(s){ return s.stats ? bnFloorNumCapped(s.stats.totalClicks || BN_ZERO, 1000000000000) : 0; },
+    { id:'click', label:'指先', medal:'✦', flowMetric:true, metric:function(s){ return s.stats ? bnFloorNumCapped(s.stats.totalClicks || BN_ZERO, 1000000000000) : 0; },
       steps:[1,50,100,250,500,1000,2500,5000,10000,25000,50000,100000,250000,500000,1000000,2500000,5000000,10000000,25000000,50000000,100000000,250000000,500000000,1000000000,2500000000,5000000000,10000000000,25000000000,50000000000,100000000000],
       names:['はじめの一触れ','指先の慣れ','森の顔なじみ','休みない指','蔦を呼ぶ手','千回の挨拶','森の常連','鼓動のリズム','万の指さき','絡まる運命','指先の達人','森と一心同体','十万の絆','伝説の庭師','森そのもの','二百五十万の鼓動','五百万の絆','千万の指さき','二千五百万の森羅','五千万の天蓋','一億の触れ合い','二億五千万の鼓動','五億の絆','十億の指さき','二十五億の森羅','五十億の天蓋','百億の触れ合い','二百五十億の鼓動','五百億の絆','千億の森'],
       bonus:{type:'click', pct:2}, unit:'タップ' },
-    { id:'flower', label:'開花', medal:'❀', metric:function(s){ return s.stats ? bnFloorNumCapped(s.stats.totalFlowers || BN_ZERO, 1000000000) : 0; },
+    { id:'flower', label:'開花', medal:'❀', flowMetric:true, metric:function(s){ return s.stats ? bnFloorNumCapped(s.stats.totalFlowers || BN_ZERO, 1000000000) : 0; },
       steps:[1,10,25,50,100,200,350,500,750,1000,1500,2500,4000,6000,10000,15000,25000,40000,60000,100000,150000,250000,400000,600000,1000000,1500000,2500000,4000000],
       names:['最初の一輪','小さな花壇','花ざかり','小径の彩り','百輪の庭','香りの森','花の絨毯','五百輪の祝祭','花吹雪','千輪万花','花の海','咲き誇る森','四千の花冠','花園の主','万花繚乱','花の星海','二万五千の祝祭','花の大河','六万輪の森羅','十万輪の極み','花の天蓋','二十五万輪の繚乱','四十万輪の祝祭','六十万輪の星海','百万輪の繚乱','百五十万輪の大河','二百五十万輪の森羅','四百万輪の極み'],
       bonus:{type:'flower', pct:3}, unit:'輪' },
-    { id:'dew', label:'生産', medal:'💧', logMetric:true,
+    { id:'dew', label:'生産', medal:'💧', logMetric:true, flowMetric:true,
       metric:function(s){ var L = bnLog10(s.stats.totalDew); return L === -Infinity ? 0 : L; },
       steps:[2,3,4,5,6,7,8,9,10,12,14,16,18,21,24,30,40,50,60,80,100,125,150,175,200,225,250,275,308],
       names:['しずくの雫','小さな泉','潤う森','しずくの川','実りの兆し','百万の雫','森の宝庫','しずくの湖','億の恵み','実りの大河','兆の収穫','尽きない源泉','京の実り','天文学的庭園','無量の森','三十桁の実り','彼方の泉','五十桁の森','星海の実り','八十桁の庭','百桁の森','百二十五桁の泉','無辺の庭','百七十五桁の海','二百桁の主','二百二十五桁の冠','臨界の庭師','二百七十五桁の門','旧き天井に触れた者'],
@@ -42,7 +42,7 @@
       steps:[1,5,15,30,60,100,200,400,700,1200,2000,3000,4500,5598],
       names:['最初の核','核の貯蔵庫','実る心核','三十の心','核の鉱脈','百の核','核の山脈','世界樹の実り','核の大地','核の大河','核の星海','核の天蓋','核の森羅','大樹の全実り'],
       bonus:{type:'all', pct:2}, unit:'個（累計）' },
-    { id:'time', label:'時間', medal:'⏳', metric:function(s){ return Math.floor(s.stats.playSeconds/60); },
+    { id:'time', label:'時間', medal:'⏳', flowMetric:true, metric:function(s){ return Math.floor(s.stats.playSeconds/60); },
       steps:[5,30,60,180,600,1440,4320,10080,20160,43200],
       names:['ひとときの森','腰を据えて','一時間の庭','森の住人','十時間の絆','一日の絆','三日の森','一週間の庭','二週間の住人','一月の森'],
       bonus:{type:'all', pct:2}, unit:'分プレイ' },
@@ -50,100 +50,137 @@
       steps:[1,5,15,30,60,120],
       names:['初めての兆し','兆しの常連','森の気まぐれ','兆しに愛されて','運命の庭','兆しの主'],
       bonus:{type:'all', pct:1}, unit:'回' },
-    { id:'reach', label:'到達', medal:'🌄', logMetric:true,
+    /* 到達 (alpha.184, あけ決定 2026-12-09): the category takes
+       the ladders form so a second ladder can stand beside the
+       reach ladder — the JOURNEY MAP (prefix navreach), whose
+       rungs are the systems' unlock gates read on the LIFETIME
+       total (log10 of totalDew, the dew category's conversion),
+       so the 到達 tab itself reads as the road ahead: the
+       next-goal chip's stage-0 tap now scrolls to this ladder's
+       current rung (13-achievements.js). The two ladders never
+       mix metrics: the reach ladder keeps maxRunLogOf (one
+       run's best), the map reads the cumulative total. The map
+       pays pct:0 on every rung — its moments coincide with the
+       alpha.176 unlock achievements, which already carry the
+       +2%; this ladder is the narrative / navigation frame
+       only, so no save's production moves when it lights. No
+       migration latch: totalDew is monotone, so an existing
+       save simply lights the rungs it already stands past on
+       its first achievement pass. The reach ladder below is
+       the former single ladder carried over field for field:
+       its ids (reach_t*), metric, steps, names, rewards,
+       bonus and unit are unchanged. */
+    { id:'reach', label:'到達', medal:'🌄', ladders:[
+      { prefix:'reach', logMetric:true, flowMetric:true,
       metric:function(s){ return maxRunLogOf(s.stats); },
       steps:[17,50,100,125,150,175,200,225,250,308],
       names:['上限を押し上げた者','上限の彼方に立つ者','果実園に届く者','区画を拓く者','鳥の帯に届く者','畑を押し広げる者','蔦の帯に届く者','畑を完成させる者','臨界に立つ者','旧き天井に届く者'],
       rewards:['報酬：上限突破（上限拡張＋全生産 ×5）','報酬：上限突破・弐（上限拡張＋全生産 ×25）','到達の証','報酬：上限突破・参（上限拡張＋全生産 ×125）・果実園の区画 +1','到達の証','報酬：果実園の区画 +1','到達の証','報酬：果実園の区画 +1','到達の証','到達の証'],
       bonus:{type:'all', pct:0}, unit:'しずく（周回の最高生産）' },
-    /* 原初の核の累計 (beta.70): this category used to count
-       ceiling hits (stats.caps) on the ladder [1,3,10,20,30,50,
-       75,100]. A run can only ever add +1 to caps, though, so on
-       the designed path the count stalls near 11 (ten caps buy
-       原初の芽, the eleventh triggers 原初回帰) and the upper
-       steps were a post-break repetition grind unrelated to
-       their names. The metric is now the lifetime 原初の核
-       total (stats.mysteryTotal — the same figure the primal
-       category below reads for its first ten): fine steps up
-       to 10, then digit jumps, with a single bridge at 50.
-       The bridge is load-bearing for migration: before the
-       break, caps and mysteryTotal grow in lockstep (every cap
-       pays exactly 1), so a pre-break holder of the old 75
-       step holds exactly 7 tiers there — and the new ladder
-       also reaches 7 tiers at 50, while the old 100 holder
-       reaches 8 at 100. No existing holder's tier count (and
-       therefore all-production bonus) ever drops. Old steps
-       1 / 3 / 10 keep their IDs (cap_t1 etc.), so those
-       unlocks carry over untouched; the dropped thresholds
-       (20 / 30 / 75) simply stop existing, and their holders
-       are re-granted along the new ladder at the next check —
-       the usual retroactive behaviour of this system. */
-    { id:'cap', label:'核の累積', medal:'🌀', metric:function(s){ return s.stats.mysteryTotal || 0; },
-      steps:[1,2,3,5,7,10,50,100,1000,10000],
-      names:['こぼれ落ちた核','重なる原初の核','核の集積','原初の核の束','原初の鉱脈','十の原初の核','原初の山脈','百の原初の核','千の原初の核','万核の主'],
-      bonus:{type:'all', pct:2}, unit:'個（原初の核・累計獲得）' },
-    { id:'break', label:'原初回帰', medal:'🌌', metric:function(s){ return s.limitBroken ? 1 : 0; },
+      { prefix:'navreach', logMetric:true, flowMetric:true,
+      metric:function(s){ var L = bnLog10(s.stats.totalDew); return L === -Infinity ? 0 : L; },
+      steps:[20,50,60,100,140],
+      names:['蜂の園への道','大地への道','果樹園への道','鳥たちの空へ','巡る蔦の先へ'],
+      bonus:{type:'all', pct:0}, unit:'しずく（累計）' }
+    ] },
+    /* 原初回帰 (break) lived here until alpha.176: a single
+       rung on the limit break itself (limitBroken ? 1 : 0),
+       paying all +3%. alpha.177 folds it into the 原初の核
+       category below （あけ決定 2026-12-09): the limit break
+       is a one-time latch and cannot carry a count, so the
+       merged story ladder tells its tale on the count that
+       runs along the road to the break — the ceiling returns
+       (stats.caps: every cap before the break, and every
+       over-ceiling ascension after it, increments it at the
+       grant in 17-ceiling.js). The story ladder's first rung
+       carries break's +3% as its stepBonus, and earned
+       break_t1 ids carry over to primal_t1 in migrateAchIds
+       (ACH_ID_CARRY), so no holder loses the tier or the
+       point of bonus. The 核の累積 (cap) ladder that
+       alpha.157 absorbed into primal is restored there as
+       its own ladder on its own metric — see the primal
+       category's note. */
+    /* 蜂 (alpha.157): 蜂群 (hive) is integrated into 蜂 —
+       one system, one category （あけ決定 2026-12-06). The two
+       ladders keep their own metrics, ids (bee_t* / hive_t*)
+       and effects; only the category (chip, section, mask
+       gate) is shared now. See the ladders form in the ACHS
+       builder below. */
+    { id:'bee', label:'蜂', medal:'🐝', ladders:[
+      /* alpha.176 （あけ決定 2026-12-09): the unlock ladder
+         leads the category — one rung that lights the moment
+         the system is first unlocked, by either route (the
+         run's blessing or the tree's permanent home; bees add
+         the primal m_bee route, mirroring beeUnlocked()
+         exactly). The same five unlock ladders lead 蜂 /
+         土壌 / 果実 / 鳥 / 巡る蔦. Because achievements are
+         lifetime, the lit rung doubles as the lifetime
+         first-unlock record (the next-goal guide reads it in
+         place of a dedicated flag), and an existing save
+         lights it retroactively on its first load for every
+         system it already has open. The metric reads the
+         CURRENT unlock state only — it never needs to
+         remember: once lit, the rung stays lit. */
+      { prefix:'bee_unlock', metric:function(s){ return ((s.tree && s.tree.be_home) || (s.primal && s.primal.m_bee) || (s.once && s.once.bees)) ? 1 : 0; },
       steps:[1],
-      names:['限界を超えた者'],
-      bonus:{type:'all', pct:3}, unit:'回' },
-    { id:'bee', label:'蜂', medal:'🐝', metric:function(s){ return s.bee ? bnFloorNumCapped(s.bee.offered || BN_ZERO, 1000000000) : 0; },
-      steps:[100,1000,5000,10000,50000,100000,500000,1000000,5000000,10000000,50000000,100000000,500000000,1000000000],
-      names:['初めての捧げ物','蜜の小川','蜜の泉','蜜の大河','蜜の湖','蜜の海','蜜の星海','百万の捧げ物','蜜の森羅','蜜の天蓋','五千万の蜜','一億の捧げ物','蜜の円環','十億の蜜の極み'],
-      bonus:{type:'all', pct:2}, unit:'個（捧げた蜂蜜・累計）' },
-    { id:'hive', label:'蜂群', medal:'🐝', metric:function(s){ return Math.floor((s.bee && s.bee.bees) || 0); },
+      names:['羽音の訪れ'],
+      bonus:{type:'all', pct:2}, unit:'（解放）' },
+      /* alpha.169 (あけ決定 2026-12-08): the hive ladder leads
+         the bee system's own ladders (alpha.176: the unlock
+         ladder now stands above it) — 千匹の羽音 carries the hive bulk-buy
+         unlock, the bee system's one feature-gated achievement,
+         and must not sit buried under the 14 offering rungs.
+         Display order only: ids, metrics, steps, names, bonuses
+         and rewards of both ladders are unchanged, and no code
+         reads ladder position (every hive gate reads the id
+         state.ach.hive_t1000 directly). */
+      { prefix:'hive', flowMetric:true, metric:function(s){ return Math.floor((s.bee && s.bee.bees) || 0); },
       steps:[1000],
       names:['千匹の羽音'],
       rewards:['報酬：巣箱のまとめ買いが解放（全生産 +2%）'],
       bonus:{type:'all', pct:2}, unit:'匹（蜂の数・この周回）' },
-    /* soil achievements (alpha.132): the metric is the PEAK
-       depth — since the rebuild, the depth itself resets at
-       every ascension, so the lifetime record is the only
-       stable measure (pre-rebuild saves get their peak from
-       migrateSoilV1). The ladder is EXTENDED past the old
-       75-step top along the new time curve (depth grows with
-       the cube root of time, so the rungs spread out): the
-       added rungs are PLACEHOLDERS pending test play. The
-       humus multiplier gets its own ladder in the humus
-       flight — this one is depth only.
-       alpha.144 RE-CUT: the depth scale moved again (curve
-       案3 — a P14-band peak converts to ~3,655), so the
-       ladder is re-cut geometrically (x~1.5) from 10 to the
-       decided ceiling of 100,000, keeping the frame of 24
-       rungs x +2% (+48% total). The rung values deliberately
-       avoid every alpha.132-form step value, so the rank
-       carry in migrateAchIds (SOIL_ACH_CARRY) can map each
-       earned tier exactly, the humus alpha.137 precedent.
-       Rungs and names are PLACEHOLDERS pending test play. */
-    { id:'soil', label:'土壌', medal:'🌍', metric:function(s){ return s.soil ? Math.floor(s.soil.peak || s.soil.level || 0) : 0; },
-      steps:[10,15,23,34,52,78,117,176,264,396,594,891,1337,2006,3009,4513,6770,10155,15232,22848,34272,51408,77112,100000],
-      names:['最初の土','十五段の土','二十三段の深さ','三十四段の土壌','土の恵み','深まる大地','百十七段の沃土','土壌の極み','二百六十四段の深淵','大地の底','五百九十四段の沃土','八百九十一段の深淵','千三百三十七段の大地','二千六段の底','三千九段の森羅','四千五百十三段の極み','六千七百七十段の沃土','一万百五十五段の大地','一万五千二百三十二段の深淵','二万二千八百四十八段の森羅','三万四千二百七十二段の沃土','五万千四百八段の深淵','七万七千百十二段の大地','十万段の極み'],
+      { prefix:'bee', metric:function(s){ return s.bee ? bnFloorNumCapped(s.bee.offered || BN_ZERO, 1000000000) : 0; },
+      steps:[100,1000,5000,10000,50000,100000,500000,1000000,5000000,10000000,50000000,100000000,500000000,1000000000],
+      names:['初めての捧げ物','蜜の小川','蜜の泉','蜜の大河','蜜の湖','蜜の海','蜜の星海','百万の捧げ物','蜜の森羅','蜜の天蓋','五千万の蜜','一億の捧げ物','蜜の円環','十億の蜜の極み'],
+      bonus:{type:'all', pct:2}, unit:'個（捧げた蜂蜜・累計）' }
+    ] },
+    /* 土壌 (alpha.157): 腐葉土 (humus) is integrated into
+       土壌 — one system, one category, the same inventory
+       rule as 蜂/蜂群. The depth ladder (alpha.132, re-cut
+       alpha.144: PEAK depth, geometric rungs 10..100,000,
+       24 x +2%, values avoiding every earlier form so
+       SOIL_ACH_CARRY maps earned tiers exactly; rungs and
+       names PLACEHOLDERS pending test play) and the
+       correction ladder (alpha.133/137/144: the humus
+       CORRECTION, rungs 2..10, decMetric) keep their own
+       metrics, ids (soil_t* / humus_t*) and forms; only the
+       category is shared. The carry maps are below
+       (SOIL_ACH_CARRY / SOIL_ACH_CARRY2 / HUMUS_ACH_CARRY /
+       HUMUS_ACH_CARRY2). alpha.172: the depth ladder is
+       re-cut once more on あけ's test-play call — the
+       geometric rungs read as awkward numbers and the top
+       seven sat outside the design range (clear under
+       10,000 layers) — to round rungs 10..9,000, the frame
+       unchanged (24 x +2%); the alpha.144 form carries by
+       rank via SOIL_ACH_CARRY2, and the names are now the
+       settled set, no longer placeholders. */
+    { id:'soil', label:'土壌', medal:'🌍', ladders:[
+      /* alpha.176: the unlock ladder leads (see the bee
+         category's note) — lights when soilUnlocked() first
+         holds, by either route. */
+      { prefix:'soil_unlock', metric:function(s){ return ((s.tree && s.tree.so_home) || (s.once && s.once.soilbed)) ? 1 : 0; },
+      steps:[1],
+      names:['大地の目覚め'],
+      bonus:{type:'all', pct:2}, unit:'（解放）' },
+      { prefix:'soil', flowMetric:true, metric:function(s){ return s.soil ? Math.floor(s.soil.peak || s.soil.level || 0) : 0; },
+      steps:[10,20,30,50,75,100,150,200,300,400,500,750,1000,1250,1500,2000,2500,3000,3500,4000,5000,6000,7500,9000],
+      names:['最初の土','二十段の土','三十段の深さ','土の恵み','深まる大地','百段の沃土','百五十段の土壌','土壌の極み','三百段の大地','四百段の深淵','五百段の沃土','七百五十段の底','千段の森羅','千二百五十段の土','千五百段の深さ','二千段の極み','二千五百段の大地','三千段の沃土','三千五百段の深淵','四千段の底','五千段の森羅','六千段の土壌','七千五百段の極み','大地の底'],
       bonus:{type:'all', pct:2}, unit:'段（土壌のピークの深さ）' },
-    /* humus achievements (alpha.133; re-based alpha.137 and
-       alpha.144): the quality-side ladder the soil brief
-       asked for as the depth ladder's twin. The metric is a
-       lifetime quantity (humus never resets) — the retired
-       multiplier in alpha.133, the STRENGTH in alpha.137,
-       and (alpha.144, below) the CORRECTION. decMetric
-       (alpha.141): the metric is a decimal quantity, so this
-       ladder's progress numbers render at two decimals
-       (achValText in 13-achievements.js) — fmt()'s integer
-       units showed them as "0 / 0". Earned tiers carry over
-       by rank through migrateAchIds at every re-base, the
-       core_t6085 precedent. */
-    /* alpha.144 RE-BASE: the metric is the humus CORRECTION
-       (the 1-based multiplier the composition now reads —
-       humusCorrectionFromTotal in 23-soil.js), and the rungs
-       are its whole numbers 2..10, about +1 of correction
-       per rung (the brief's reading). The frame is unchanged
-       (9 rungs x +2%); earned tiers carry over BY RANK from
-       both earlier forms (see HUMUS_ACH_CARRY /
-       HUMUS_ACH_CARRY2 in migrateAchIds). decMetric stays:
-       the correction is a decimal quantity and its progress
-       reads at two decimals. */
-    { id:'humus', label:'腐葉土', medal:'🍂', decMetric:true, metric:function(s){ return humusCorrectionFromTotal(s.humus ? (s.humus.total || 0) : 0); },
+      { prefix:'humus', decMetric:true, flowMetric:true, metric:function(s){ return humusCorrectionFromTotal(s.humus ? (s.humus.total || 0) : 0); },
       steps:[2,3,4,5,6,7,8,9,10],
       names:['質の芽生え','腐葉土の香り','根づく強さ','深まる質','巡りの強さ','豊かな腐葉土','土を支える質','質の森羅','強さの極み'],
-      bonus:{type:'all', pct:2}, unit:'（腐葉土の補正・生涯）' },
+      bonus:{type:'all', pct:2}, unit:'（腐葉土の補正・生涯）' }
+    ] },
     /* 発掘 (beta.72): the metric is the deepest tier a find was
        actually dug at (stats.digMaxTier, recorded in
        digProcessFinds) — NOT the reached depth counter, which
@@ -160,7 +197,20 @@
       names:['最初の一掘り','根の届く深さ','五段の闇','十段の深み','二十段の底','深まる根路','五十段の深淵','七十五段の闇底','百段の到達者','百五十段の底','二百五十段の深淵','四百段の底知れず','七百段の闇','千段の深淵'],
       rewards:[null,null,null,null,null,null,null,null,'報酬：発掘の深さの「最深部への自動追従」が解放（全生産 +2%）',null,null,null,null,null],
       bonus:{type:'all', pct:2}, unit:'段（実際に掘った最も深い階層）' },
-    { id:'bird', label:'鳥', medal:'🐦', metric:function(s){ return s.bird ? bnFloorNumCapped(s.bird.carried || BN_ZERO, 1000000000) : 0; },
+    /* 鳥 (alpha.157): 改良 (improve) and 特化 (spec) are
+       integrated into 鳥 — the bird phase is one system, so
+       it gets one category （あけ決定 2026-12-06). Each ladder
+       keeps its own metric, ids (bird_t* / improve_t* /
+       spec_t*) and effects; only the category is shared. */
+    { id:'bird', label:'鳥', medal:'🐦', ladders:[
+      /* alpha.176: the unlock ladder leads (see the bee
+         category's note) — lights when birdUnlocked() first
+         holds, by either route. */
+      { prefix:'bird_unlock', metric:function(s){ return ((s.tree && s.tree.bd_home) || (s.once && s.once.birdflock)) ? 1 : 0; },
+      steps:[1],
+      names:['さえずりの訪れ'],
+      bonus:{type:'all', pct:2}, unit:'（解放）' },
+      { prefix:'bird', flowMetric:true, metric:function(s){ return s.bird ? bnFloorNumCapped(s.bird.carried || BN_ZERO, 1000000000) : 0; },
       steps:[1,3,5,10,20,40,80,150,300],
       names:['最初の一粒','三粒の旅','五粒の便り','十粒の広がり','種の小径','種の大河','種の星屑','種の森羅','三百粒の世界'],
       rewards:[null,null,null,null,'報酬：仕事を任せられる鳥 +1羽','報酬：増殖の実りが 2個 に増加','報酬：仕事を任せられる鳥 +1羽・増殖の間隔が 4分 に短縮','報酬：仕事を任せられる鳥 +1羽・遠方の株の返却が 3個 に増加','報酬：遠方の株の返却が 4個 に増加'],
@@ -170,19 +220,38 @@
        3軸ローテーション——改良効率／増殖／作成効率が順に
        +5% ずつ、各軸 最大 +15%。効率の倍率は鳥フェーズ側の
        計算（improveEffMult 等）が実績の到達から直接読む。 */
-    { id:'improve', label:'改良', medal:'🪴', metric:function(s){ return Math.floor((s.bphase && s.bphase.impTotal) || 0); },
+      { prefix:'improve', flowMetric:true, metric:function(s){ return Math.floor((s.bphase && s.bphase.impTotal) || 0); },
       steps:[100,300,1000,3000,10000,30000,100000,300000,1000000],
       names:['改良のはじまり','品種の手入れ','改良の腕前','千の実りの工夫','改良の達人','品種の匠','十万の改良','改良の森羅','百万の品種改良'],
       rewards:['報酬：改良効率 +5%（直接・作成で得る改良pt ×1.05）','報酬：増殖 +5%（増殖の間隔が別枠で短縮）','報酬：作成効率 +5%（作成で得る改良pt の換算 ×1.05）','報酬：改良効率 累計+10%','報酬：増殖 累計+10%','報酬：作成効率 累計+10%','報酬：改良効率 累計+15%','報酬：増殖 累計+15%','報酬：作成効率 累計+15%'],
       bonus:{type:'all', pct:0}, unit:'pt（累計改良pt）' },
-    { id:'vine', label:'巡る蔦', medal:'🍃', metric:function(s){ return s.vine ? bnFloorNumCapped(s.vine.woven || BN_ZERO, 1000000000) : 0; },
+    /* 特化：特化32種（便3・alpha.148）の種類別プールと、全増加の
+       特化プール（Δe 側）の合計が指標。特化株の実の収穫と生産中の
+       特化株の時間供給で積み上がる生涯累計で、自然転輪でも消え
+       ない。刻みと報酬は改良（同じ鳥フェーズの生涯 pt ラダー）の
+       流儀に合わせ、尾は発掘ラダーと同じく上限のない側へ伸ばす。 */
+      { prefix:'spec', flowMetric:true, metric:function(s){ var t = 0, bp = s.bphase || {}; if(bp.spKinds && typeof bp.spKinds === 'object'){ for(var k in bp.spKinds){ var v = Number(bp.spKinds[k]); if(isFinite(v) && v > 0) t += v; } } if(bp.spPassive && typeof bp.spPassive === 'object'){ var a = Number(bp.spPassive.all); if(isFinite(a) && a > 0) t += a; } return Math.floor(t); },
+      steps:[100,300,1000,3000,10000,30000,100000,300000,1000000,3000000,10000000,30000000],
+      names:['特化のはじまり','種類の芽生え','千の特化','特化の腕前','種類の匠','深まる特化','十万の特化','特化の森羅','百万の特化','種類の天蓋','千万の特化','特化の極み'],
+      bonus:{type:'all', pct:2}, unit:'pt（特化の累計）' }
+    ] },
+    /* 巡る蔦 (alpha.157): 植え継ぎ (replant) is integrated
+       into 巡る蔦 — one system, one category （あけ決定
+       2026-12-06). The replant ladder keeps its metric, its
+       id (replant_t4500) and its feature-unlock reward; only
+       the category is shared. */
+    { id:'vine', label:'巡る蔦', medal:'🍃', ladders:[
+      /* alpha.176: the unlock ladder leads (see the bee
+         category's note) — lights when vineUnlocked() first
+         holds, by either route. */
+      { prefix:'vine_unlock', metric:function(s){ return ((s.tree && s.tree.vn_home) || (s.once && s.once.vineroot)) ? 1 : 0; },
+      steps:[1],
+      names:['巡りの目覚め'],
+      bonus:{type:'all', pct:2}, unit:'（解放）' },
+      { prefix:'vine', flowMetric:true, metric:function(s){ return s.vine ? bnFloorNumCapped(s.vine.woven || BN_ZERO, 1000000000) : 0; },
       steps:[100,500,1000,2500,5000,10000,25000,50000,100000,250000],
       names:['百の巡り','五百の巡り','千の巡り','蔦の小径','蔦の大河','万の巡り','蔦の森羅','五万の巡り','十万の巡り','蔦の天蓋'],
       bonus:{type:'all', pct:2}, unit:'（生涯で巡らせた蔦）' },
-    { id:'fruit', label:'果実', medal:'🍎', metric:function(s){ return s.stats.fruits || 0; },
-      steps:[1,10,25,50,100,200,400,700,1000],
-      names:['最初の収穫','十度の実り','実りの小径','五十の収穫','百の実り','実りの大河','四百の収穫','実りの森羅','千の実り'],
-      bonus:{type:'flower', pct:3}, unit:'回収穫' },
     /* 植え継ぎ (beta.30): a QoL unlock in the asc_t5 / hive_t1000
        mould — the reward is the feature itself, so the bonus stays
        pct:0 exactly like reach / improve, and production right
@@ -196,11 +265,30 @@
        doAscend) — the reward text and the grant announcement
        below say both halves. Condition, pct:0 and the total
        achievement count are unchanged. */
-    { id:'replant', label:'植え継ぎ', medal:'🌼', metric:function(s){ var v2 = s.vine2 || {}; return bnFloorNumCapped(bnAdd(bnFromNumber(v2.tapBank || 0), v2.growth || BN_ZERO), 1e9); },
+      { prefix:'replant', flowMetric:true, metric:function(s){ var v2 = s.vine2 || {}; return bnFloorNumCapped(bnAdd(bnFromNumber(v2.tapBank || 0), v2.growth || BN_ZERO), 1e9); },
       steps:[4500],
       names:['巡りの植え継ぎ'],
       rewards:['報酬：果樹園で「前回の構成で植える」が解放（転輪時の植え付け構成を記憶し、在庫の範囲で一括で植え直せる）。さらに、転輪しても育成中の株がそのまま残る'],
-      bonus:{type:'all', pct:0}, unit:'m（巡る蔦の総延長）' },
+      bonus:{type:'all', pct:0}, unit:'m（巡る蔦の総延長）' }
+    ] },
+    /* 果実 (alpha.176): the orchard's category takes the
+       ladders form so the unlock ladder can lead it, like
+       the other four stage-0 systems (see the bee category's
+       note) — lights when fruitUnlocked() first holds, by
+       either route. The harvest ladder below is the former
+       single ladder, carried over field for field: its ids
+       (fruit_t*), metric, steps, names, bonus and unit are
+       unchanged. */
+    { id:'fruit', label:'果実', medal:'🍎', ladders:[
+      { prefix:'fruit_unlock', metric:function(s){ return ((s.tree && s.tree.fr_garden) || (s.once && s.once.fruitgarden)) ? 1 : 0; },
+      steps:[1],
+      names:['果樹園の開園'],
+      bonus:{type:'all', pct:2}, unit:'（解放）' },
+      { prefix:'fruit', metric:function(s){ return s.stats.fruits || 0; },
+      steps:[1,10,25,50,100,200,400,700,1000],
+      names:['最初の収穫','十度の実り','実りの小径','五十の収穫','百の実り','実りの大河','四百の収穫','実りの森羅','千の実り'],
+      bonus:{type:'flower', pct:3}, unit:'回収穫' }
+    ] },
     /* 天井ツリー廃止（beta.3）に伴い ceiltree は数えない */
     /* alpha.87: ownership unified into s.primal, but this metric
        keeps counting exactly what it counted before — the root
@@ -212,19 +300,91 @@
       steps:[1,5,10,20,35,50,65,80,90,98],
       names:['最初の枝','五つの枝','十の枝ぶり','二十の枝','大樹の姿','半ばの樹冠','大樹の森羅','八十の枝','樹冠の極み','全ての枝'],
       bonus:{type:'all', pct:2}, unit:'ノード解放' },
-    { id:'primal', label:'原初の核', medal:'💎', metric:function(s){ return s.stats.mysteryTotal || 0; },
+    /* 原初の核 (alpha.177, あけ決定 2026-12-09): the metric
+       overlap the alpha.157 integration left inside this one
+       ladder — the story rungs and cap's absorbed rungs all
+       reading stats.mysteryTotal — is resolved by splitting
+       the metrics again, inside the one category:
+       - the STORY ladder (prefix primal) reads the ceiling-
+         return count (stats.caps): ten rungs, the core side's
+         names （世界の崩壊 → 掌握）, each paying the log
+         bonus as before, base pct 0 as before. Its first
+         rung also carries the folded-in break rung's +3%
+         (a ladder-level stepBonus — see the ACHS builder).
+       - the CAP ladder (prefix cap) is restored to its
+         pre-alpha.157 form on stats.mysteryTotal: the same
+         ten thresholds, names and +2% it always had, so the
+         cumulative-core side keeps its own metric and the
+         two ladders no longer share one.
+       Combined totals at full completion are exactly the
+       merged form's (log +10, pct +20% from cap, +3% from
+       the folded break rung). Earned ids from the merged
+       era carry in migrateAchIds (ACH_ID_CARRY): the tail
+       rungs primal_t50/100/1000/10000 return to cap_t*, and
+       break_t1 lands on primal_t1. Story rungs earned under
+       the old metric keep their ids (achievements are never
+       revoked), so their lighting simply persists. */
+    { id:'primal', label:'原初の核', medal:'💎', ladders:[
+      { prefix:'primal', metric:function(s){ return s.stats.caps || 0; },
       steps:[1,2,3,4,5,6,7,8,9,10],
       names:['世界の崩壊','崩壊再び','手がかりを求めて','何度でもやり直す','決して諦めない','見えてきた','手が届きそう','手応えを掴んだ','掌握の手掛かり','掌握'],
-      rewards:['報酬：全生産の対数 +1（全生産 ×10）','報酬：全生産の対数 +1（全生産 ×10）','報酬：全生産の対数 +1（全生産 ×10）','報酬：全生産の対数 +1（全生産 ×10）','報酬：全生産の対数 +1（全生産 ×10）','報酬：全生産の対数 +1（全生産 ×10）','報酬：全生産の対数 +1（全生産 ×10）','報酬：全生産の対数 +1（全生産 ×10）','報酬：全生産の対数 +1（全生産 ×10）','報酬：全生産の対数 +1（全生産 ×10、全10段で合計 対数 +10＝全生産 ×100億）'],
+      rewards:['報酬：全生産の対数 +1（全生産 ×10）・全生産 +3%','報酬：全生産の対数 +1（全生産 ×10）','報酬：全生産の対数 +1（全生産 ×10）','報酬：全生産の対数 +1（全生産 ×10）','報酬：全生産の対数 +1（全生産 ×10）','報酬：全生産の対数 +1（全生産 ×10）','報酬：全生産の対数 +1（全生産 ×10）','報酬：全生産の対数 +1（全生産 ×10）','報酬：全生産の対数 +1（全生産 ×10）','報酬：全生産の対数 +1（全生産 ×10、全10段で合計 対数 +10＝全生産 ×100億）'],
       logBonus:1,
-      bonus:{type:'all', pct:0}, unit:'個（原初の核・累計獲得）' }
+      stepBonus:{ 1:3 },
+      bonus:{type:'all', pct:0}, unit:'回（天井に届いた回数）' },
+      { prefix:'cap', metric:function(s){ return s.stats.mysteryTotal || 0; },
+      steps:[1,2,3,5,7,10,50,100,1000,10000],
+      names:['こぼれ落ちた核','重なる原初の核','核の集積','原初の核の束','原初の鉱脈','十の原初の核','原初の山脈','百の原初の核','千の原初の核','万核の主'],
+      bonus:{type:'all', pct:2}, unit:'個（原初の核・累計獲得）' }
+    ] }
   ];
   var ACHS = [];
+  /* alpha.157: a category may carry several LADDERS (ladders:
+     [{ prefix, metric, steps, names, rewards, bonus, logBonus,
+     unit, logMetric, decMetric }]) — the 1システム1カテゴリ
+     integration: systems whose progress is measured by more
+     than one quantity （蜂の捧げ累計と蜂の数、土壌の深さと
+     腐葉土の補正、鳥フェーズの3指標、巡る蔦の2指標） keep one
+     ladder per quantity under a single shared category. The
+     achievement ids keep the ladder's prefix (bee_t* /
+     hive_t* / …), so every earned id, feature gate and carry
+     map is untouched; only a.cat (the chip / section / mask
+     grouping) is the shared category. A plain category is a
+     one-ladder category whose prefix is its own id.
+     stepBonus / stepLogBonus: per-threshold overrides of
+     the ladder bonus, read from the ladder first and the
+     category second (alpha.177: the primal category's two
+     ladders sit on different metrics, so the story ladder's
+     rung-1 override — the folded break rung's +3% — must
+     not leak onto the cap ladder's same-numbered threshold;
+     before alpha.177 the maps lived on the primal category
+     and carried cap's absorbed +2%).
+     flowMetric (alpha.167): the bar-motion classification of
+     the bar unification's second stage （あけ決定
+     2026-12-05/06) — a ladder whose metric accumulates
+     continuously during play (it moves by tick: production,
+     blooms, taps, play time, the systems' per-tick work)
+     carries flowMetric:true, and its unfinished bar keeps
+     the flowing stripes. A ladder without it moves only at
+     discrete moments (an ascension, a purchase, an event
+     sighting, a hand harvest, a manual offering), so its
+     bar wears the still state instead (see .bar-still in
+     01-base.css and achRowHTML). Display only: the flag
+     never touches metrics, thresholds or grants. */
   ACH_CATS.forEach(function(cat){
-    cat.steps.forEach(function(th, i){
-      ACHS.push({ id: cat.id + '_t' + th, cat: cat.id, name: cat.names[i], threshold: th,
-                  bonus: cat.bonus, reward: cat.rewards ? cat.rewards[i] : null, logBonus: cat.logBonus || 0,
-                  unit: cat.unit, metric: cat.metric, catLabel: cat.label, medal: cat.medal, logMetric: !!cat.logMetric, decMetric: !!cat.decMetric });
+    var ladders = cat.ladders || [{ prefix: cat.id, metric: cat.metric, steps: cat.steps, names: cat.names,
+                                    rewards: cat.rewards, bonus: cat.bonus, logBonus: cat.logBonus,
+                                    unit: cat.unit, logMetric: cat.logMetric, decMetric: cat.decMetric, flowMetric: cat.flowMetric }];
+    ladders.forEach(function(L){
+      L.steps.forEach(function(th, i){
+        var sbMap = (L.stepBonus != null) ? L.stepBonus : cat.stepBonus;
+        var slMap = (L.stepLogBonus != null) ? L.stepLogBonus : cat.stepLogBonus;
+        var bonus = (sbMap && sbMap[th] != null) ? { type:'all', pct: sbMap[th] } : (L.bonus || cat.bonus);
+        var logBonus = (slMap && slMap[th] != null) ? slMap[th] : (L.logBonus || cat.logBonus || 0);
+        ACHS.push({ id: L.prefix + '_t' + th, cat: cat.id, name: L.names[i], threshold: th,
+                    bonus: bonus, reward: L.rewards ? L.rewards[i] : null, logBonus: logBonus,
+                    unit: L.unit, metric: L.metric, catLabel: cat.label, medal: cat.medal, logMetric: !!L.logMetric, decMetric: !!L.decMetric, flowMetric: !!L.flowMetric });
+      });
     });
   });
   var ACH_BY_ID = {};
@@ -300,13 +460,62 @@
     'soil_t85':'soil_t6770', 'soil_t100':'soil_t10155', 'soil_t120':'soil_t15232', 'soil_t145':'soil_t22848',
     'soil_t175':'soil_t34272', 'soil_t210':'soil_t51408', 'soil_t250':'soil_t77112', 'soil_t300':'soil_t100000'
   };
+  /* alpha.172: the soil depth ladder's second rank carry —
+     the alpha.144-form rungs (15..100,000) onto the round
+     re-cut rungs (20..9,000), tier i to tier i, the frame
+     unchanged (24 rungs x +2%). Rank 1 (soil_t10) is the
+     same id on both sides and needs no entry. No key here
+     coincides with a SOIL_ACH_CARRY key. The new ids
+     soil_t20/30/50/75/100/300 DO coincide with alpha.132-
+     form carry keys, though, so a pre-alpha.172 save must
+     have its soil ids read as old forms BEFORE the generic
+     ACH_BY_ID passthrough in migrateAchIds can claim them
+     as new rungs — that disambiguation is the one-time
+     latch pass migrateSoilAchV3 (06-state.js), and this
+     map is its second step. Inside migrateAchIds itself
+     this map is also consulted (before SOIL_ACH_CARRY,
+     with the alpha.144 step chained), so any caller that
+     reaches migrateAchIds directly still lands 144-form
+     and 132-form ids on the new rungs in one pass. */
+  var SOIL_ACH_CARRY2 = {
+    'soil_t15':'soil_t20', 'soil_t23':'soil_t30', 'soil_t34':'soil_t50', 'soil_t52':'soil_t75',
+    'soil_t78':'soil_t100', 'soil_t117':'soil_t150', 'soil_t176':'soil_t200', 'soil_t264':'soil_t300',
+    'soil_t396':'soil_t400', 'soil_t594':'soil_t500', 'soil_t891':'soil_t750', 'soil_t1337':'soil_t1000',
+    'soil_t2006':'soil_t1250', 'soil_t3009':'soil_t1500', 'soil_t4513':'soil_t2000', 'soil_t6770':'soil_t2500',
+    'soil_t10155':'soil_t3000', 'soil_t15232':'soil_t3500', 'soil_t22848':'soil_t4000', 'soil_t34272':'soil_t5000',
+    'soil_t51408':'soil_t6000', 'soil_t77112':'soil_t7500', 'soil_t100000':'soil_t9000'
+  };
+  /* alpha.177: the id carries of the primal de-integration.
+     The cap ladder exists again under its own ids, so earned
+     cap_t* keys resolve through the ACH_BY_ID passthrough
+     untouched and the alpha.157 CAP_ACH_CARRY (cap_t* onto
+     the merged primal rungs) is retired. What still needs a
+     map is the merged era's fallout: the tail rungs a save
+     earned as primal_t50/100/1000/10000 — cap's thresholds
+     all along — return to cap_t*, and the folded break
+     rung's break_t1 lands on the story ladder's first rung,
+     primal_t1. The legacy branch chains through this map
+     too: the pre-string break key (break_0) resolves to
+     break_t1 and rides on to primal_t1, while the pre-string
+     cap keys resolve to cap_t1/3/10, live ids again, and
+     pass through unchanged. */
+  var ACH_ID_CARRY = {
+    'break_t1':'primal_t1',
+    'primal_t50':'cap_t50', 'primal_t100':'cap_t100',
+    'primal_t1000':'cap_t1000', 'primal_t10000':'cap_t10000'
+  };
   function migrateAchIds(ach){
     if(!ach || typeof ach !== 'object') return {};
     var out = {}, k, nu;
     for(k in ach){
       if(!ach[k]) continue;
       if(ACH_BY_ID[k]) out[k] = true;
-      else if((nu = LEGACY_ACH_MAP[k])) out[nu] = true;
+      /* the legacy branch chains through ACH_ID_CARRY: the
+         pre-string break key (break_0) resolves to break_t1,
+         which no longer exists as an id of its own and rides
+         on to primal_t1; the pre-string cap keys (cap_0/1/2)
+         resolve to cap_t1/3/10, live ids again */
+      else if((nu = LEGACY_ACH_MAP[k])) out[ACH_ID_CARRY[nu] || nu] = true;
       /* the final 森の核 step tracks the first-layer tree total,
          which was 6,085 -> 6,193 with the orchard branch and is now
          5,598 after the root-tree rebalance: an already-earned
@@ -325,10 +534,24 @@
          because 'humus_t1.1' exists in both forms with
          different ranks and the alpha.137 meaning is the
          one current saves carry. The soil ladder's re-cut
-         carries the same way (SOIL_ACH_CARRY). */
+         carries the same way (SOIL_ACH_CARRY).
+         alpha.172: the soil ladder was re-cut a second time
+         (SOIL_ACH_CARRY2, the alpha.144 form, checked BEFORE
+         SOIL_ACH_CARRY on the same live-form-first rule), and
+         the alpha.132 step now CHAINS through it, so a
+         132-form id lands on the new rung in this one pass
+         instead of stopping at the retired 144-form id. The
+         six new ids that coincide with 132-form keys
+         (soil_t20/30/50/75/100/300) are NOT resolved here —
+         the ACH_BY_ID passthrough above claims them first;
+         pre-alpha.172 saves are disambiguated by the
+         migrateSoilAchV3 latch pass, which rewrites their
+         soil ids before this function ever sees them. */
       else if(HUMUS_ACH_CARRY2[k] && ACH_BY_ID[HUMUS_ACH_CARRY2[k]]) out[HUMUS_ACH_CARRY2[k]] = true;
       else if(HUMUS_ACH_CARRY[k] && ACH_BY_ID[HUMUS_ACH_CARRY[k]]) out[HUMUS_ACH_CARRY[k]] = true;
-      else if(SOIL_ACH_CARRY[k] && ACH_BY_ID[SOIL_ACH_CARRY[k]]) out[SOIL_ACH_CARRY[k]] = true;
+      else if(SOIL_ACH_CARRY2[k] && ACH_BY_ID[SOIL_ACH_CARRY2[k]]) out[SOIL_ACH_CARRY2[k]] = true;
+      else if(SOIL_ACH_CARRY[k] && ACH_BY_ID[SOIL_ACH_CARRY2[SOIL_ACH_CARRY[k]] || SOIL_ACH_CARRY[k]]) out[SOIL_ACH_CARRY2[SOIL_ACH_CARRY[k]] || SOIL_ACH_CARRY[k]] = true;
+      else if(ACH_ID_CARRY[k] && ACH_BY_ID[ACH_ID_CARRY[k]]) out[ACH_ID_CARRY[k]] = true;
     }
     return out;
   }

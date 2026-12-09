@@ -97,13 +97,17 @@
       }
     }
     if(n <= 0) return;
-    /* 鳥の種 lifts the birds' whole effectiveness: chirping and
-       carrying alike run faster while bird-seed株 are growing.
-       The 鳥 harvest passive frames the same whole category —
-       song, carrying and the distant groves' work. vine2
-       (beta.16): the bird family's thin-and-wide work channel
-       joins this same whole-category factor */
-    var seedBirdMult = seedMult('bird');
+    /* 鳥の種 lifts the birds' whole operation, wide and
+       shallow (alpha.147): its WORK share lands here — chirping
+       and carrying alike run faster while bird-seed株 are
+       growing — and its breed / craft / improve shares land in
+       25-bird-phase, under seedChanMult's total-preserving
+       split (see 20-fruit-seeds). The 鳥 harvest passive frames
+       the same whole category — song, carrying and the distant
+       groves' work. vine2 (beta.16): the bird family's
+       thin-and-wide work channel joins this same whole-category
+       factor */
+    var seedBirdMult = seedChanMult('bird', 'work');
     var chanBirdMult = vine2ChanMult('bird', 'work');
     var bMult = seedBirdMult * passiveMult('bird') * chanBirdMult;
     /* chirping accumulates with the flock. alpha.80

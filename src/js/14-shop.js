@@ -23,6 +23,12 @@
       b.classList.toggle('active', on2);
       b.setAttribute('aria-pressed', on2 ? 'true' : 'false');
     });
+    /* alpha.158 （あけ決定 2026-12-05): the subtab rule — the
+       shown subtab's news clears here, at the moment the
+       subtab is what the open pane displays (pane open on
+       this subtab, or a switch onto it); the other subtab's
+       news survives a pane opening untouched. */
+    if(paneOpen('shop')) clearNewsSubtab('shop:' + t);
   }
   function buildShop(){
     var subBar = $('shopSubtabs');
@@ -124,16 +130,18 @@
      save already holds keep working — the lock only gates buying. */
   function upgLocked(def){ return !!def.late && !state.tree.root; }
   /* Cap breaks （上限突破）: the pacing spine of the long climb to
-     the fruit garden at e100 — granted as the REWARD of the 到達
-     achievements, not automatically on reaching the band. Earning
+     the fruit garden (gate at e60 since alpha.175) — granted as the
+     REWARD of the 到達 achievements, not automatically on reaching
+     the band. Earning
      the e17 achievement (reach_t17) applies tier 1: the level caps of
      the capped regular upgrades break (max -> max2) and all
      production lifts x5, sized to carry growth to about e48. The
      e50 achievement (reach_t50) applies tier 2: caps break again
      (max2 -> max3) and production lifts to x25 in total, sized to
-     carry growth to about e97 — where the e100 fruit-garden
-     connection takes over. The e125 achievement (reach_t125, which
-     also pays its orchard plot as before) applies tier 3: caps
+     carry growth to about e97 — past the fruit-garden connection,
+     which since alpha.175 takes over at e60. The e125 achievement
+     (reach_t125, which also pays its orchard plot as before)
+     applies tier 3: caps
      break again (max3 -> max4, Lv.100) and production lifts to
      x125 in total. Prices past Lv.75 surge (see upgRawLogAt), so
      the new stretch is a long slope paced to summit around e245,
@@ -571,7 +579,7 @@
          preview. The seed factor is a bounded Mult and enters
          through log10 at this boundary; the two passives are
          logs already (the same sum clickGainRaw adds). */
-      var logS = Math.log10(seedMult('tsuru')) + passiveLog('tsuru') + spTapLog();
+      var logS = Math.log10(seedMult('tsuru')) + passiveLog('tsuru') + spKindTapLog() + spKindPowAcc('tsuru.pow');
       var pct = tapPct();
       var fever = Math.pow(10, buffLogOnly('click'));
       var linked = pct > 0 ? bnMulNum(bnMulNum(PS, pct), fever) : BN_ZERO;

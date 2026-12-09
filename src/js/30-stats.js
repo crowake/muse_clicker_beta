@@ -82,13 +82,21 @@
       ['一度きりの恵み（最大同時・周回）', fmt(state.stats.maxOnceOwned) + ' 種'],
       ['恵みの倍率（タップ／自動／花）', fmtMult(onceMult('click')) + ' ／ ' + fmtMult(onceMult('auto')) + ' ／ ' + fmtMult(onceMult('flower'))],
       ['生産指数ブースト（指数への加算）', expBoost() > 0 ? ('指数 + ' + expBoost().toFixed(3) + '（ツリー +' + treeExpBoost().toFixed(3) + ' ／ 恵み +' + onceExpBoost().toFixed(3) + ((state.stats && state.stats.primalDiscovered) ? ' ／ 第二層 +' + mtreeExpBoost().toFixed(3) : '') + '）— 生産量は 生産量^(1＋指数) で計算') : ('なし（ツリーの指数ノード／指数の恵み' + ((state.stats && state.stats.primalDiscovered) ? '／第二層' : '') + 'で増える）')],
-      ['自然転輪必要量', 'この周回で1億しずく生産（毎回固定・割引なし）'],
+      /* alpha.170: the requirement value goes through fmt like
+         everywhere else it appears (alpha.163 put the card note
+         and the status line on the notation setting; this glossary
+         row was the last hardcoded 1億 left). */
+      ['自然転輪必要量', 'この周回で' + fmt(ascRequirement()) + 'しずく生産（毎回固定・割引なし）'],
       ['上限突破（到達実績の報酬）', capBreakTier() >= 3 ? '参まで獲得済み（上限は第3段・全生産 ×125）' : capBreakTier() >= 2 ? '弐まで獲得済み（上限は第2段・全生産 ×25／参は e125 到達実績の報酬）' : capBreakTier() >= 1 ? '獲得済み（上限は第1段・全生産 ×5／弐は e50 到達実績の報酬）' : '未獲得（e17 到達実績の報酬で解放）'],
       ['この周回の最高到達（生産の指数）', 'e' + expStr(Math.floor(maxRunLogOf(state.stats))) + (capRevealed() ? '（旧き天井は e308）' : '')],
       ['ランダムイベント遭遇', fmt(state.stats.eventsSeen || 0) + ' 回（うちアルラウネ ' + fmt(state.stats.alrauneSeen || 0) + ' 回）'],
       ['収穫した果実', fmt(state.stats.fruits || 0) + ' 回（種の在庫 ' + seedStockTotal() + ' 個・区画 ' + activePlants(Date.now()) + ' / ' + fruitSlots() + '・全増加の株で全生産 ×' + seedMult('all').toFixed(2) + '）'],
-      ['ツリー割引（通常強化の価格）', upgPriceMult() >= 1 ? 'なし' : '×' + upgPriceMult() + '（' + Math.round((1 - upgPriceMult()) * 100) + '%引き）'],
-      ['ツリー割引（恵みの価格）', oncePriceMult() >= 1 ? 'なし' : '×' + oncePriceMult() + '（' + Math.round((1 - oncePriceMult()) * 100) + '%引き）'],
+      /* alpha.182: the discount factors print through fmtMult —
+         the raw product (0.5 x 0.2 x 0.2) stringified to
+         0.020000000000000004 before. Display only; the factors
+         themselves are untouched. */
+      ['ツリー割引（通常強化の価格）', upgPriceMult() >= 1 ? 'なし' : fmtMult(upgPriceMult()) + '（' + Math.round((1 - upgPriceMult()) * 100) + '%引き）'],
+      ['ツリー割引（恵みの価格）', oncePriceMult() >= 1 ? 'なし' : fmtMult(oncePriceMult()) + '（' + Math.round((1 - oncePriceMult()) * 100) + '%引き）'],
       ['節目の恵みの倍率', UPGRADES.map(function(u){ return u.name + ' ' + fmtMult(msMult(u.id)); }).join(' ／ ')],
       ['実績達成数', achCount() + ' / ' + ACHS.length],
       ['1タップの実り', fmt(clickGain())],
@@ -222,11 +230,160 @@
       body.innerHTML = named(
         '<div class="help-word"><button type="button" class="help-word-head" aria-expanded="false">臨界と強制自然転輪</button><div class="help-word-body"><p class="note">生産が <b>e250</b> を超えると臨界が始まって、森は止まらなくなるわ。生産が<b>旧き天井（約1.8e308）</b>に届いた周回は、無秩序の自然に呑まれて<b>強制自然転輪</b>になるの。核は通常の計算で得られるし、天井に届くたびに謎の通貨も手に入るわ。</p></div></div>' +
         '<div class="help-word"><button type="button" class="help-word-head" aria-expanded="false">原初回帰（限界突破）</button><div class="help-word-body"><p class="note">天井に届いたあと姿を見せる「謎の場所」で、入口の枝を謎の通貨10個で開けると<b>原初回帰（限界突破）</b>：謎の通貨の名は「原初の核」と判明し、原初掌握が開かれて、天井を超えてどこまでも生産を伸ばせるようになるわ。第二層は、天井の先の進行と、第一層への還元（核の増加など）を支えるの。</p></div></div>' +
-        '<div class="help-word"><button type="button" class="help-word-head" aria-expanded="false">原初回帰後の原初の核</button><div class="help-word-body"><p class="note"><b>原初回帰後の原初の核</b>：供給は止まらないわ。突破後は強制自然転輪が起きない代わりに、旧き天井を超えた状態で自然転輪を行うと、その周回の実りとして原初の核が得られるの。得られる数は超えた分で増えて、ちょうど天井で 1 個、そこから天井を10桁超えるごとに +1。「混沌の実り」の +1 も、この獲得にそのまま乗るわ。</p></div></div>');
+        '<div class="help-word"><button type="button" class="help-word-head" aria-expanded="false">原初回帰後の原初の核</button><div class="help-word-body"><p class="note"><b>原初回帰後の原初の核</b>：供給は止まらないわ。突破後は強制自然転輪が起きない代わりに、旧き天井を超えた状態で自然転輪を行うと、その周回の実りとして原初の核が得られるの。得られる数は超えた分で増えて、ちょうど天井で 1 個、そこからは超えた桁数が増えるほど膨らんで増えていく（遠くへ行くほど増え方が速くなる）。「混沌の実り」の +1 も、この獲得にそのまま乗るわ。</p></div></div>');
     }
   }
 
   /* ================= refresh ================= */
+  /* ================= next-goal guide chip (alpha.179) ======
+     One line of Muse's own words under the home speech
+     bubble, naming the story's next milestone. The design is
+     home-next-goal-proposal-2026-12-09.md as decided by あけ:
+     placement A (under the bubble), no progress bar, no system
+     label, tap opens the achievements tab on the 到達 ladder
+     scrolled to the current rung (openAchGuideTarget in
+     13-achievements.js; alpha.184: during stage 0 the tap
+     lands on the journey-map ladder's current rung instead —
+     the gates are what stage 0 is walking toward), and an
+     on/off in 設定 > 描画・音
+     (settings.guideChip, default on, read as !== false).
+     The stage machine is monotonic — it reads only lifetime
+     quantities that never decrease (totalDew, quest done
+     flags, stats.primalBought), so an ascension can never
+     rewind it:
+       stage 0  the unlock gates, in story order 蜂→土壌→
+                果樹園→鳥→蔦， until the vine is first unlocked
+       stage 1  the current main quest, until mq15 is done
+       stage 2  the veiled blessing beyond the mist, until it
+                is bought (stats.primalBought)
+       stage 3  bought — the chip is gone for good.
+     Gate values are read from the definitions (tree revealLog
+     / revealBandLog(), blessing costLog), never restated, so
+     a gate repositioning flows into the wording on its own.
+     "Unlocked once, ever" is read from the first-unlock
+     achievements (alpha.176: bee_unlock_t1 and kin) with the
+     live unlock predicates as the other half of the test —
+     on a build (or a save) where a rung does not exist yet,
+     the predicate alone carries the judgement and nothing
+     breaks. Display only: nothing here writes game state. */
+  var GUIDE_SYS = [
+    { id:'bee',   label:'蜂',     home:'be_home',   once:'bees',        ach:'bee_unlock_t1',   unlocked:function(){ return beeUnlocked(); } },
+    { id:'soil',  label:'土壌',   home:'so_home',   once:'soilbed',     ach:'soil_unlock_t1',  unlocked:function(){ return soilUnlocked(); } },
+    { id:'fruit', label:'果樹園', home:'fr_garden', once:'fruitgarden', ach:'fruit_unlock_t1', unlocked:function(){ return fruitUnlocked(); } },
+    { id:'bird',  label:'鳥',     home:'bd_home',   once:'birdflock',   ach:'bird_unlock_t1',  unlocked:function(){ return birdUnlocked(); } },
+    { id:'vine',  label:'巡る蔦', home:'vn_home',   once:'vineroot',    ach:'vine_unlock_t1',  unlocked:function(){ return vineUnlocked(); } }
+  ];
+  function guideOnceDef(id){
+    for(var i = 0; i < ONCE.length; i++) if(ONCE[i].id === id) return ONCE[i];
+    return null;
+  }
+  /* A gate value as Muse speaks it: the e-form of its log
+     (e20, e60.5), the story-constant notation of §4.1. */
+  function guideELog(v){
+    if(!isFinite(v)) v = 0;
+    var r = Math.round(v * 10) / 10;
+    return 'e' + (r % 1 === 0 ? String(Math.round(r)) : r.toFixed(1));
+  }
+  function guideEverUnlocked(sys){
+    if(state.ach && state.ach[sys.ach]) return true;
+    return !!sys.unlocked();
+  }
+  function guideGateLog(sys){
+    var n = TREE[sys.home];
+    if(!n) return 0;
+    return (n.revealLog != null) ? n.revealLog : revealBandLog();
+  }
+  function guideMq15Done(){
+    var q = state.vine2 && state.vine2.quests && state.vine2.quests.mq15;
+    return !!(q && q.st === 'done');
+  }
+  function guideChipText(){
+    /* stage 3: the veiled blessing is bought — guide over. */
+    if(state.stats && state.stats.primalBought) return null;
+    /* stage 2: something was found beyond the mist. While the
+       root tree stands incomplete its line alone is spoken —
+       dew cannot buy the blessing before the root is full,
+       so the dew side is never mentioned alongside (あけ決定）. */
+    if(guideMq15Done()){
+      if(!rootTreeComplete()) return t('guide.primalRoot');
+      var pg = guideOnceDef('primalgift');
+      if(pg && bnCmp(state.dew, onceCost(pg)) < 0){
+        return t('guide.primalDew', { stock: guideELog(bnLog10(state.dew)), price: guideELog(pg.costLog) });
+      }
+      return named(t('guide.primalReach'));
+    }
+    /* stage 1: the vine has been unlocked once — the main
+       quest chain is the road now. */
+    if(guideEverUnlocked(GUIDE_SYS[4])){
+      for(var i = 0; i < VINE_QUESTS.length; i++){
+        var q = VINE_QUESTS[i];
+        if(q.kind !== 'main') continue;
+        var s = state.vine2 && state.vine2.quests && state.vine2.quests[q.id];
+        if(s && s.st === 'done') continue;
+        var txt = t('guide.mq', { quest: q.name });
+        if(!vineUnlocked()) txt += t('guide.mqClosedSuffix');
+        return txt;
+      }
+      return null;
+    }
+    /* stage 0: the first ascension is the one goal that may
+       be overtaken — the moment the bees come into view,
+       their gate takes the chip back. The suggestion is only
+       spoken once the ascension actually stands open. */
+    var beeNode = TREE[GUIDE_SYS[0].home];
+    var beeVisible = beeUnlocked() || !!(beeNode && nodeRevealed(beeNode));
+    if((state.stats.ascensions || 0) === 0 && canAscend() && !beeVisible){
+      return t('guide.firstAsc');
+    }
+    for(var j = 0; j < GUIDE_SYS.length; j++){
+      var sys = GUIDE_SYS[j];
+      if(guideEverUnlocked(sys)) continue;
+      var node = TREE[sys.home];
+      if(node && nodeRevealed(node)){
+        var def = guideOnceDef(sys.once);
+        return t('guide.gateOpen', { sys: sys.label, blessing: def ? def.name : '', price: guideELog(def ? def.costLog : 0) });
+      }
+      return t('guide.gateHidden', { gate: guideELog(guideGateLog(sys)), sys: sys.label, now: fmt(state.stats.totalDew) });
+    }
+    return null;
+  }
+  /* The stage guideChipText is speaking from, recomputed
+     from the same lifetime predicates in the same order —
+     the chip's tap target depends on it (alpha.184: stage 0
+     lands on the journey-map ladder, later stages on the
+     reach ladder; see openAchGuideTarget). */
+  function guideStageNow(){
+    if(state.stats && state.stats.primalBought) return 3;
+    if(guideMq15Done()) return 2;
+    if(guideEverUnlocked(GUIDE_SYS[4])) return 1;
+    return 0;
+  }
+  var guideChipSig = null;
+  function renderGuideChip(){
+    var el = $('guideChip');
+    if(!el) return;
+    if(state.settings.guideChip === false){
+      if(el.style.display !== 'none') el.style.display = 'none';
+      guideChipSig = 'off';
+      return;
+    }
+    var txt = guideChipText();
+    var sig = (txt === null) ? 'none' : txt;
+    if(sig === guideChipSig) return;
+    guideChipSig = sig;
+    if(txt === null){ el.style.display = 'none'; return; }
+    $('guideChipText').textContent = txt;
+    el.style.display = '';
+  }
+  (function initGuideChip(){
+    var el = $('guideChip');
+    if(!el) return;
+    el.addEventListener('click', function(){ openAchGuideTarget(guideStageNow()); });
+    el.addEventListener('keydown', function(e){
+      if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); openAchGuideTarget(guideStageNow()); }
+    });
+  })();
+
   function refresh(){
     $('stDew').textContent = fmt(state.dew);
     $('stPerSec').textContent = fmt(perSecond());
@@ -254,6 +411,7 @@
     if($('treeScreen').classList.contains('open')) renderTree();
     if($('ptreeScreen').classList.contains('open')) renderPtree();
     if($('page-stats').classList.contains('active')) renderStats();
+    renderGuideChip();
     renderHelp();
     if(fruitUnlocked()) notifyNew('fruit', '果実園');
     if(TREE.fr_garden && nodeRevealed(TREE.fr_garden)) notifyNew('tree:fr_garden', '果実園の枝（ツリー）');

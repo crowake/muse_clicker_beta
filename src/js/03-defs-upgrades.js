@@ -8,7 +8,7 @@
      This constant is the ONLY place the version lives: the settings
      build caption and the definition snapshot for the debug page both
      read it from here, so a version bump touches this one line. */
-  var GAME_VERSION = '3.6.6-beta.97';
+  var GAME_VERSION = '3.6.6-beta.98';
   var UPGRADES = [
     { id:'power', name:'つるの力', desc:'1タップでもらえる花のしずくが +1 増える。', base:15, growth:1.7, max:0,
       icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#2e7d4f" stroke-width="1.8" stroke-linecap="round"><path d="M12 21c0-6 1-10 5-14"/><path d="M12 13C9 13 6.5 11 6 7.5 9.5 7.5 12 9.5 12 13Z" fill="#57b87e" stroke="none"/><path d="M13 8c.3-3 2-5 5-5.5C18 6 16.5 8 13 8Z" fill="#8fd6ab" stroke="none"/></svg>' },
@@ -29,7 +29,7 @@
     { id:'sunres', name:'太陽の共鳴', desc:'太陽の光と水晶が共鳴し、すべての生産が +15% / Lv される。', base:200000, growth:3.0, max:25, max2:40, max3:70, max4:100, late:true,
       icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#c9862c" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.4" fill="#f6cf6b" stroke="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>' }
   ];
-  /* One-time blessings: 83 kinds. Effects stack freely — several may
+  /* One-time blessings: 108 kinds. Effects stack freely — several may
      boost the same channel, and every purchased one multiplies in.
      The first 18 climb to 100,000,000 (the first-ascension wall); the
      12 beyond it are priced by formula, not by a flat tenfold step:
@@ -70,7 +70,8 @@
     { id:'sunabyss',  name:'太陽の深種',     cost:1e14,  mult:{auto:8},          desc:'太陽の熱を閉じ込めた種。この周回、精霊の自動生産が跳ね上がる。' },
     { id:'galaxybloom', name:'銀河の花冠',   cost:1e18, mult:{all:4},           desc:'銀河を編んだ花冠。この周回、すべての生産が大きく増す。' },
     { id:'bees',      name:'ミツバチの恵み', costLog:20, bee:true,               desc:'花の香りに誘われて、ミツバチが森へ集まってくる。この周回、蜂の園が使えるようになる（蜂を仕事に割り振って、受粉した花と蜂蜜で森を育てる仕組み）。' },
-    /* 土壌の解放（e50の帯）：上限突破・弐と並んで e50→e100 を支える相方。
+    /* 土壌の解放（e50の帯）：上限突破・弐と並んで e50→e60（果樹園ゲート、
+       alpha.175 で前倒し）を支える相方。
        土は時間でしか育たないタイムウォールの層。常駐化はツリーの時の枝。 */
     { id:'soilbed',   name:'豊かな土の恵み', costLog:50, soil:true,              desc:'森の足もとの土が、静かに深くなり始める。この周回、土壌が育つようになる（土は時間の経過そのもので育ち、育った土は全生産と果実園の実りを底上げする）。根の力の時の枝の先を取れば、土壌は常駐化する。' },
     /* 花の供給倍率（e50〜e200の帯）：開花のたびに未受粉プールへ入る量への
@@ -83,31 +84,86 @@
     { id:'starforest', name:'星森の盟約',    cost:1e36, mult:{click:10, auto:10}, desc:'星と森が結んだ古い盟約。この周回、タップと自動生産が跳ね上がる。' },
     { id:'originring', name:'起源の環',      cost:1e44, mult:{all:5},          desc:'森の起源を輪にしたもの。この周回、すべての生産が跳ね上がる。' },
     { id:'cosmosheart', name:'宇宙樹の心臓', cost:1e53, mult:{all:8},          desc:'宇宙樹と響き合う心臓。この周回、すべての生産が大きく跳ね上がる。' },
+    /* 恵みの定期供給ライン（alpha.181）：土壌帯の不足区間（e53〜e99）に
+       いつもどおりの倍率の恵みを等間隔で差し込み、果樹園・鳥・蔦の
+       後続フェーズの帯にも同じ文法で埋めていく系統。価格間隔を
+       4〜7 log に詰め、「次の買い物」が定期的に生まれる密度にする。
+       あわせて土壌加速（soilAccel）も随所に置く。価格は全て e250 の
+       封印（blessSealed）の内側。名前・価格は報告書の一覧で
+       あけの差し替え判断を受ける前提の並び。 */
+    { id:'ringdrop',  name:'年輪の雫',     costLog:57, mult:{all:6},           desc:'年輪の窪みに溜まった、時を映す雫。この周回、すべての生産が大きく増す。' },
+    /* 土壌の段の効き（e60〜e94の帯、alpha.174）：土の力＝段数×補正 の
+       段側の重みを上げる周回恵みの系統。既存の土壌を上げる座（ツリー
+       so_deep・恵み soilAccel 系）が全部「速さ側」なのに対し、こちらは
+       「効き側」——育てた段そのものの値打ちを上げる。onceAggregates の
+       soilLayerW の積になり、soilBoostLog の積（段数 × 重み × 補正）
+       に乗る。段も重みも周回側の量なので、生涯側の補正とは混ざらない。 */
+    { id:'soilpile',  name:'積土の恵み',     costLog:60, soilLayerW:1.5,         desc:'幾重にも積み重なった土の恵み。この周回、土の力における段の効きが ×1.5 になる——積もった一層一層が、それだけ重く森を支える。' },
+    /* 腐葉土の収量（節目の帯＋e225、alpha.178・仮置き）：落ち葉が
+       腐葉土へ変わる収量そのものを上げる周回恵みの系統。収量の
+       基礎定数（HUMUS_YIELD）は上げず、恵みで積む——長く回す
+       周回ほど腐葉土が美味しくなる形（あけ決定 2026-12-09）。
+       置き場所は新しい門の並びの節目ごと（果樹園 e60／鳥 e100／
+       蔦 e140 の各帯）と終盤 e225。e60 と e100 は既存の恵み
+       （積土の恵み／果実園の恵み等）と価格が重なるため、それぞれ
+       e66／e106 へずらしてある。onceAggregates の humusYield の
+       積になり、humusYieldMult を通じて分解の収量に乗る。 */
+    { id:'humusferment', name:'発酵の恵み', costLog:66, humusYield:2,           desc:'森の床で静かに進む発酵の恵み。この周回、落ち葉が腐葉土へ変わる収量が ×2 になる——同じ落ち葉から、より豊かな土が生まれる。' },
     { id:'eternityseed2', name:'永劫の種子', cost:1e63, mult:{click:15, auto:15, flower:15}, desc:'永劫を眠る種子。この周回、あらゆる実りが跳ね上がる。' },
+    /* 定期供給（alpha.181）：蛍火の回廊は当初 e66 の予定だったが、
+       alpha.178 の発酵の恵み（腐葉土の収量、e66）と価格が重なるため
+       e67 へずらしてある（統合は 178 → 181 の順）。 */
+    { id:'firefly',   name:'蛍火の回廊',   costLog:67, mult:{auto:12},         desc:'蛍の光が列をなして巡る回廊。この周回、精霊の自動生産が大きく増す。' },
+    { id:'expsap',    name:'指数の樹液',   costLog:71, exp:0.005,              desc:'幹を巡る樹液が、指数の形に流れていく。この周回、生産の指数に +0.005。' },
+    /* 土壌加速の随所配置（alpha.181）：土壌帯の早い位置の1個。
+       既存の soilAccel 系（黒土 e100／深土 e150／地底 e200／根源の土
+       e250）と同じ集計座に乗り、積になる。 */
+    { id:'soilyoung', name:'若土の恵み',   costLog:72, soilAccel:1.5,          desc:'まだ若く、柔らかな土の恵み。この周回、土壌が育つ速さが ×1.5 になる。' },
     { id:'worldheart', name:'世界そのものの心', cost:1e74, mult:{all:10},        desc:'世界そのものの鼓動。この周回、すべての生産が大きく跳ね上がる。' },
+    { id:'soilstrata', name:'地層の恵み',   costLog:77, soilLayerW:1.5,         desc:'静かに重みを増していく地層の恵み。この周回、土の力における段の効きがさらに ×1.5 になる。' },
+    { id:'azureorb',  name:'蒼玉の実',     costLog:79, mult:{click:15},        desc:'蒼い玉のように実った果実。この周回、タップの実りが跳ね上がる。' },
+    { id:'bloomstorm', name:'花嵐の冠',    costLog:84, mult:{flower:15},       desc:'花びらの嵐を編み込んだ冠。この周回、花のごほうびが跳ね上がる。' },
     { id:'mugencrown', name:'無量の花冠',   cost:1e86, mult:{all:15},        desc:'数え切れない花で編んだ冠。この周回、すべての生産が極まって跳ね上がる。' },
+    { id:'soillayer', name:'層土の恵み',     costLog:89, soilLayerW:1.5,         desc:'層を成して森を支える土の恵み。この周回、土の力における段の効きがさらに ×1.5 になる。' },
+    { id:'earthpulse', name:'地殻の鼓動',  costLog:91, mult:{all:10},          desc:'地殻の奥で打つ、ゆっくりと大きな鼓動。この周回、すべての生産が大きく跳ね上がる。' },
+    { id:'soilstack', name:'重層の恵み',     costLog:94, soilLayerW:1.5,         desc:'幾重にも重なった大地の恵み。この周回、土の力における段の効きがさらに ×1.5 になる。' },
+    { id:'starlink',  name:'連動の星環',   costLog:96, tapPct:0.02,            desc:'星々を環で結ぶように、指先と森が同期する。この周回、タップ連動がさらに +2% 増える。' },
     /* 第三幕：壁の先の式の続き（m=13〜24）。価格は 10^(8 + m(m+1)/2) の
        対数で保持する（costLog）。m=24 は旧き天井そのもの 10^308。
        かつて m=25（10^333）を「天井の先」として置いていたが、カンスト
        （CAP_BN ≒ 1.8e308）を超える価格は残さない方針で、天井の先の種子は
        旧き天井の恵みと並ぶ 10^308 へ詰めた（はしごの終端はカンストまで）。 */
     { id:'abysscrown', name:'深淵の王冠',   costLog:99,  mult:{all:6},           desc:'深淵を戴く王冠。この周回、すべての生産が大きく増す。' },
-    { id:'fruitgarden', name:'果実園の恵み', costLog:100, fruit:true,             desc:'森の奥に、果実の実る園が開く。この周回、果実と種の仕組みが使えるようになる（収穫は15分ごと、種は植えると長く生産を押し上げる）。根の力の果実園の枝を取れば、園は常駐化する。' },
+    { id:'fruitgarden', name:'果実園の恵み', costLog:60, fruit:true,             desc:'森の奥に、果実の実る園が開く。この周回、果実と種の仕組みが使えるようになる（収穫は15分ごと、種は植えると長く生産を押し上げる）。根の力の果実園の枝を取れば、園は常駐化する。' },
     { id:'bloomtorrent', name:'花の奔流',    costLog:100, bloom:3,                desc:'花の香りを運ぶ、勢いづいた流れ。この周回、開花のたびに未受粉の花が増える量がさらに増す。' },
     /* 土壌上限上昇（e100〜e250の帯）：土の深さの上限をツリー側の上限へ
        加算する。上限が上がれば、深さが上限未満の間は既存の成長タイマー
        （5分/段）が自然に再開する。恵み自体は周回リセットされる。 */
     { id:'soilblack', name:'黒土の恵み',     costLog:100, soilAccel:1.5,           desc:'幾重にも積もった、黒く肥えた土の恵み。この周回、土壌が育つ速さが ×1.5 になる——土は時間でしか深くならないからこそ、速さがそのまま深さになる。' },
+    /* 腐葉土の収量・第2段（鳥 e100 の帯、alpha.178）：上記 humusferment の系統。 */
+    { id:'humusripe', name:'腐熟の恵み',     costLog:106, humusYield:2,           desc:'じっくりと腐熟した落ち葉の恵み。この周回、落ち葉が腐葉土へ変わる収量がさらに ×2 になる。' },
     { id:'starheart2', name:'星屑の心臓',   costLog:113, mult:{click:20},        desc:'星屑で編まれた心臓。この周回、タップの実りが大きく跳ね上がる。' },
     { id:'expdrop',    name:'指数の雫',     costLog:113, exp:0.006,              desc:'雫の落下が指数の坂を滑る。この周回、生産の指数に +0.006。' },
+    /* 定期供給・果樹園帯（alpha.181）：花と果実に寄せた系統。
+       帯の間隔（100→113→128→144→150）を詰める。 */
+    { id:'fruitnectar', name:'果蜜の実',   costLog:120, mult:{flower:18},       desc:'蜜をたたえて実った果実。この周回、花のごほうびが大きく跳ね上がる。' },
+    /* 土壌加速の随所配置（alpha.181）：果樹園帯の1個。 */
+    { id:'soilgarden', name:'園土の恵み',  costLog:125, soilAccel:1.5,          desc:'園を耕して肥えた土の恵み。この周回、土壌が育つ速さがさらに ×1.5 になる。' },
     { id:'moonriver',  name:'月光の大河',   costLog:128, mult:{auto:20},         desc:'月光が大河になって森を潤す。この周回、精霊の自動生産が大きく跳ね上がる。' },
+    { id:'harvestspring', name:'実りの泉', costLog:136, bloom:4,                desc:'実りの季節に湧き上がる泉。この周回、開花のたびに未受粉の花が増える量が大きく増す。' },
+    /* 腐葉土の収量・第3段（蔦 e140 の帯、alpha.178）：humusferment の系統。 */
+    { id:'humusdecomp', name:'分解者の恵み', costLog:140, humusYield:2,           desc:'森の床で働く、小さな分解者たちの恵み。この周回、落ち葉が腐葉土へ変わる収量がさらに ×2 になる。' },
     { id:'sunwomb',    name:'太陽の胎内',   costLog:144, mult:{all:8},           desc:'太陽の胎内で育つ森。この周回、すべての生産が大きく増す。' },
     { id:'tapvoid',    name:'虚空の連動',   costLog:144, tapPct:0.03,            desc:'虚空を挟んで指先と森が同期する。この周回、タップ連動がさらに +3% 増える。' },
-    /* 鳥たちの解放（e150の帯）：果実園（植物）の次に来る動物の層で、
-       e150→e200 を運ぶ主役。常駐化はツリーの果実園の枝の先。 */
-    { id:'birdflock', name:'鳥たちの恵み',  costLog:150, bird:true,              desc:'果実の実りに誘われて、鳥たちが森へ集まってくる。この周回、鳥たちが使えるようになる（鳥が果実園の種を遠くへ運んで遠方の株を植え、さえずりの蓄積が森を押し上げる仕組み）。根の力の果実園の枝の先を取れば、鳥たちは常駐化する。' },
+    /* 鳥たちの解放（e100の帯、alpha.175 で e150 から前倒し）：果実園
+       （植物）の次に来る動物の層で、e100→e140 を運ぶ主役。常駐化は
+       ツリーの果実園の枝の先。 */
+    { id:'birdflock', name:'鳥たちの恵み',  costLog:100, bird:true,              desc:'果実の実りに誘われて、鳥たちが森へ集まってくる。この周回、鳥たちが使えるようになる（鳥が果実園の種を遠くへ運んで遠方の株を植え、さえずりの蓄積が森を押し上げる仕組み）。根の力の果実園の枝の先を取れば、鳥たちは常駐化する。' },
     { id:'bloomfalls', name:'花の瀑布',     costLog:150, bloom:4,                desc:'花びらが滝になって降り注ぐ瀑布。この周回、開花のたびに未受粉の花が増える量が大きく増す。' },
     { id:'soildeep',  name:'深土の恵み',     costLog:150, soilAccel:2,             desc:'誰の根も届かなかった深い土の恵み。この周回、土壌が育つ速さがさらに ×2 になる。' },
+    /* 定期供給・鳥帯（alpha.181）：鳥と自動生産に寄せた系統。
+       帯の間隔（150→161→179）を詰める。 */
+    { id:'featherwind', name:'羽風の調べ', costLog:156, mult:{auto:18},         desc:'羽ばたきが風に乗せて運ぶ調べ。この周回、精霊の自動生産が大きく跳ね上がる。' },
     /* 鳥フェーズの恵み（鳥帯）：速翼／豊穣は増殖の強化の第2段で、
        実績の第1段と重なって効く。価格位置は鳥帯の価格式の並びに
        置く：速翼 e186、豊穣 e193。
@@ -117,20 +173,34 @@
        であり、周回ごとの買い直し対象ではない（2026-12-05 の
        決定）。購入済みセーブへは migrateFlockV1 が対応ノードを
        付与するので、鳥の数が減ることはない。 */
-    { id:'breedswift', name:'速翼の恵み',    costLog:186, breedFast:true,         desc:'鳥たちの翼に速さの加護。この周回、増殖の刻みが 3分に1回 まで短くなる（実績の第1段と重なる・品種連動や特化パッシブの短縮とは別枠）。' },
+    { id:'breedswift', name:'速翼の恵み',    costLog:186, breedFast:true,         desc:'鳥たちの翼に速さの加護。この周回、増殖の刻みが 3分に1回 まで短くなる（実績の第1段と重なる・品種連動や特化の種類（増殖間隔）の短縮とは別枠）。' },
     { id:'breedplenty', name:'豊穣の翼',     costLog:193, breedYield:true,        desc:'豊穣を運ぶ翼の加護。この周回、増殖で実る種が 1回に 3個 になる（実績の第1段と重なる）。' },
     { id:'voidgarden', name:'虚空の庭園',   costLog:161, mult:{flower:25},       desc:'虚空に浮かぶ庭園。この周回、花のごほうびが大きく跳ね上がる。' },
+    { id:'passage',   name:'渡りの加護',   costLog:170, mult:{auto:25},         desc:'渡り鳥の長旅を見守る加護。この周回、精霊の自動生産が大きく跳ね上がる。' },
+    /* 土壌加速の随所配置（alpha.181）：鳥帯の1個。鳥と風が運んだ土。 */
+    { id:'soilwind',  name:'風土の恵み',   costLog:175, soilAccel:2,            desc:'風と鳥に運ばれて積もった土の恵み。この周回、土壌が育つ速さがさらに ×2 になる。' },
     { id:'genesisseed', name:'創世の種子',  costLog:179, mult:{all:10},          desc:'世界を創る種子。この周回、すべての生産が跳ね上がる。' },
     { id:'explimit',   name:'指数の果て',   costLog:198, exp:0.008,              desc:'指数の坂の果てに立つ標。この周回、生産の指数に +0.008。' },
-    /* 蔦の解放（e200の帯）：ミューの力の根源である蔦そのものの層。
+    /* 蔦の解放（e140の帯、alpha.175 で e200 から前倒し）：ミューの力の
+       根源である蔦そのものの層。
        蔦が自ら伸びて巡り、伸びた分が本数になってクエストへ
-       割り振られる植物系の本命で、e200→e250（臨界）を運ぶ。
+       割り振られる植物系の本命で、e140→e250（臨界）を運ぶ。
        常駐化はツリーの冠の枝の先。 */
-    { id:'vineroot',  name:'根源の蔦の恵み', costLog:200, vine:true,              desc:'ミューの力の根源——蔦そのものが、森全体に巡り始める。この周回、巡る蔦が使えるようになる（蔦は時間とともに伸び、クエストを果たしても伸びる。伸びた長さが本数になり、進行中のクエストへ重みで配ると、受け取った本数だけ仕事が速く進む）。根の力の冠の枝の先を取れば、蔦は常駐化する。' },
+    { id:'vineroot',  name:'根源の蔦の恵み', costLog:140, vine:true,              desc:'ミューの力の根源——蔦そのものが、森全体に巡り始める。この周回、巡る蔦が使えるようになる（蔦は時間とともに伸び、クエストを果たしても伸びる。伸びた長さが本数になり、進行中のクエストへ重みで配ると、受け取った本数だけ仕事が速く進む）。根の力の冠の枝の先を取れば、蔦は常駐化する。' },
     { id:'bloomsource', name:'花の源泉',    costLog:200, bloom:5,                desc:'森のすべての花が湧き出る源泉そのもの。この周回、開花のたびに未受粉の花が増える量が跳ね上がる。' },
     { id:'soilabyss', name:'地底の恵み',     costLog:200, soilAccel:2,             desc:'地の底で静かに眠っていた土の恵み。この周回、土壌が育つ速さがさらに ×2 になる。' },
+    /* 定期供給・蔦帯（alpha.181）：タップ・連動・指数に寄せた系統。
+       帯の間隔（200→218→239→250）を詰める。 */
+    { id:'vinelink',  name:'蔦の連動',     costLog:209, tapPct:0.02,            desc:'巡る蔦のうねりと指先が同期する。この周回、タップ連動がさらに +2% 増える。' },
     { id:'twinworld',  name:'双子世界の盟約', costLog:218, mult:{all:12},        desc:'隣り合う世界と結んだ盟約。この周回、すべての生産が大きく跳ね上がる。' },
+    /* 腐葉土の収量・終盤（e225、alpha.178）：humusferment の系統の締め。
+       e250 の封印（blessSealed）の内側に収まる最後の節目。 */
+    { id:'humusreturn', name:'還土の恵み',   costLog:225, humusYield:2,           desc:'すべての実りが土へ還っていく恵み。この周回、落ち葉が腐葉土へ変わる収量がさらに ×2 になる。' },
+    /* 土壌加速の随所配置（alpha.181）：蔦帯の1個。 */
+    { id:'soilroot',  name:'根元の土',     costLog:230, soilAccel:2,             desc:'蔦の根元に深く積もった土。この周回、土壌が育つ速さがさらに ×2 になる。' },
+    { id:'expvine',   name:'指数の蔦',     costLog:232, exp:0.008,              desc:'蔦の伸びそのものが、指数の形をたどる。この周回、生産の指数に +0.008。' },
     { id:'starcrown2', name:'星冠の戴冠',   costLog:239, mult:{click:30, auto:30}, desc:'星の冠を戴く儀式。この周回、タップと自動生産が大きく跳ね上がる。' },
+    { id:'vinefinger', name:'巡環の指',    costLog:245, mult:{click:25},        desc:'蔦の巡環に寄り添う指先。この周回、タップの実りが大きく跳ね上がる。' },
     { id:'soilcore',   name:'根源の土',     costLog:250, soilAccel:3,             desc:'森の根が最後に辿り着く、大地の根源の土。この周回、土壌が育つ速さがさらに ×3 になる。' },
     /* 原初の恵み（β先行・原初の発見トリガー）：e250 の恵み。設計どおり
        割引は一切効かず（noDiscount）、効果は伏せられたまま（fxText は
@@ -191,6 +261,8 @@
     if(def.vine) parts.push('巡る蔦の解放（この周回）');
     if(def.bloom) parts.push('未受粉の花が増える量 ×' + def.bloom);
     if(def.soilAccel) parts.push('土壌の成長速度 ×' + def.soilAccel);
+    if(def.soilLayerW) parts.push('土の力の段の効き ×' + def.soilLayerW);
+    if(def.humusYield) parts.push('腐葉土の収量 ×' + def.humusYield);
     if(def.flock) parts.push('仕事を任せられる鳥 +' + def.flock + ' 羽');
     if(def.breedFast) parts.push('増殖の間隔が 3分 に短縮（第2段）');
     if(def.breedYield) parts.push('増殖の実りが 3個 に増加（第2段）');

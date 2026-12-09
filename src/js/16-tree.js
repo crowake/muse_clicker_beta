@@ -393,6 +393,52 @@
       g.fillStyle = 'rgba(200,212,192,' + (0.02 + rnd() * 0.028) + ')';
       g.beginPath(); g.arc(dx, dy, 1.6 + rnd() * 3.2, 0, 6.2832); g.fill();
     }
+    /* alpha.156: ominous vines creeping in from the world's
+       edges — background complexity (Ake: the pane's backdrop
+       needs more than a flat dark). Pure decoration on the
+       ghost layer: the walks are seeded, hug the outer field
+       and stop short of the centre clearing, and they follow
+       no node, road or direction — they carry no information,
+       exactly like the fog. Each strand is a tapering random
+       walk with a near-black body and a sickly rim of light on
+       one side, with small tendrils splitting off as it goes. */
+    function creepVine(x, y, ang){
+      var wdt = 9 + rnd() * 5;
+      var steps = 7 + Math.floor(rnd() * 6);
+      for(var s2 = 0; s2 < steps; s2++){
+        var len = 90 + rnd() * 80;
+        var bend = (rnd() - 0.5) * 0.55;
+        var mx = x + Math.cos(ang + bend) * len * 0.5, my = y + Math.sin(ang + bend) * len * 0.5;
+        var ex = x + Math.cos(ang) * len, ey = y + Math.sin(ang) * len;
+        g.lineCap = 'round';
+        g.strokeStyle = 'rgba(110,132,84,0.07)';
+        g.lineWidth = wdt + 2.5;
+        g.beginPath(); g.moveTo(x + 3, y + 4); g.quadraticCurveTo(mx + 3, my + 4, ex + 3, ey + 4); g.stroke();
+        g.strokeStyle = 'rgba(5,9,5,0.5)';
+        g.lineWidth = wdt;
+        g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my, ex, ey); g.stroke();
+        if(rnd() < 0.4){
+          var ta = ang + (rnd() < 0.5 ? -1 : 1) * (0.6 + rnd() * 0.5);
+          var tl = len * (0.3 + rnd() * 0.3);
+          g.strokeStyle = 'rgba(5,9,5,0.42)';
+          g.lineWidth = Math.max(1.4, wdt * 0.4);
+          g.beginPath(); g.moveTo(ex, ey);
+          g.quadraticCurveTo(ex + Math.cos(ta + 0.3) * tl * 0.5, ey + Math.sin(ta + 0.3) * tl * 0.5, ex + Math.cos(ta) * tl, ey + Math.sin(ta) * tl); g.stroke();
+        }
+        x = ex; y = ey; wdt = Math.max(1.6, wdt * 0.82);
+        ang += (rnd() - 0.5) * 0.7 + (Math.atan2(1500 - y, 1500 - x) - ang) * 0.08;
+        var dc = Math.hypot(x - 1500, y - 1500);
+        if(dc < 560) break; /* never crowd the entry clearing */
+        if(x < -40 || x > 3040 || y < -40 || y > 3040) break;
+      }
+    }
+    for(var v = 0; v < 16; v++){
+      var edge = v % 4, t = rnd();
+      if(edge === 0) creepVine(t * 3000, 3010, -Math.PI / 2 + (rnd() - 0.5) * 0.8);
+      else if(edge === 1) creepVine(t * 3000, -10, Math.PI / 2 + (rnd() - 0.5) * 0.8);
+      else if(edge === 2) creepVine(-10, t * 3000, 0 + (rnd() - 0.5) * 0.8);
+      else creepVine(3010, t * 3000, Math.PI + (rnd() - 0.5) * 0.8);
+    }
   }
   var primalViewGrainSet = false;
   function syncPtreeViewGrain(){
@@ -947,11 +993,18 @@
     return '<svg class="ticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
   }
   /* The fruit-garden branch sprouts only once the forest's lifetime
-     production reaches the e100 band. */
+     production reaches the e60 band (alpha.175: the reveal gates
+     moved forward — orchard e60 / birds e100 / vines e140). The
+     band value lives in exactly one place (REVEAL_BAND_LOG):
+     nodeRevealed judges by it, and the home guide chip
+     (30-stats.js) reads the same value through revealBandLog()
+     for its wording, so the two can never drift apart. */
+  var REVEAL_BAND_LOG = 60;
+  function revealBandLog(){ return REVEAL_BAND_LOG; }
   function nodeRevealed(n){
     if(n.revealLog != null) return bnLog10(state.stats.totalDew) >= n.revealLog;
     if(!n.revealBand) return true;
-    return bnLog10(state.stats.totalDew) >= 100;
+    return bnLog10(state.stats.totalDew) >= REVEAL_BAND_LOG;
   }
   var selectedNode = null;
   function treeNodeState(n){

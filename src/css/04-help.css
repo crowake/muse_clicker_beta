@@ -41,12 +41,19 @@
   .bigbar{height:12px;border-radius:999px;background:var(--track);overflow:hidden;margin:6px 0 14px;}
   /* alpha.115: the fill clips the shared stripe overlay (the
      ::after rule lives with .pbar in 01-base.css); the done state
-     is all gold with the flow stopped, like .pbar-done. */
+     is all gold with the flow stopped, like .pbar-done.
+     alpha.167: below full completion the bar also wears
+     .bar-still (stamped by renderAchievements) — the rate
+     never moves by tick, so its stripes stand frozen; the
+     done state is unchanged. */
   .bigbar > div{height:100%;background:linear-gradient(90deg,var(--emerald),var(--gold-bright));border-radius:999px;transition:width .4s ease;position:relative;overflow:hidden;}
   .bigbar.pbar-done > div{background:linear-gradient(90deg,var(--gold),var(--gold-bright));}
   .bigbar.pbar-done > div::after{animation:none;}
   .ach-list{display:flex;flex-direction:column;gap:8px;}
   .ach{display:flex;gap:12px;align-items:center;border:1px solid var(--card-line);border-radius:12px;padding:10px 12px;background:var(--bg);}
+  /* alpha.179: the row the home guide chip scrolled to — a
+     brief gold frame so the eye lands where the scroll did. */
+  .ach.guide-target{border-color:var(--gold-bright);box-shadow:0 0 0 2px var(--gold-bright);}
   .ach .medal{flex:0 0 36px;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;background:var(--track);color:var(--ink-soft);}
   .ach.unlocked .medal{background:var(--gold-bright);color:#3a2c00;}
   .ach .abody{flex:1;min-width:0;}
@@ -59,5 +66,16 @@
      (01-base.css); an unlocked achievement shows no bar at all,
      so .abar has no done state. */
   .ach .abar > div{height:100%;background:var(--emerald);border-radius:999px;position:relative;overflow:hidden;}
+  /* alpha.157 (bar fix, あけ 2026-12-06): an unlocked row DOES
+     wear a bar now — full width, all gold, stripe flow stopped,
+     the same done vocabulary as .pbar-done / the big bar. The
+     shared ::after stripe (01-base.css) is silenced here. */
+  .ach .abar.done > div{background:var(--gold-bright);}
+  .ach .abar.done > div::after{animation:none;}
+  /* alpha.167: a LOCKED row on a discrete metric wears
+     .bar-still (stamped by achRowHTML from the ladder's
+     flowMetric flag) — its stripes stand frozen, per the
+     second-stage rule in 01-base.css; a locked row on a
+     tick-moving metric keeps the flow. */
   .ach .aprog{font-size:11.5px;color:var(--ink-soft);margin-top:3px;font-variant-numeric:tabular-nums;}
 

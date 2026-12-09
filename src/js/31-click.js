@@ -28,6 +28,21 @@
       settlePlantFruits(tapNow);
     }
     gainDew(clickGain());
+    /* alpha.160 (§7 strengthening, the fever rider): while
+       フラワーフィーバー lives, each of the player's own taps
+       ALSO earns a small extra — a share of one tap's gain,
+       sized by the 花の熱を集める family's banked boost
+       through the saturating shape (cap +50% of a tap). The
+       fever multiplier itself is NOT fattened (design §7's
+       first candidate: an extra effect that exists only
+       while the buff is active — the hook a later phase can
+       widen when event numbers become rounding error).
+       doClick is the manual-tap entry only, so bee auto-taps
+       and offline arithmetic never collect it. */
+    if(typeof buffLogOnly === 'function' && buffLogOnly('click') > 0 && typeof evtBoostSat === 'function'){
+      var feverRider = evtBoostSat('fever', 0.5);
+      if(feverRider > 0) gainDew(bnMulNum(clickGain(), feverRider));
+    }
     growStep(); growStep();
     pluck();
     frame.classList.add('grown');

@@ -1,21 +1,32 @@
 "use strict";
-  /* ================= vine2 random events (STAGE 2) ======
-     A pooled random event fires while the vine phase is live.
-     The pool grows with vine2.eventPower (the event-direction
-     repeatable quests feed it): instant dew gains are always in,
-     growth bursts join at 10, timed buffs at 30; at 80 the
-     interval shrinks and instant gains grow, at 200 the interval
-     shrinks further and bursts/buffs strengthen. The timer is
-     TICK-DRIVEN and capped at 1 second of event time per tick
-     call, so a hidden or sleeping tab can never bank event time
-     (the main loop already clamps dt, and offline settlement
-     never calls this — events simply do not fire offline). */
+  /* ================= vine2 random events (alpha.160) ======
+     THE MERGED POOL (あけ's original design, restored): there
+     is no vine event system any more. The vine events are
+     ENTRIES in the one random-event pool (18-events.js) —
+     they appear as orbs on the dew scheduler's interval and
+     fire only when tapped, exactly like the dew events. The
+     vine side's independent timer, its eventPower interval
+     steps and the auto-fire path are all gone; the saved
+     evtTimer / evtNext fields simply stop advancing.
+     Pool membership still grows with vine2.eventPower (the
+     event-direction repeatable quests feed it): at ep 10 the
+     growth burst and the four reworked events join, at ep 30
+     the timed buff joins. The old 'instant' dew grant is
+     DELETED (it duplicated the dew bonus events outright),
+     and the four beta.19 named events are REWORKED from
+     "~10% copies of another kind" into timed SPEED boosts
+     aimed at their own named systems （鳥の追い風 = bird work,
+     大地の息吹 = the soil's two speeds, 実りを急ぐ露 = the
+     orchard, 香りに集う = flower production + bee work).
+     兆しの力 (evtBoost.sign) reaches every entry here at its
+     gentle grade (evtSignFactor(false), cap +20%): growth
+     amounts and buff excess scale by it, speed boosts take
+     it as a duration factor. The family boosts re-point to
+     their successor events (§6): song -> 鳥の追い風 and
+     bloom -> 香りに集う, as saturating duration factors;
+     sign's own family feeds the general factor above; dew
+     keeps its beta.19 seat on the dew payout (bonusGain). */
   var VINE2_EVT_LINES = {
-    instant: [
-      'あら、雫がひとしずく……じゃなくて、たくさん降ってきたわ。花たちが受け止めてくれたのね。',
-      '葉の窪みに溜まっていた雫が、一斉にこぼれ落ちたわ。いい巡りの日ね。',
-      '蜂たちが運んできたのかしら、雫の贈り物よ。ありがたく受け取って。'
-    ],
     burst: [
       '蔦が嬉しそうに伸びたわ。陽の当たり方がちょうど良かったのね。',
       '見て、蔦の先がぐんぐん進んでいく。今日は伸びる日みたい。',
@@ -26,118 +37,89 @@
       '花の香りが庭いっぱいに広がったわ。この追い風、しばらく続くわよ。',
       '鳥の歌が重なって、庭全体のリズムが揃ったわ。今のうちに進めましょ。'
     ],
-    /* beta.19: the named events — small, recognisable faces for
-       the event families' boosts to land on. Each is a weak
-       (PROVISIONAL ~10%) version of an existing event kind. */
-    dew: [
-      '葉先で光っていた露の雫が、ぽたりと落ちて恵みになったわ。',
-      '朝露みたいな小さな雫の恵みよ。ささやかだけど、確かな巡りね。'
+    tailwind: [
+      '鳥たちが一斉に羽ばたいたわ。その追い風で、鳥たちの仕事が捗りそう。',
+      '軽やかな風が止まり木を渡っていくわ。鳥たちが張り切ってるみたい。'
     ],
-    song: [
-      '鳥の歌が聞こえるわ。蔦もつられて、少しだけ伸びたみたい。',
-      'さえずりに合わせて、蔦の先が小さく踊ったわ。'
+    soilbreath: [
+      '土の中から、深い息吹が返ってきたわ。大地が目覚めるみたいに、土の巡りが速くなるはず。',
+      '地の底で何かがうごめいたわ。土がよく働く時間の始まりね。'
     ],
-    bloom: [
-      '花の香りがふわりと漂ってきたわ。庭の巡りが、しばらく少しだけ軽くなるはず。',
-      'どこかの花が開いたのね。甘い香りが、そっと背中を押してくれるわ。'
+    dewrush: [
+      '露が実りを急かすように、果樹園の葉を濡らしていくわ。実りの巡りが速くなるはず。',
+      '朝露の贈り物よ。果樹園全体が、少しだけせっかちになるわ。'
     ],
-    sign: [
-      '気配が、ほんの少しだけ濃くなった気がするわ。……ほら、小さな恵みも連れてきた。',
-      '兆しが静かに瞬いたわ。次の出来事が、少しだけ楽しみになるね。'
+    gather: [
+      '花の香りに誘われて、蜂たちが集まってきたわ。花も蜂も、しばらく捗るはず。',
+      '甘い香りが庭に満ちていくわ。花開く音と羽音が重なって聞こえる。'
     ]
   };
   var VINE2_EVT_BUFF_LABEL = { prod:'生産の勢い', growth:'成長の勢い', quest:'巡りの追い風' };
-  function vine2EvtIntervalMult(){
+  /* The pool entries this file contributes to the merged
+     pool in 18-events.js. Built fresh at every pick, so the
+     line is drawn at spawn time. Weights are the design's
+     draft values; 18-events.js draws their total out of
+     小さな恵み's weight, so the pool total never moves. */
+  function vinePoolEventEntries(){
+    if(typeof vineUnlocked !== 'function' || !vineUnlocked()) return [];
     var ep = vine2().eventPower || 0;
-    var m = 1;
-    if(ep >= 200) m = 0.6;
-    else if(ep >= 80) m = 0.75;
-    /* dig equipment (STAGE 3, coef retuned in STAGE 4): each
-       equipped evtfreq property shortens the interval by
-       1 / (1 + 0.01 x level) */
-    m *= digEvtMult();
-    return m;
-  }
-  function vine2EvtPool(){
-    var ep = vine2().eventPower || 0;
-    var pool = [{ kind:'instant', w:5 }];
-    if(ep >= 10){
-      pool.push({ kind:'burst', w:3 });
-      /* beta.19: the named events join at the same threshold as
-         burst, weight 2 each (PROVISIONAL). The existing kinds'
-         weights, thresholds and the interval are unchanged. */
-      pool.push({ kind:'dew', w:2 }, { kind:'song', w:2 }, { kind:'bloom', w:2 }, { kind:'sign', w:2 });
+    var out = [];
+    function ent(kind, name, glyph, w){
+      out.push({ id:'v_' + kind, vine:true, vkind:kind, name:name, glyph:glyph, weight:w,
+        line: pickLine(VINE2_EVT_LINES[kind] || VINE2_EVT_LINES.buff),
+        apply:function(){ return vine2FireEvent(kind); } });
     }
-    if(ep >= 30) pool.push({ kind:'buff', w:3 });
-    return pool;
+    if(ep >= 10){
+      ent('burst', '蔦の急成長', '🌱', 3);
+      ent('tailwind', '鳥の追い風', '🐦', 2);
+      ent('soilbreath', '大地の息吹', '🌍', 2);
+      ent('dewrush', '実りを急ぐ露', '💦', 2);
+      ent('gather', '香りに集う', '🌸', 2);
+    }
+    if(ep >= 30) ent('buff', '時限バフ', '🌀', 3);
+    return out;
   }
-  function vine2EvtRollNext(){ return (120 + Math.random() * 240) * vine2EvtIntervalMult(); }
+  /* Fires one vine pool entry (called from the orb path in
+     18-events.js — the toast and the spoken line belong to
+     that path now; this function applies the effect, records
+     the vine panel's event history and returns the result
+     text the shared toast renders). */
   function vine2FireEvent(kind){
     var v2 = vine2();
     var ep = v2.eventPower || 0;
     var hi = ep >= 200;
-    var res = { kind: kind };
+    var signF = evtSignFactor(false);
     var text = '';
-    if(kind === 'instant'){
-      var secs = 180, mult = ep >= 80 ? 1.5 : 1;
-      /* beta.19: evtBoost.dew scales this payout too (the same
-         (1 + dew) factor as the main game's bonusGain) — the
-         payout only, never perSecond() itself. The eventPower
-         thresholds (x1.5 at 80) are unchanged. */
-      var dewF = 1 + vine2EvtBoost('dew');
-      var amt = bnMulNum(perSecond(), secs * mult * dewF);
-      gainDew(amt);
-      res.gainLog10 = bnLog10(amt);
-      res.seconds = secs; res.mult = mult; res.dewBoost = dewF - 1;
-      text = '雫の恵み：' + secs + '秒分の雫が降り注いだ' + (mult > 1 ? '（×' + mult + '）' : '');
-    }else if(kind === 'dew' || kind === 'song' || kind === 'bloom' || kind === 'sign'){
-      /* beta.19 named events (all numbers PROVISIONAL): each is
-         a ~10%-strength face of an existing kind, lifted by its
-         own family's boost and by sign's general factor
-         (1 + evtBoost.sign), which reaches all three others. */
-      var signF = 1 + vine2EvtBoost('sign');
-      if(kind === 'dew'){
-        var damt = bnMulNum(perSecond(), 180 * 0.1 * (1 + vine2EvtBoost('dew')) * signF);
-        gainDew(damt);
-        res.gainLog10 = bnLog10(damt);
-        text = '露の雫：小さな雫の恵みが降り注いだ';
-      }else if(kind === 'song'){
-        var sadd = vine2GrowthRate(false) * 300 * 0.1 * (1 + vine2EvtBoost('song')) * signF;
-        v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(sadd));
-        res.added = sadd;
-        text = '鳥の歌：蔦が歌に合わせて伸びた（+' + (Math.round(sadd * 10) / 10) + 'm）';
-      }else if(kind === 'bloom'){
-        var bmult = 1 + 0.1 * (1 + vine2EvtBoost('bloom')) * signF;
-        v2.evtBuff = { kind:'prod', mult: bmult, until: Date.now() + 120 * 1000 };
-        res.buff = { kind:'prod', mult: bmult, dur: 120 };
-        text = '花の香り：生産の勢い ×' + (Math.round(bmult * 100) / 100) + '（120秒）';
-      }else{
-        /* sign: a small blessing on the spot — a dew-mini or a
-           song-mini at the same ~10% grade (its own family's
-           boost applies; the sign general factor does not stack
-           onto itself). sign's lasting role is the general
-           factor above. */
-        if(Math.random() < 0.5){
-          var samt = bnMulNum(perSecond(), 180 * 0.1 * (1 + vine2EvtBoost('dew')));
-          gainDew(samt);
-          res.gainLog10 = bnLog10(samt);
-          text = '気配の兆し：小さな雫の恵みが降り注いだ';
-        }else{
-          var sgadd = vine2GrowthRate(false) * 300 * 0.1 * (1 + vine2EvtBoost('song'));
-          v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(sgadd));
-          res.added = sgadd;
-          text = '気配の兆し：蔦がかすかに伸びた（+' + (Math.round(sgadd * 10) / 10) + 'm）';
-        }
-      }
-    }else if(kind === 'burst'){
+    if(kind === 'burst'){
       var bsecs = hi ? 600 : 300;
-      var add = vine2GrowthRate(false) * bsecs;
+      var add = vine2GrowthRate(false) * bsecs * signF;
       v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(add));
-      res.added = add; res.seconds = bsecs;
-      text = '蔦の急成長：蔦がぐんと伸びた（+' + (Math.round(add * 10) / 10) + 'm）';
+      text = '蔦がぐんと伸びた（+' + (Math.round(add * 10) / 10) + 'm）';
+    }else if(kind === 'tailwind'){
+      var tdur = Math.round(120 * signF * (1 + evtBoostSat('song', 0.2)));
+      evtSpeedStart('bird', 2, tdur, '鳥の追い風：鳥の仕事の速度');
+      text = '鳥の仕事が速くなった（×2・' + tdur + '秒）';
+    }else if(kind === 'soilbreath'){
+      var sdur = Math.round(120 * signF * (1 + evtBoostSat('soil', 0.2)));
+      evtSpeedStart('soil', 2, sdur, '大地の息吹：土壌の速度');
+      text = '土壌の巡りが速くなった（×2・' + sdur + '秒）';
+    }else if(kind === 'dewrush'){
+      /* alpha.160 adjustment （あけ confirmed, 2026-12-07): the
+         dew boost's seat moved here from the dew bonuses'
+         payout — 露の雫 (the event) was reworked INTO this
+         event, so its family's boost follows the lineage and
+         lands on this duration, in the same saturating shape
+         as song -> 鳥の追い風 (cap +20%). Banked dew stock
+         from existing saves applies here unchanged. */
+      var ddur = Math.round(120 * signF * (1 + evtBoostSat('dew', 0.2)));
+      evtSpeedStart('orchard', 1.5, ddur, '実りを急ぐ露：果樹園の速度');
+      text = '果樹園の巡りが速くなった（×1.5・' + ddur + '秒）';
+    }else if(kind === 'gather'){
+      var gdur = Math.round(120 * signF * (1 + evtBoostSat('bloom', 0.2)));
+      evtSpeedStart('bloombee', 1.5, gdur, '香りに集う：花の生産と蜂の仕事');
+      text = '花の生産と蜂の仕事が速くなった（×1.5・' + gdur + '秒）';
     }else{
       kind = 'buff';
-      res.kind = 'buff';
       var specs = [
         { kind:'prod', mult: hi ? 3 : 2, dur: 120 },
         { kind:'growth', mult: hi ? 4 : 3, dur: 180 },
@@ -145,34 +127,19 @@
       ];
       var sp = specs[Math.floor(Math.random() * specs.length)];
       var dur = hi ? Math.round(sp.dur * 1.5) : sp.dur;
-      v2.evtBuff = { kind: sp.kind, mult: sp.mult, until: Date.now() + dur * 1000 };
-      res.buff = { kind: sp.kind, mult: sp.mult, dur: dur };
-      text = '時限バフ：' + VINE2_EVT_BUFF_LABEL[sp.kind] + ' ×' + sp.mult + '（' + dur + '秒）';
+      /* sign lifts the buff's EXCESS over x1 at its gentle
+         grade — the multiplier itself is never sign-scaled
+         outright, and the single evtBuff slot still replaces
+         (never stacks) as before */
+      var bmult = 1 + (sp.mult - 1) * signF;
+      v2.evtBuff = { kind: sp.kind, mult: bmult, until: Date.now() + dur * 1000 };
+      text = VINE2_EVT_BUFF_LABEL[sp.kind] + ' ×' + (Math.round(bmult * 100) / 100) + '（' + dur + '秒）';
     }
     if(!Array.isArray(v2.evtHistory)) v2.evtHistory = [];
     v2.evtHistory.unshift({ kind: kind, text: text });
     if(v2.evtHistory.length > 5) v2.evtHistory.length = 5;
-    toast('出来事 <b>' + text + '</b>', 'ntVineEvent');
-    /* alpha.85: tagged for category pacing — dig gear can drive
-       this interval under a second, which used to let it own the
-       speech bubble outright (see say() in 11-notices.js) */
-    say(pickLine(VINE2_EVT_LINES[kind] || VINE2_EVT_LINES.instant), 'vine2evt');
     vine2Sig = '';
-    return res;
-  }
-  function vine2EvtTick(dt){
-    var v2 = vine2();
-    if(!(v2.evtNext > 0)) v2.evtNext = vine2EvtRollNext();
-    v2.evtTimer = (v2.evtTimer || 0) + Math.min(dt, 1);
-    if(v2.evtTimer >= v2.evtNext){
-      v2.evtTimer = 0;
-      v2.evtNext = vine2EvtRollNext();
-      var pool = vine2EvtPool(), tot = 0, i;
-      for(i = 0; i < pool.length; i++) tot += pool[i].w;
-      var roll = Math.random() * tot, kind = pool[0].kind;
-      for(i = 0; i < pool.length; i++){ roll -= pool[i].w; if(roll <= 0){ kind = pool[i].kind; break; } }
-      vine2FireEvent(kind);
-    }
+    return text;
   }
   function vine2Tick(dt){
     if(!vineUnlocked() || !(dt > 0)) return;
@@ -232,7 +199,10 @@
     /* weight shares are computed from the live strand total on
        every tick, so there is no stored allocation to clamp when
        the total changes — the split simply follows it */
-    vine2EvtTick(dt);
+    /* alpha.160: no vine event tick any more — the vine events
+       live in the merged pool on the dew scheduler (18-events.js)
+       and never fire from here. Events never fire offline either
+       (the settlement below does not call any event path). */
     /* STAGE 3: the roots survey the soil while the phase is live */
     digTick(dt);
     vine2CheckMilestones();
@@ -307,6 +277,12 @@
   var VINE2_OFFLINE_SEG_TICKS = 240; /* nominal ticks per segment (60s) */
   var VINE2_OFFLINE_ROOTS_GUARD = 4000000; /* real roots1 completions per settlement — emergency valve */
   var v2OfflineRounds = 0, v2OfflineGuardTrips = 0, v2OfflineRootsCalls = 0;
+  /* alpha.152: the base growth the settlement has landed so
+     far, accumulated per segment (see vine2OfflineSegment) —
+     vine2OfflineGrow subtracts it from the growth delta to
+     price the report's quest-reward growth, the role the old
+     single up-front addition's baseRate x sec term played */
+  var v2OfflineBaseLanded = null;
   /* The smallest q in [1, maxQ] with den * q >= num (both
      BN), given den * maxQ >= num. Log-space estimate,
      corrected exactly against BN comparisons. */
@@ -459,6 +435,30 @@
       jobs.push(job);
     }
     var segTicks = (earliest === Infinity) ? T : Math.min(T, earliest);
+    /* alpha.152: the base growth for this segment's ticks
+       lands HERE — at the segment's start, at the offline
+       rate read now — not as one addition for the whole span
+       up front (the pre-alpha.152 shape). Online, the growth
+       accrues tick by tick and the work runs on the total as
+       it stands at each tick; surveying the whole span at the
+       post-growth count ran the settlement's quest progress
+       ahead of the online trajectory by up to the span's
+       whole base growth (measured on a young save: a 24h
+       settlement completed a main quest the online drive of
+       the same span did not reach). Landing per segment puts
+       the growth on the settlement's own 60s grain, the same
+       grain every other channel here already accepts, and
+       the rate is re-read per segment, so a selfPow banked
+       mid-absence lifts the rest of the span's growth as the
+       next tick's would. The grow-type judgement above still
+       reads the total as the previous segment left it — the
+       boundary convention is unchanged. */
+    var bgRate = vine2GrowthRate(true);
+    if(bgRate > 0 && segTicks > 0){
+      var bgAdd = bnFromNumber(bgRate * segTicks * 0.25);
+      v2.growth = bnAdd(v2.growth || BN_ZERO, bgAdd);
+      v2OfflineBaseLanded = bnAdd(v2OfflineBaseLanded || BN_ZERO, bgAdd);
+    }
     /* settle, in the tick's quest order */
     for(var j = 0; j < jobs.length; j++){
       var jb = jobs[j], qq = jb.q, ss = jb.s;
@@ -517,18 +517,19 @@
        rate of the rest. The whole settlement stays ONE batching
        unit, so every completion lands in the single summary
        toast at the end.
-       Two parts deliberately keep their pre-alpha.118 shape:
-       - the base growth lands as ONE addition up front, at the
-         offline rate read once — the exact historical line.
-         Adding it per chunk instead would change the survey
-         total below (the survey reads the live strand count,
-         and the historical settlement surveyed the whole span
-         at the post-growth count), so growth and survey keep
-         matching the old settlement bit for bit wherever no
-         quest completes; quest work then runs on that same
-         post-growth strand count from the first chunk, the
-         convention the survey always used.
+       One part deliberately keeps its pre-alpha.118 shape:
        - events never fire offline (unchanged rule).
+       alpha.152: the base growth no longer lands as one
+       addition up front. It lands per segment inside the
+       work step (see vine2OfflineSegment), at the offline
+       rate re-read per segment — the online trajectory's
+       shape at the settlement's 60s grain. The excavation
+       survey below still reads the live strand count after
+       each chunk's work step; it now sees the growth through
+       that chunk (base + quest-banked) instead of the whole
+       span's base growth from the first chunk — the online
+       direction, as the survey accrues per tick online at
+       the count standing at that tick.
        alpha.121: each chunk's work step now reproduces the
        nominal online tick processing of its hour by
        calculation (see vine2OfflineWorkStep above) — the
@@ -543,6 +544,7 @@
     v2OfflineRounds = 0;
     v2OfflineGuardTrips = 0;
     v2OfflineRootsCalls = 0;
+    v2OfflineBaseLanded = BN_ZERO;
     var growthBefore = { m: (v2.growth || BN_ZERO).m || 0, e: (v2.growth || BN_ZERO).e || 0 };
     var doneBefore = vine2DoneCount();
     var cycleBefore = v2.cycleLog || 0;
@@ -553,8 +555,9 @@
     /* the current main's one-time auto-check attempt, as the
        tick makes it (a no-op once attempted, as there) */
     vine2TryAutoCheckMain();
-    var baseRate = vine2GrowthRate(true);
-    if(baseRate > 0) v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(baseRate * sec));
+    /* alpha.152: no up-front base-growth addition any more —
+       the work step lands it per segment (see
+       vine2OfflineSegment), tracked in v2OfflineBaseLanded */
     var remaining = sec;
     while(remaining > 0){
       var chunk = Math.min(3600, remaining);
@@ -573,14 +576,15 @@
     var completions = vine2DoneCount() - doneBefore;
     if(completions <= 0) return null;
     /* the growth the completions themselves paid: the growth
-       delta minus the base addition above and minus any
+       delta minus the base growth the segments landed (alpha.152:
+       v2OfflineBaseLanded, accumulated per segment) and minus any
        milestone fallback (+500 m per milestone whose skill
        pool was empty — that growth is the milestone's, not a
        quest reward). Milestones consumed by a pending choice
        are not counted in milestonesHit until the player picks,
        so the hit delta is exactly the fallback count. */
     var rewardGrowth = bnSub(v2.growth || BN_ZERO, growthBefore);
-    if(baseRate > 0) rewardGrowth = bnSub(rewardGrowth, bnFromNumber(baseRate * sec));
+    if(v2OfflineBaseLanded && bnCmp(v2OfflineBaseLanded, BN_ZERO) > 0) rewardGrowth = bnSub(rewardGrowth, v2OfflineBaseLanded);
     var fallback = (v2.milestonesHit || 0) - hitsBefore;
     if(fallback > 0) rewardGrowth = bnSub(rewardGrowth, bnFromNumber(500 * fallback));
     var rgNum = bnNumCapped(rewardGrowth, 1e15);
@@ -692,7 +696,14 @@
        mq8's derived milestone (spelled out on mq8's own card
        below) and depth grants render through r.depth. */
   };
-  var VINE2_EVTBOOST_NAME = { sign:'兆し全般の強化', bloom:'花の香りの恵みの強化', song:'鳥の歌の恵みの強化', dew:'雫ボーナスの強化' };
+  /* alpha.160 (§6): the family boost names follow their
+     successor events — song now feeds 鳥の追い風, bloom feeds
+     香りに集う — and the three §7 strengthening families
+     (fever / rush / bonus) name the dew-side seats they feed.
+     alpha.160 adjustment: dew follows its event's lineage to
+     実りを急ぐ露 (its seat moved off the dew bonuses' payout),
+     and the new soil family names 大地の息吹. */
+  var VINE2_EVTBOOST_NAME = { sign:'兆し全般の強化', bloom:'香りに集うの恵みの強化', song:'鳥の追い風の恵みの強化', dew:'実りを急ぐ露の恵みの強化', soil:'大地の息吹の恵みの強化', fever:'フィーバー中の恵みの強化', rush:'精霊活性の期間の強化', bonus:'恵みの器の強化' };
   function vine2RewardText(q){
     var r = (q && q.reward) || {};
     var parts = [];
@@ -720,7 +731,7 @@
     if(r.rewardPow) parts.push('繰り返し報酬倍率 +' + v2Pct(r.rewardPow) + '%');
     if(r.eventPower) parts.push('兆しの力 +' + r.eventPower);
     if(r.evtBoost && typeof r.evtBoost === 'object'){
-      ['sign','bloom','song','dew'].forEach(function(k){
+      ['sign','bloom','song','dew','soil','fever','rush','bonus'].forEach(function(k){
         var amt = Number(r.evtBoost[k]);
         if(isFinite(amt) && amt) parts.push((VINE2_EVTBOOST_NAME[k] || k) + ' +' + v2Pct(amt) + '%');
       });
@@ -912,6 +923,9 @@
      keeps its own prog / count and resumes where it left off. */
   var VINE2_TIER_LABELS = ['Ⅰ','Ⅱ','Ⅲ','Ⅳ'];
   function vine2FrameRow(famDef){
+    /* alpha.160 adjustment: an unreleased family (see
+       vine2QuestGated) renders no row at all */
+    if(vine2FamGated(famDef)) return '';
     var fr = vine2FrameState(famDef.fam);
     var q = vine2FrameQuest(famDef);
     if(!q) return '';
@@ -1064,6 +1078,12 @@
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
       if(v !== 'main') b.style.display = side ? '' : 'none';
     });
+    /* alpha.171: same duty as the soil pane's apply path —
+       while the vine pane is open, keep the subtaskbar strip
+       in step with how many buttons are actually on offer
+       (one while the side lists are locked, three after), so
+       the strip rises the moment mq5 lands. */
+    if(paneOpen('vine') && typeof syncSubtaskbar === 'function') syncSubtaskbar('vine');
   }
   (function initVine2Subtabs(){
     var bar = $('vine2Subtabs');
@@ -1149,7 +1169,10 @@
        active (invisible placeholder), so a buff starting or expiring
        no longer pushes everything below it up or down. */
     if(v2.evtBuff && v2.evtBuff.until > Date.now()){
-      hHead += '<p class="note v2evt" style="margin-bottom:8px;">出来事の追い風：<b>' + (VINE2_EVT_BUFF_LABEL[v2.evtBuff.kind] || 'バフ') + ' ×' + v2.evtBuff.mult + '</b>（あと約 ' + Math.max(0, Math.ceil((v2.evtBuff.until - Date.now()) / 1000)) + ' 秒）</p>';
+      /* alpha.182: fmtMultCore for the factor — the sign-saturated
+         bmult stringified raw reads as a long float tail (the
+         event text at fire time already rounds it). Display only. */
+      hHead += '<p class="note v2evt" style="margin-bottom:8px;">出来事の追い風：<b>' + (VINE2_EVT_BUFF_LABEL[v2.evtBuff.kind] || 'バフ') + ' ×' + fmtMultCore(v2.evtBuff.mult) + '</b>（あと約 ' + Math.max(0, Math.ceil((v2.evtBuff.until - Date.now()) / 1000)) + ' 秒）</p>';
     }else{
       hHead += '<p class="note v2evt off" style="margin-bottom:8px;" aria-hidden="true">　</p>';
     }
@@ -1300,9 +1323,14 @@
       var b = v2.evtBuff;
       return {
         eventPower: v2.eventPower || 0,
-        pool: vine2EvtPool(),
-        intervalMult: vine2EvtIntervalMult(),
-        nextIn: (v2.evtNext > 0) ? Math.max(0, v2.evtNext - (v2.evtTimer || 0)) : null,
+        /* alpha.160: the merged pool's vine entries (the full
+           pool and its draw live in 18-events.js pickEvent) */
+        pool: vinePoolEventEntries().map(function(e){ return { kind: e.vkind, w: e.weight }; }),
+        /* the vine-side factor on the merged interval: dig
+           evtfreq only, gated on the vine unlock — the
+           eventPower steps are gone */
+        intervalMult: (typeof vineUnlocked === 'function' && vineUnlocked() && typeof digEvtMult === 'function') ? digEvtMult() : 1,
+        nextIn: null, /* no vine timer any more */
         active: (b && b.until > Date.now()) ? { kind: b.kind, mult: b.mult, remainSec: Math.max(0, (b.until - Date.now()) / 1000) } : null,
         history: (v2.evtHistory || []).slice()
       };

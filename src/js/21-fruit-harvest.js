@@ -560,7 +560,12 @@
       var pt = (due - paid) * PASSIVE_BASE_PT * G * passiveSubMult(p.t) * vine2ChanMult('seed', 'passive');
       if(!(pt > 0)) return;
       if(p.sp){
-        addSpPassive(p.t, pt);
+        /* alpha.148: the tick pays into the株's KIND pool
+           ('all'株 keep the legacy Δe pool). The report tally
+           beside it stays keyed by type — it is a by-type
+           account of what the span supplied. */
+        var kk = spKindKeyOf(p.t, p.spk);
+        if(kk) addSpKindPt(kk, pt); else addSpPassive(p.t, pt);
         if(!spPassiveTickAcc) spPassiveTickAcc = {};
         spPassiveTickAcc[p.t] = (spPassiveTickAcc[p.t] || 0) + pt;
         return;
@@ -594,8 +599,11 @@
         var p = d.p;
         if(p.sp){
           /* a specialized株 returns its own specialized seed —
-             never base-type seeds */
-          addSpStock(p.t, 1);
+             never base-type seeds. alpha.148: the seed is the
+            株's KIND's seed ('all'株 return to the legacy
+             stock, as before) */
+          var rk = spKindKeyOf(p.t, p.spk);
+          if(rk) addSpKindStock(rk, 1); else addSpStock(p.t, 1);
           spReturned++;
           return;
         }
@@ -624,11 +632,13 @@
           var cfg = replantCfgAt(d.idx);
           if(!cfg || !cfg.on || !seedTypeKnown(cfg.t)) return;
           if(alive.length + planted >= fruitSlots()) return;
-          if(cfg.sp){ if(spStockCount(cfg.t) <= 0) return; }
+          var ck = cfg.sp ? spKindKeyOf(cfg.t, cfg.spk) : null;
+          if(cfg.sp){ if(ck ? spKindStockCount(ck) <= 0 : spStockCount(cfg.t) <= 0) return; }
           else if(seedStockCount(cfg.t) <= 0) return;
-          if(cfg.sp) addSpStock(cfg.t, -1); else addSeedStock(cfg.t, -1);
+          if(cfg.sp){ if(ck) addSpKindStock(ck, -1); else addSpStock(cfg.t, -1); }
+          else addSeedStock(cfg.t, -1);
           var pl = makePlant(cfg.t, d.p.u);
-          if(cfg.sp) pl.sp = 1;
+          if(cfg.sp){ pl.sp = 1; if(ck) pl.spk = ck; }
           replants[d.idx] = pl;
           var key = cfg.t + (cfg.sp ? ':s' : '');
           total.replantedBy[key] = (total.replantedBy[key] || 0) + 1;

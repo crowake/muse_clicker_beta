@@ -72,7 +72,10 @@
     var gain = passiveHarvestGain(p.t);
     var subNote = passiveSubMult(p.t) > 1 ? ' × 品種改良の副接続 ' + passiveSubMult(p.t).toFixed(2) : '';
     if(p.sp){
-      addSpPassive(p.t, gain);
+      /* alpha.148: the fruit pays into the株's KIND pool
+         ('all'株 keep the legacy Δe pool) */
+      var hk = spKindKeyOf(p.t, p.spk);
+      if(hk) addSpKindPt(hk, gain); else addSpPassive(p.t, gain);
     }else{
       if(!state.passive || typeof state.passive !== 'object') state.passive = emptySeedStock();
       state.passive[p.t] = passivePt(p.t) + gain;
@@ -81,8 +84,14 @@
     var def = seedDef(p.t);
     lastGardenSig = null;
     if(p.sp){
-      say(def.fruitName + '（特化型）を収穫したわ。特化パッシブに +' + fmtPt(gain) + 'pt。' + def.short + 'の特化パッシブは累計 ' + fmtPt(spPassivePt(p.t)) + 'pt・' + spPassiveEffectText(p.t) + ' よ。');
-      toast(def.fruitName + '（特化型）を収穫 <b>特化パッシブ +' + fmtPt(gain) + 'pt</b>（累計 ' + fmtPt(spPassivePt(p.t)) + 'pt）', 'ntFruitHarvest');
+      var hk2 = spKindKeyOf(p.t, p.spk);
+      if(hk2){
+        say(def.fruitName + '（特化型・' + spKindDef(hk2).name + '）を収穫したわ。「' + spKindDef(hk2).name + '」に +' + fmtPt(gain) + 'pt、そのパッシブにも +' + fmtPt(gain * SPK.PASSIVE_SHARE) + 'pt。累計 ' + fmtPt(spKindPt(hk2)) + 'pt・' + spKindEffectText(hk2) + ' よ。');
+        toast(def.fruitName + '（特化型）を収穫 <b>' + spKindDef(hk2).name + ' +' + fmtPt(gain) + 'pt</b>（累計 ' + fmtPt(spKindPt(hk2)) + 'pt）', 'ntFruitHarvest');
+      }else{
+        say(def.fruitName + '（特化型）を収穫したわ。特化パッシブに +' + fmtPt(gain) + 'pt。' + def.short + 'の特化パッシブは累計 ' + fmtPt(spPassivePt(p.t)) + 'pt よ。');
+        toast(def.fruitName + '（特化型）を収穫 <b>特化パッシブ +' + fmtPt(gain) + 'pt</b>（累計 ' + fmtPt(spPassivePt(p.t)) + 'pt）', 'ntFruitHarvest');
+      }
     }else if(p.t === 'soil'){
       say(def.fruitName + 'を収穫したわ。' + def.short + 'の収穫パッシブに +' + fmtPt(gain) + 'pt。' + def.short + 'のパッシブは累計 ' + fmtPt(passivePt(p.t)) + 'pt・時間側の倍率 ×' + fmtPassiveMult('soil') + ' よ。');
       toast(def.fruitName + 'を収穫 <b>' + def.short + 'パッシブ +' + fmtPt(gain) + 'pt</b>（累計 ' + fmtPt(passivePt(p.t)) + 'pt）', 'ntFruitHarvest');
@@ -127,21 +136,32 @@
      ticks bank into the SPECIALIZED passive pool, and at the
      end of its life it returns its own specialized seed instead
      of base seeds. */
-  function plantSpecialSeed(typeId){
-    if(!state.fruit || !seedTypeKnown(typeId)) return;
+  /* alpha.148: the argument is a KIND key ('tsuru.tap', …) —
+     a specialized seed is a seed of one kind, and the株
+     carries it (pl.spk). A bare type id still works: it
+     resolves to the type's heir kind. 'all' has no kinds and
+     keeps the legacy per-type stock and pool. */
+  function plantSpecialSeed(kindKey){
+    if(!state.fruit) return;
+    var typeId = null, kk = null;
+    var kd = (typeof kindKey === 'string') ? spKindDef(kindKey) : null;
+    if(kd){ typeId = kd.type; kk = kd.key; }
+    else if(seedTypeKnown(kindKey)){ typeId = kindKey; kk = spKindKeyOf(typeId, null); }
+    else return;
     var now = Date.now();
     settleExpiredPlants(now, false);
     if(!state.fruit.plants) state.fruit.plants = [];
-    if(spStockCount(typeId) <= 0) return;
+    if(kk ? spKindStockCount(kk) <= 0 : spStockCount(typeId) <= 0) return;
     if(state.fruit.plants.length >= fruitSlots()) return;
-    addSpStock(typeId, -1);
+    if(kk) addSpKindStock(kk, -1); else addSpStock(typeId, -1);
     var pl = makePlant(typeId, now);
     pl.sp = 1;
+    if(kk) pl.spk = kk;
     state.fruit.plants.push(pl);
     state.fruit.clearedAt = 0;
-    var def = seedDef(typeId);
-    say(spSeedName(typeId) + 'を植えたわ。鳥たちが遠方で仕上げてきた種よ——まずは成熟の時間、静かに育つのを見守りましょ。');
-    toast(spSeedName(typeId) + 'を植えた <b>区画 ' + state.fruit.plants.length + ' / ' + fruitSlots() + '</b>（成熟まで ' + fmtTime(beeTimerDurationMs(maturationMs()) / 1000) + '・全体の寿命 ' + fmtTime((beeTimerDurationMs(maturationMs()) + productionDurationMs()) / 1000) + '）', 'ntFruitPlant');
+    var nm2 = kk ? spKindSeedName(kk) : spSeedName(typeId);
+    say(nm2 + 'を植えたわ。鳥たちが遠方で仕上げてきた種よ——まずは成熟の時間、静かに育つのを見守りましょ。');
+    toast(nm2 + 'を植えた <b>区画 ' + state.fruit.plants.length + ' / ' + fruitSlots() + '</b>（成熟まで ' + fmtTime(beeTimerDurationMs(maturationMs()) / 1000) + '・全体の寿命 ' + fmtTime((beeTimerDurationMs(maturationMs()) + productionDurationMs()) / 1000) + '）', 'ntFruitPlant');
     chime();
     renderFruit();
     refresh();
@@ -171,11 +191,13 @@
     layout.forEach(function(e){
       if(!e || !seedTypeKnown(e.t)){ skipped++; return; }
       if(e.sp){
-        if(spStockCount(e.t) <= 0){ skipped++; return; }
+        var lk = spKindKeyOf(e.t, e.spk);
+        if(lk ? spKindStockCount(lk) <= 0 : spStockCount(e.t) <= 0){ skipped++; return; }
         if(state.fruit.plants.length >= fruitSlots()){ skipped++; return; }
-        addSpStock(e.t, -1);
+        if(lk) addSpKindStock(lk, -1); else addSpStock(e.t, -1);
         var pl = makePlant(e.t, now);
         pl.sp = 1;
+        if(lk) pl.spk = lk;
         state.fruit.plants.push(pl);
       }else{
         if(seedStockCount(e.t) <= 0){ skipped++; return; }
@@ -248,11 +270,13 @@
       var cfg = replantCfgAt(i);
       if(!cfg || !cfg.on || !seedTypeKnown(cfg.t)) continue;
       var key = cfg.t + (cfg.sp ? ':s' : '');
-      if(cfg.sp){ if(spStockCount(cfg.t) <= 0){ missed[key] = (missed[key] || 0) + 1; continue; } }
+      var ak = cfg.sp ? spKindKeyOf(cfg.t, cfg.spk) : null;
+      if(cfg.sp){ if(ak ? spKindStockCount(ak) <= 0 : spStockCount(cfg.t) <= 0){ missed[key] = (missed[key] || 0) + 1; continue; } }
       else if(seedStockCount(cfg.t) <= 0){ missed[key] = (missed[key] || 0) + 1; continue; }
-      if(cfg.sp) addSpStock(cfg.t, -1); else addSeedStock(cfg.t, -1);
+      if(cfg.sp){ if(ak) addSpKindStock(ak, -1); else addSpStock(cfg.t, -1); }
+      else addSeedStock(cfg.t, -1);
       var pl = makePlant(cfg.t, now);
-      if(cfg.sp) pl.sp = 1;
+      if(cfg.sp){ pl.sp = 1; if(ak) pl.spk = ak; }
       state.fruit.plants.push(pl);
       plantedBy[key] = (plantedBy[key] || 0) + 1;
       planted++;
@@ -290,6 +314,16 @@
     var box = $('fruitBox');
     if(box) box.style.display = fruitUnlocked() ? '' : 'none';
     if(!fruitUnlocked()){ var orb0 = $('fruitOrb'); if(orb0) orb0.style.display = 'none'; var gm0 = $('gardenManage'); if(gm0) gm0.innerHTML = ''; return; }
+    /* alpha.158 （あけ決定 2026-12-05): the subtab rule — the
+       plot news lives under the 区画 subtab and clears when
+       that subtab is shown, not when the pane opens (the
+       pane-level 'fruit' key still clears at the pane
+       opening, through its registry clear point). Here, not
+       in applyFruitTab: renderGarden's signature guard can
+       skip a rebuild — and with it the apply call — on a
+       pane opening where nothing else moved, while this
+       pass runs on the main loop's cadence regardless. */
+    if(paneOpen('fruit') && fruitTabNow() === 'plots') clearNewsSubtab('fruit:plots');
     var status = $('fruitStatus'), hBtn = $('fruitHarvest'), pBtn = $('fruitPlant');
     if(!status) return;
     if(state.fruit && !state.fruit.nextAt) state.fruit.nextAt = Date.now() + beeTimerDurationMs(fruitCycleMs());
@@ -387,21 +421,40 @@
       b.addEventListener('click', function(){ closePlantModal(); plantSeed(def.id); });
       list.appendChild(b);
     });
-    /* specialized seeds are plantable from the same pick list */
+    /* specialized seeds are plantable from the same pick list —
+       alpha.148: one entry per KIND that holds stock ('all'
+       keeps its single legacy entry) */
     SEED_TYPES.forEach(function(def){
       if(!seedTypeVisible(def)) return;
-      var n = spStockCount(def.id);
-      if(n <= 0) return;
-      anyStock = true;
-      var b = document.createElement('button');
-      b.type = 'button'; b.className = 'plant-opt';
-      b.setAttribute('aria-label', spSeedName(def.id) + 'を空き区画に植える');
-      var sic = document.createElement('span'); sic.setAttribute('aria-hidden', 'true'); sic.innerHTML = spSvgOf(def);
-      var stx = document.createElement('span'); stx.textContent = spSeedName(def.id);
-      var cnt = document.createElement('span'); cnt.className = 'po-count'; cnt.textContent = '× ' + n;
-      b.appendChild(sic); b.appendChild(stx); b.appendChild(cnt);
-      b.addEventListener('click', function(){ closePlantModal(); plantSpecialSeed(def.id); });
-      list.appendChild(b);
+      if(def.id === 'all'){
+        var n0 = spStockCount('all');
+        if(n0 <= 0) return;
+        anyStock = true;
+        var b0 = document.createElement('button');
+        b0.type = 'button'; b0.className = 'plant-opt';
+        b0.setAttribute('aria-label', spSeedName('all') + 'を空き区画に植える');
+        var sic0 = document.createElement('span'); sic0.setAttribute('aria-hidden', 'true'); sic0.innerHTML = spSvgOf(def);
+        var stx0 = document.createElement('span'); stx0.textContent = spSeedName('all');
+        var cnt0 = document.createElement('span'); cnt0.className = 'po-count'; cnt0.textContent = '× ' + n0;
+        b0.appendChild(sic0); b0.appendChild(stx0); b0.appendChild(cnt0);
+        b0.addEventListener('click', function(){ closePlantModal(); plantSpecialSeed('all'); });
+        list.appendChild(b0);
+        return;
+      }
+      spKindsOfType(def.id).forEach(function(kd){
+        var n = spKindStockCount(kd.key);
+        if(n <= 0) return;
+        anyStock = true;
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'plant-opt';
+        b.setAttribute('aria-label', spKindSeedName(kd.key) + 'を空き区画に植える');
+        var sic = document.createElement('span'); sic.setAttribute('aria-hidden', 'true'); sic.innerHTML = spSvgOf(def);
+        var stx = document.createElement('span'); stx.textContent = spKindSeedName(kd.key);
+        var cnt = document.createElement('span'); cnt.className = 'po-count'; cnt.textContent = '× ' + n;
+        b.appendChild(sic); b.appendChild(stx); b.appendChild(cnt);
+        b.addEventListener('click', function(){ closePlantModal(); plantSpecialSeed(kd.key); });
+        list.appendChild(b);
+      });
     });
     $('plantModalEmpty').hidden = anyStock;
     list.style.display = anyStock ? '' : 'none';
@@ -450,6 +503,13 @@
       });
     }
     applyFruitTabSections();
+    /* alpha.158: the plots subtab's news settles here too —
+       applyFruitTab runs on every garden render that passes
+       the signature guard (and the tab is part of the
+       signature, so a tab switch always reaches this), while
+       renderFruit alone is only driven by plant ticks and
+       harvest actions. Same hook, two doors. */
+    if(paneOpen('fruit') && fruitTabNow() === 'plots' && typeof clearNewsSubtab === 'function') clearNewsSubtab('fruit:plots');
   }
   (function initFruitSubtabs(){
     var bar = $('fruitSubtabs');
@@ -474,15 +534,15 @@
     var alive = (state.fruit.plants || []).filter(function(p){ return p.u > now; });
     var groves = (state.bird && state.bird.groves ? state.bird.groves : []).filter(function(g){ return g.u > now; });
     var sig = seedStockTotal() + '|' + SEED_TYPE_IDS.map(function(id){ return seedStockCount(id); }).join(',') + '|' +
-      alive.map(function(p){ return p.t + (p.sp ? 's' : '') + ':' + Math.floor(p.m / 60000) + ':' + Math.floor(p.u / 60000) + ':' + Math.floor(p.r / 60000) + ':' + (p.f ? 1 : 0); }).join(',') + '|' +
+      alive.map(function(p){ return p.t + (p.sp ? 's' : '') + (p.spk || '') + ':' + Math.floor(p.m / 60000) + ':' + Math.floor(p.u / 60000) + ':' + Math.floor(p.r / 60000) + ':' + (p.f ? 1 : 0); }).join(',') + '|' +
       groves.map(function(g){ return g.t + Math.floor(g.u / 60000); }).join(',') + '|' + fruitSlots() + '|' + orchardG() + '|' + plantMult() + '|' + lastPlantReturnNote + '|' +
       SEED_TYPE_IDS.map(function(id){ return Math.floor(passivePt(id) * 10); }).join(',') + '|' +
-      SEED_TYPE_IDS.map(function(id){ return Math.floor(spPassivePt(id) * 10); }).join(',') + '|' +
-      (state.replantCfg || []).map(function(e){ return e ? (e.t || '-') + (e.sp ? 's' : '') + (e.on ? '1' : '0') : '.'; }).join(',') + '|' + replantEditIdx + '|' + lastAutoPlantNote + '|' + (state.primal && state.primal.m_replant ? 'R' : '') + '|' +
-      (birdUnlocked() ? 'B' : '') + (vineUnlocked() ? 'V' : '') + '|' +
+      SP_KIND_DEFS.map(function(kd){ return Math.floor(spKindPt(kd.key) * 10) + ':' + spKindStockCount(kd.key) + ':' + Math.floor(spKindPassivePt(kd.key) * 10); }).join(',') + '|' + Math.floor(spPassivePt('all') * 10) + '|' +
+      (state.replantCfg || []).map(function(e){ return e ? (e.t || '-') + (e.sp ? 's' : '') + (e.spk || '') + (e.on ? '1' : '0') : '.'; }).join(',') + '|' + replantEditIdx + '|' + lastAutoPlantNote + '|' + (state.primal && state.primal.m_replant ? 'R' : '') + '|' +
+      (birdUnlocked() ? 'B' : '') + (vineUnlocked() ? 'V' : '') + (typeof digUnlocked === 'function' && digUnlocked() ? 'D' : '') + '|' +
       SEED_TYPE_IDS.map(function(id){ return spStockCount(id); }).join(',') + '|' +
       SEED_TYPE_IDS.map(function(id){ return varietyLevel(id); }).join(',') + '|' +
-      (state.fruit.lastLayout || []).map(function(e){ return e.t + (e.sp ? 's' : ''); }).join(',') + '|' + (gardenReplantUnlocked() ? 'U' : '') + '|' +
+      (state.fruit.lastLayout || []).map(function(e){ return e.t + (e.sp ? 's' : '') + (e.spk || ''); }).join(',') + '|' + (gardenReplantUnlocked() ? 'U' : '') + '|' +
       Object.keys(gardenDetailOpen).filter(function(k){ return gardenDetailOpen[k]; }).sort().join(',') + '|tab:' + fruitTabNow();
     if(sig === lastGardenSig && box.children.length) return;
     lastGardenSig = sig;
@@ -548,36 +608,80 @@
       pBox.appendChild(row);
     });
     box.appendChild(pBox);
-    /* ---- specialized passives: the bird-phase pool beside the
-       base one, same lifetime rules, per-type unique effects
-       shown at their CURRENT effective values ---- */
+    /* ---- specialized kinds （特化の種類）: the 32-kind list --
+       alpha.148: the old per-type specialized rows become one
+       row per KIND, grouped by category — kind name, lifetime
+       pt and the current effect in the summary line; the
+       tap-opened detail carries the growth form and the kind's
+       own seed stock (the brief's 種リスト requirement: 種類・
+       効果・所持数を一望). 'all' keeps its single Δe row on
+       top — the exception pair has no kinds. 発掘's kinds show
+       only once the dig is unlocked and 蔦's only once the
+       vines are, the visibility their categories use. ---- */
     var spH = null, spIntro = null, spBox = null;
     if(typeof birdUnlocked === 'function' && birdUnlocked()){
       spH = document.createElement('h3');
-      spH.textContent = '特化パッシブ（種類別・生涯累計）';
+      spH.textContent = '特化の種類（32種・生涯累計）';
       box.appendChild(spH);
       spIntro = document.createElement('div');
       spIntro.className = 'grove-line';
-      spIntro.textContent = '特化型の株の実を収穫すると、その種類の特化パッシブに ' + PASSIVE_BASE_PT + 'pt × 果樹園倍率 × 品種改良の副接続 が積み上がるわ（生産中の特化株も1時間ごとに同じ単価を供給）。基本パッシブとは別枠で、効きは種類ごとに固有——全増加は生産指数への Δe、つるはタップ系、精霊はオフライン生産だけ、花は開花の供給側、蜂は採蜜、土は成熟時間、鳥は増殖の間隔、蔦は自前蓄積の速度に効くの。';
+      spIntro.textContent = '特化型の種は「種類」ごとに分かれているわ。特化型の株の実を収穫すると、その株の種類に ' + PASSIVE_BASE_PT + 'pt × 果樹園倍率 × 品種改良の副接続 が積み上がるの（生産中の特化株も1時間ごとに同じ単価を供給）。基本種がカテゴリ全体に広く薄く効くのに対して、特化の種類は1つの要素だけに深く効くわ。種類の作り分けと増殖は鳥の仕事で、植えるのは下の「種のストック」から。';
       box.appendChild(spIntro);
       spBox = document.createElement('div');
       spBox.className = 'seed-stock';
-      SEED_TYPES.forEach(function(def){
-        if(!seedTypeVisible(def)) return;
-        var pt = spPassivePt(def.id);
+      (function(){
+        var pt = spPassivePt('all');
         var row = document.createElement('div');
         row.className = 'seed-row' + (pt <= 0 ? ' empty' : '');
-        var ic = document.createElement('span'); ic.className = 'sic'; ic.setAttribute('aria-hidden', 'true'); ic.innerHTML = spSvgOf(def);
-        var body = document.createElement('div'); body.className = 'sbody';
+        var ic = document.createElement('span'); ic.className = 'sic'; ic.setAttribute('aria-hidden', 'true'); ic.innerHTML = spSvgOf(seedDef('all'));
+        var bd = document.createElement('div'); bd.className = 'sbody';
         var nm = document.createElement('div'); nm.className = 'sname';
-        nm.textContent = def.short + 'の特化パッシブ';
-        var cnt = document.createElement('span'); cnt.className = 'scount'; cnt.textContent = fmtPt(pt) + ' pt';
+        nm.textContent = '全増加の特化（生産指数 Δe）';
+        var cnt = document.createElement('span'); cnt.className = 'scount'; cnt.textContent = fmtPt(pt) + ' pt・Δe +' + spDeltaEPassive().toFixed(4);
         nm.appendChild(cnt);
-        var ds = document.createElement('div'); ds.className = 'sdesc';
-        ds.textContent = spPassiveEffectText(def.id);
-        body.appendChild(nm); body.appendChild(ds);
-        row.appendChild(ic); row.appendChild(body);
+        bd.appendChild(gardenDetailHead(nm, 'spk:all', '全増加の特化'));
+        if(gardenDetailIsOpen('spk:all')){
+          var ds = document.createElement('div'); ds.className = 'sdesc';
+          ds.textContent = '生産指数への加算 Δe（常時）。特化型の種の所持数 ×' + spStockCount('all') + '。全増加だけは種類に分かれないの——倍率が基本側、対数が特化側という対のままよ。';
+          bd.appendChild(ds);
+        }
+        row.appendChild(ic); row.appendChild(bd);
         spBox.appendChild(row);
+      })();
+      SP_KIND_TYPES.forEach(function(type){
+        if(type === 'dig' && !(typeof digUnlocked === 'function' && digUnlocked())) return;
+        if(type === 'tsuta' && !vineUnlocked()) return;
+        var tdef = type === 'dig' ? null : seedDef(type);
+        spKindsOfType(type).forEach(function(kd){
+          var pt = spKindPt(kd.key);
+          var row = document.createElement('div');
+          row.className = 'seed-row' + (pt <= 0 ? ' empty' : '');
+          var ic = document.createElement('span'); ic.className = 'sic'; ic.setAttribute('aria-hidden', 'true'); ic.innerHTML = tdef ? spSvgOf(tdef) : '⛏';
+          var bd = document.createElement('div'); bd.className = 'sbody';
+          var nm = document.createElement('div'); nm.className = 'sname';
+          nm.textContent = (tdef ? tdef.short : '発掘') + '・' + kd.name;
+          var cnt = document.createElement('span'); cnt.className = 'scount'; cnt.textContent = fmtPt(pt) + ' pt';
+          nm.appendChild(cnt);
+          bd.appendChild(gardenDetailHead(nm, 'spk:' + kd.key, kd.name));
+          var ds0 = document.createElement('div'); ds0.className = 'sdesc';
+          ds0.textContent = spKindEffectText(kd.key);
+          bd.appendChild(ds0);
+          /* alpha.155: the kind's passive line — its pool and
+             the effect it currently adds on the same dial (the
+             main line above already includes this term). */
+          var dsp = document.createElement('div'); dsp.className = 'sdesc';
+          dsp.textContent = 'パッシブ ' + fmtPt(spKindPassivePt(kd.key)) + ' pt：' + spKindPassiveEffectText(kd.key) + '（同じ種類を収穫するたび、その ' + Math.round(SPK.PASSIVE_SHARE * 100) + '% がこちらにも積み上がるわ）';
+          bd.appendChild(dsp);
+          if(gardenDetailIsOpen('spk:' + kd.key)){
+            var ds = document.createElement('div'); ds.className = 'sdesc';
+            ds.textContent = type === 'dig'
+              ? '成長形態：' + kd.form + '。発掘には種の実体がないから、この種類のプールへ供給する仕組みはまだないの（今は 0 のまま）。'
+              : '成長形態：' + kd.form + '。特化型の種の所持数 ×' + spKindStockCount(kd.key) + '（植えると、この種類に積み上がる特化株になるわ）。';
+            bd.appendChild(ds);
+          }
+          row.appendChild(ic); row.appendChild(bd);
+          spBox.appendChild(row);
+        });
       });
       box.appendChild(spBox);
     }
@@ -623,7 +727,7 @@
           rNm.textContent = '区画 ' + (i + 1);
           var rDs = document.createElement('div');
           rDs.className = 'sdesc';
-          rDs.textContent = (cfg && seedTypeKnown(cfg.t)) ? seedDef(cfg.t).name + (cfg.sp ? '（特化型）' : '') : '指定なし';
+          rDs.textContent = (cfg && seedTypeKnown(cfg.t)) ? (cfg.sp ? (spKindKeyOf(cfg.t, cfg.spk) ? spKindSeedName(spKindKeyOf(cfg.t, cfg.spk)) : spSeedName(cfg.t)) : seedDef(cfg.t).name) : '指定なし';
           rBody.appendChild(rNm); rBody.appendChild(rDs);
           var chBtn = document.createElement('button');
           chBtn.type = 'button';
@@ -637,20 +741,22 @@
           row.appendChild(chk); row.appendChild(rBody); row.appendChild(chBtn);
           rList.appendChild(row);
           if(replantEditIdx === i){
-            var mkPick = function(label, val, sp){
+            var mkPick = function(label, val, sp, spk){
               var b = document.createElement('button');
               b.type = 'button';
               b.textContent = label;
               var cur2 = replantCfgAt(i);
               if(val === null){ if(!(cur2 && seedTypeKnown(cur2.t))) b.className = 'active'; }
-              else if(cur2 && cur2.t === val && (cur2.sp ? 1 : 0) === sp) b.className = 'active';
+              else if(cur2 && cur2.t === val && (cur2.sp ? 1 : 0) === sp && (!sp || spKindKeyOf(cur2.t, cur2.spk) === (spk || spKindKeyOf(val, null)))) b.className = 'active';
               b.addEventListener('click', function(){
                 if(!Array.isArray(state.replantCfg)) state.replantCfg = defaultReplantCfg();
                 if(val === null){
                   state.replantCfg[i] = null;
                 }else{
                   var prev = replantCfgAt(i);
-                  state.replantCfg[i] = { t: val, sp: sp, on: prev ? !!prev.on : true };
+                  var nc = { t: val, sp: sp, on: prev ? !!prev.on : true };
+                  if(sp && spk) nc.spk = spk;
+                  state.replantCfg[i] = nc;
                 }
                 replantEditIdx = -1;
                 lastGardenSig = null;
@@ -669,12 +775,16 @@
             });
             rList.appendChild(pickRow);
             if(birdUnlocked()){
+              /* alpha.148: specialized picks are per KIND */
               var pickSpRow = document.createElement('div');
               pickSpRow.className = 'subtabs';
               pickSpRow.style.marginBottom = '0';
               SEED_TYPES.forEach(function(def){
                 if(!seedTypeVisible(def)) return;
-                pickSpRow.appendChild(mkPick('特化型の' + def.name, def.id, 1));
+                if(def.id === 'all'){ pickSpRow.appendChild(mkPick('特化型の' + def.name, def.id, 1, null)); return; }
+                spKindsOfType(def.id).forEach(function(kd){
+                  pickSpRow.appendChild(mkPick(spKindSeedName(kd.key), def.id, 1, kd.key));
+                });
               });
               rList.appendChild(pickSpRow);
             }
@@ -705,17 +815,23 @@
       var byKey = {}, keyOrder = [];
       layout.forEach(function(e){
         if(!e || !seedTypeKnown(e.t)) return;
-        var k = e.t + (e.sp ? ':s' : '');
-        if(!byKey[k]){ byKey[k] = { t: e.t, sp: e.sp ? 1 : 0, n: 0 }; keyOrder.push(k); }
+        var kk3 = e.sp ? spKindKeyOf(e.t, e.spk) : null;
+        var k = e.t + (e.sp ? ':s' + (kk3 || '') : '');
+        if(!byKey[k]){ byKey[k] = { t: e.t, sp: e.sp ? 1 : 0, spk: kk3, n: 0 }; keyOrder.push(k); }
         byKey[k].n++;
       });
       var freePlots = fruitSlots() - alive.length;
       var simStock = {}, simSp = {}, plantable = 0;
-      SEED_TYPE_IDS.forEach(function(id){ simStock[id] = seedStockCount(id); simSp[id] = spStockCount(id); });
+      SEED_TYPE_IDS.forEach(function(id){ simStock[id] = seedStockCount(id); });
+      SP_KIND_DEFS.forEach(function(kd){ simSp[kd.key] = spKindStockCount(kd.key); });
+      simSp['all'] = spStockCount('all');
       layout.forEach(function(e){
         if(!e || !seedTypeKnown(e.t)) return;
         if(freePlots <= 0) return;
-        if(e.sp){ if(simSp[e.t] <= 0) return; simSp[e.t]--; }
+        if(e.sp){
+          var sk = spKindKeyOf(e.t, e.spk) || 'all';
+          if(!(simSp[sk] > 0)) return; simSp[sk]--;
+        }
         else{ if(simStock[e.t] <= 0) return; simStock[e.t]--; }
         freePlots--; plantable++;
       });
@@ -724,7 +840,7 @@
       }else{
         var llParts = keyOrder.map(function(k){
           var g = byKey[k];
-          return seedDef(g.t).name + (g.sp ? '（特化型）' : '') + ' ×' + g.n;
+          return (g.sp ? (g.spk ? spKindSeedName(g.spk) : spSeedName(g.t)) : seedDef(g.t).name) + ' ×' + g.n;
         }).join('・');
         llLine.textContent = '前回の構成：' + llParts + '——転輪のときに覚えた植え付けよ。種の在庫の範囲で、一括で植え直せるわ（寿命を終えた株を自動で植え直す「自動植え直し」とは別の、手で押す植え継ぎよ）。';
       }
@@ -785,41 +901,66 @@
       row.appendChild(ic); row.appendChild(body); row.appendChild(btn);
       stockBox.appendChild(row);
     });
-    /* specialized （特化型） seed stock: one row per type, planted
-       through plantSpecialSeed into the same plots */
+    /* specialized （特化型） seed stock: 'all' keeps its single
+       row; the element types show one row PER KIND that holds
+       stock (alpha.148), planted through plantSpecialSeed into
+       the same plots */
     SEED_TYPES.forEach(function(def){
       if(!seedTypeVisible(def)) return;
-      var n = spStockCount(def.id);
+      if(def.id !== 'all') return;
+      var n = spStockCount('all');
       if(n <= 0) return;
       var row = document.createElement('div');
-      row.className = 'seed-row' + (n <= 0 ? ' empty' : '');
+      row.className = 'seed-row';
       var ic = document.createElement('span'); ic.className = 'sic'; ic.setAttribute('aria-hidden', 'true'); ic.innerHTML = spSvgOf(def);
       var body = document.createElement('div'); body.className = 'sbody';
       var nm = document.createElement('div'); nm.className = 'sname';
-      nm.textContent = spSeedName(def.id);
-      /* alpha.116: the summary line carries the specialized
-         effect's current value (per-plant bonus, or the planted
-         Δe for 'all'); the long description moves into the
-         tap-opened detail below. */
+      nm.textContent = spSeedName('all');
       var cnt = document.createElement('span'); cnt.className = 'scount';
-      cnt.textContent = def.id === 'all'
-        ? '× ' + n + '・Δe 植株分 +' + spDeltaEPlants().toFixed(4)
-        : '× ' + n + '・特化ボーナス +' + spBonusOf(def.id).toFixed(2) + '／株';
+      cnt.textContent = '× ' + n + '・Δe 植株分 +' + spDeltaEPlants().toFixed(4);
       nm.appendChild(cnt);
-      body.appendChild(gardenDetailHead(nm, 'stocksp:' + def.id, spSeedName(def.id)));
-      if(gardenDetailIsOpen('stocksp:' + def.id)){
+      body.appendChild(gardenDetailHead(nm, 'stocksp:all', spSeedName('all')));
+      if(gardenDetailIsOpen('stocksp:all')){
         var ds = document.createElement('div'); ds.className = 'sdesc';
-        ds.textContent = def.id === 'all'
-          ? '鳥たちが仕上げてきた特化型。植えると生産指数の源泉になるわ（Δe ＝ 0.0018×ln(1＋品種Lv) × 株数/(株数＋2)・今の植株分 +' + spDeltaEPlants().toFixed(4) + '）。実りを終えると特化型の種が戻ってくるわ。'
-          : '鳥たちが仕上げてきた特化型。植えると ' + def.target + ' へ特化ボーナス +' + spBonusOf(def.id).toFixed(2) + '／株（ルーツの品種Lvで伸びる）で効くわ。実りを終えると特化型の種が戻ってくるわ。';
+        ds.textContent = '鳥たちが仕上げてきた特化型。植えると生産指数の源泉になるわ（Δe ＝ 0.0018×ln(1＋品種Lv) × 株数/(株数＋2)・今の植株分 +' + spDeltaEPlants().toFixed(4) + '）。実りを終えると特化型の種が戻ってくるわ。';
         body.appendChild(ds);
       }
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = full ? '区画が満杯' : '植える';
       btn.disabled = n <= 0 || full;
-      btn.setAttribute('aria-label', spSeedName(def.id) + 'を空き区画に植える');
-      btn.addEventListener('click', function(){ plantSpecialSeed(def.id); });
+      btn.setAttribute('aria-label', spSeedName('all') + 'を空き区画に植える');
+      btn.addEventListener('click', function(){ plantSpecialSeed('all'); });
+      row.appendChild(ic); row.appendChild(body); row.appendChild(btn);
+      stockBox.appendChild(row);
+    });
+    SP_KIND_DEFS.forEach(function(kd){
+      if(kd.type === 'dig') return;
+      var def = seedDef(kd.type);
+      if(!seedTypeVisible(def)) return;
+      var n = spKindStockCount(kd.key);
+      if(n <= 0) return;
+      var row = document.createElement('div');
+      row.className = 'seed-row';
+      var ic = document.createElement('span'); ic.className = 'sic'; ic.setAttribute('aria-hidden', 'true'); ic.innerHTML = spSvgOf(def);
+      var body = document.createElement('div'); body.className = 'sbody';
+      var nm = document.createElement('div'); nm.className = 'sname';
+      nm.textContent = spKindSeedName(kd.key);
+      var cnt = document.createElement('span'); cnt.className = 'scount';
+      cnt.textContent = '× ' + n + '・特化ボーナス +' + spBonusOf(kd.type).toFixed(2) + '／株';
+      nm.appendChild(cnt);
+      body.appendChild(gardenDetailHead(nm, 'stocksp:' + kd.key, spKindSeedName(kd.key)));
+      if(gardenDetailIsOpen('stocksp:' + kd.key)){
+        var ds = document.createElement('div'); ds.className = 'sdesc';
+        ds.textContent = '鳥たちが仕上げてきた特化型。植えると ' + def.target + ' へ特化ボーナス +' + spBonusOf(kd.type).toFixed(2) + '／株（ルーツの品種Lvで伸びる）で効き、実と時間供給は「' + kd.name + '」の種類に積み上がるわ。実りを終えると同じ種類の特化型の種が戻ってくるわ。';
+        body.appendChild(ds);
+      }
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = full ? '区画が満杯' : '植える';
+      btn.disabled = n <= 0 || full;
+      btn.setAttribute('aria-label', spKindSeedName(kd.key) + 'を空き区画に植える');
+      btn.addEventListener('click', function(){ plantSpecialSeed(kd.key); });
       row.appendChild(ic); row.appendChild(body); row.appendChild(btn);
       stockBox.appendChild(row);
     });
@@ -834,7 +975,7 @@
       var cell = document.createElement('div');
       cell.className = 'plot-cell';
       var pic = document.createElement('span'); pic.setAttribute('aria-hidden', 'true'); pic.innerHTML = p.sp ? spSvgOf(def) : def.svg;
-      var nm = document.createElement('div'); nm.className = 'pname'; nm.textContent = def.fruitName + (p.sp ? '（特化）' : '');
+      var nm = document.createElement('div'); nm.className = 'pname'; nm.textContent = def.fruitName + (p.sp ? '（特化' + (spKindKeyOf(p.t, p.spk) ? '・' + spKindDef(spKindKeyOf(p.t, p.spk)).name : '') + '）' : '');
       var inf = document.createElement('div'); inf.className = 'pinfo';
       if(p.sp){
         if(now < p.m){

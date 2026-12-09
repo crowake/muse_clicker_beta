@@ -15,6 +15,8 @@
     $('vineDensityNormal').classList.toggle('active', state.settings.vineDensity !== 'low' && state.settings.vineDensity !== 'none');
     $('vineDensityLow').classList.toggle('active', state.settings.vineDensity === 'low');
     $('vineDensityNone').classList.toggle('active', state.settings.vineDensity === 'none');
+    $('guideChipOn').classList.toggle('active', state.settings.guideChip !== false);
+    $('guideChipOff').classList.toggle('active', state.settings.guideChip === false);
     $('offlineOn').classList.toggle('active', state.settings.offlineEnabled !== false);
     $('offlineOff').classList.toggle('active', state.settings.offlineEnabled === false);
     $('chainConfirmOn').classList.toggle('active', state.settings.chainConfirm !== false);
@@ -44,7 +46,47 @@
     $('toastDrawerMuteOff').classList.toggle('active', state.settings.toastDrawerMute !== true);
     var ni = $('nameInput');
     if(ni && document.activeElement !== ni) ni.value = playerName();
+    applySettingsTab();
   }
+  /* alpha.158: the settings page's subtabs （ゲームプレイ /
+     描画・音 / 通知）, in the PANEL_SUBTABS panes' mould — a
+     bar (settingsSubtabs in the settings card), the persisted
+     settings key settingsTab (schema in 06-state) and this
+     apply function, owned by the settings page's own code.
+     The page is a tab page, not a drawer pane, so the bar
+     stays inside the card instead of relocating to the
+     subtaskbar. The selection only flips which section
+     wrapper is shown; every control keeps its own listener,
+     its own settings key and its own behaviour. */
+  function settingsTabNow(){
+    var t = state.settings.settingsTab;
+    return (t === 'view' || t === 'notify') ? t : 'play';
+  }
+  function applySettingsTab(){
+    var t = settingsTabNow();
+    var secs = { play: $('settingsSecPlay'), view: $('settingsSecView'), notify: $('settingsSecNotify') };
+    Object.keys(secs).forEach(function(k){
+      if(secs[k]) secs[k].style.display = (t === k) ? '' : 'none';
+    });
+    var bar = $('settingsSubtabs');
+    if(bar) bar.querySelectorAll('button[data-settab]').forEach(function(b){
+      var on = b.getAttribute('data-settab') === t;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  (function initSettingsSubtabs(){
+    var bar = $('settingsSubtabs');
+    if(!bar) return;
+    bar.querySelectorAll('button[data-settab]').forEach(function(b){
+      b.addEventListener('click', function(){
+        var v = b.getAttribute('data-settab');
+        setSetting('settingsTab', (v === 'view' || v === 'notify') ? v : 'play');
+        applySettingsTab();
+        saveGame(true);
+      });
+    });
+  })();
   $('notationJa').addEventListener('click', function(){ setSetting('notation', 'ja'); renderSettings(); refresh(); saveGame(true); });
   $('notationSci').addEventListener('click', function(){ setSetting('notation', 'sci'); renderSettings(); refresh(); saveGame(true); });
   $('notationTrion').addEventListener('click', function(){ setSetting('notation', 'trion'); renderSettings(); refresh(); saveGame(true); });
@@ -68,6 +110,13 @@
   $('vineDensityNormal').addEventListener('click', function(){ setSetting('vineDensity', 'normal'); renderSettings(); if(typeof applyVineDensity === 'function') applyVineDensity(); saveGame(true); });
   $('vineDensityLow').addEventListener('click', function(){ setSetting('vineDensity', 'low'); renderSettings(); if(typeof applyVineDensity === 'function') applyVineDensity(); saveGame(true); });
   $('vineDensityNone').addEventListener('click', function(){ setSetting('vineDensity', 'none'); renderSettings(); if(typeof applyVineDensity === 'function') applyVineDensity(); saveGame(true); });
+  /* alpha.179: the next-goal guide chip's on/off — display
+     only, in the density rows' mould: the chip appears or
+     vanishes at once, and nothing about the guide's stage
+     machine (which is derived from state on every render)
+     is stored or reset by the switch. */
+  $('guideChipOn').addEventListener('click', function(){ setSetting('guideChip', true); renderSettings(); renderGuideChip(); saveGame(true); });
+  $('guideChipOff').addEventListener('click', function(){ setSetting('guideChip', false); renderSettings(); renderGuideChip(); saveGame(true); });
   $('offlineOn').addEventListener('click', function(){ setSetting('offlineEnabled', true); renderSettings(); saveGame(true); });
   $('offlineOff').addEventListener('click', function(){ setSetting('offlineEnabled', false); renderSettings(); saveGame(true); });
   $('chainConfirmOn').addEventListener('click', function(){ setSetting('chainConfirm', true); renderSettings(); saveGame(true); });

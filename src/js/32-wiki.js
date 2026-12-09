@@ -4,13 +4,12 @@
      moment the tab opens — UPGRADES, ONCE, MILESTONES, ACHS, TREE,
      CEILTREE, MTREE — so the wiki can never drift from the game:
      rebalance a definition and the list (and the CSV exports, which
-     are built from the same rows) follow on the next open. The
-     growth curve is the base scenario only: all nine regular
-     upgrades levelled together, milestone doublings included, no
-     one-time blessings / trees / achievements / production exponent
-     — with the player's current position plotted on top from the
-     live perSecond(), so the gap between the curve and the dot is
-     exactly what those other systems add. */
+     are built from the same rows) follow on the next open.
+     alpha.173: the growth-curve card (base scenario only: all nine
+     regular upgrades levelled together) was removed by あけ's
+     decision — its endpoint (all upgrades Lv.1000: cumulative cost
+     e326) had drifted far outside the designed e250 frame, so the
+     chart no longer carried information worth its place. */
   var wikiOwnedOnly = false;
   var ACH_CAT_BY_ID = {};
   ACH_CATS.forEach(function(c){ ACH_CAT_BY_ID[c.id] = c; });
@@ -34,22 +33,49 @@
       + (desc ? '<div class="wdesc">' + wEsc(desc) + '</div>' : '')
       + '</div></div>';
   }
-  function wSection(title, count, note, rowsHtml){
-    return '<div class="wiki-sec"><h3>' + wEsc(title) + '<span class="wcnt">' + count + '</span></h3>'
-      + (note ? '<p class="note">' + wEsc(note) + '</p>' : '') + rowsHtml + '</div>';
+  /* alpha.157: wiki sections fold per category. The fold state
+     is a view-only variable (never saved), keyed by section;
+     achievement sections start CLOSED (the catalog is long and
+     the blessings now live with their own sections), everything
+     else starts open. While a search / owned-only filter is
+     active, applyWikiFilter forces sections open so matches are
+     never hidden inside a fold. */
+  var wikiClosed = {};
+  function wikiSectionClosed(key){
+    if(key in wikiClosed) return !!wikiClosed[key];
+    return key.indexOf('ach-') === 0;
+  }
+  function wSection(title, count, note, rowsHtml, key){
+    key = key || title;
+    var closed = wikiSectionClosed(key);
+    return '<div class="wiki-sec' + (closed ? ' wclosed' : '') + '" data-wkey="' + wEsc(key) + '"><h3><button type="button" class="wiki-fold" data-wkey="' + wEsc(key) + '" aria-expanded="' + (closed ? 'false' : 'true') + '">' + (closed ? '▶' : '▼') + '</button>' + wEsc(title) + '<span class="wcnt">' + count + '</span></h3>'
+      + '<div class="wiki-rows"' + (closed ? ' style="display:none"' : '') + '>' + (note ? '<p class="note">' + wEsc(note) + '</p>' : '') + rowsHtml + '</div></div>';
   }
   function achNeedText(a){
     if(a.cat === 'dew') return '条件：累計生産が 10^' + a.threshold + ' しずくに到達';
+    /* alpha.184: the journey-map ladder shares the reach
+       category but reads the cumulative total, not the run. */
+    if(a.id.indexOf('navreach_t') === 0) return '条件：累計生産が e' + a.threshold + ' に到達';
     if(a.cat === 'reach') return '条件：周回の生産が e' + a.threshold + ' に到達';
     if(a.decMetric) return '条件：' + a.threshold.toFixed(2) + ' ' + a.unit;
     return '条件：' + fmt(a.threshold) + ' ' + a.unit;
   }
   function achBonusText(a){
     var parts = [];
+    /* alpha.157: the two parts are independent now — a merged
+       primal rung pays BOTH its log bonus and the absorbed
+       cap +2%, and the old else-if silently dropped the pct
+       half (it would have misreported every overlapping rung) */
     if(a.logBonus) parts.push('全生産の対数 +' + a.logBonus + '（全生産 ×10）');
-    else if(a.bonus && a.bonus.pct) parts.push((BONUS_LABEL[a.bonus.type] || a.bonus.type) + ' +' + a.bonus.pct + '%');
+    if(a.bonus && a.bonus.pct) parts.push((BONUS_LABEL[a.bonus.type] || a.bonus.type) + ' +' + a.bonus.pct + '%');
     if(a.reward) parts.push(a.reward);
     return parts.join(' ・ ');
+  }
+  function achWikiRow(a){
+    var meta = achNeedText(a);
+    var bt = achBonusText(a);
+    if(bt) meta += ' ・ ' + bt;
+    return wRow(a.name, meta, '', !!state.ach[a.id], state.ach[a.id] ? '達成' : '未達成');
   }
   function treeRowsFlat(){
     var seen = {}, out = [];
@@ -66,29 +92,40 @@
       var meta = '素価格 ' + fmt(u.base) + ' しずく ・ 価格倍率 ×' + u.growth + '／Lv ・ ' + cap + (u.late ? ' ・ 根の力「大樹の根源」で解放' : '');
       return wRow(u.name, meta, u.desc, (state.lv[u.id] || 0) > 0, '現在 Lv.' + (state.lv[u.id] || 0));
     }).join(''));
-    /* 一度きりの恵み */
+    /* 一度きりの恵み (alpha.157: the 一度きり achievement
+       ladder lives in this section now — 恵みを図鑑側へ寄せる.
+       The bonuses themselves are untouched; only the catalog
+       grouping moves, and the standalone 実績―恵み section is
+       no longer emitted.) */
     var onceSorted = ONCE.slice().sort(function(a, b){ return onceLogOf(a) - onceLogOf(b); });
-    html += wSection('一度きりの恵み', ONCE.length + ' 種', '周回ごとに一度だけ受けられる加護。価格は素価格（恵みの割引前）。', onceSorted.map(function(def){
+    var onceAchRows = ACHS.filter(function(a){ return a.cat === 'once'; });
+    html += wSection('一度きりの恵み', ONCE.length + ' 種 ＋ 実績 ' + onceAchRows.length + ' 件', '周回ごとに一度だけ受けられる加護。価格は素価格（恵みの割引前）。後半は「一度きり」の実績——恵みを受けるたびに進む。', onceSorted.map(function(def){
       var price = def.costLog != null ? ('10^' + def.costLog) : fmt(def.cost);
       return wRow(def.name, '価格 ' + price + ' しずく ・ ' + fxText(def), def.desc, !!state.once[def.id], state.once[def.id] ? '受けた' : '未入手');
-    }).join(''));
-    /* 節目の恵み */
-    html += wSection('節目の恵み', MILESTONES.length + ' 種', '通常強化が節目のレベルに達すると現れる恵み。価格は到達レベルの素価格 ×10。', MILESTONES.map(function(def){
+    }).join('') + onceAchRows.map(achWikiRow).join(''), 'bless-once');
+    /* 節目の恵み (alpha.157: same move for the 節目 ladder) */
+    var msAchRows = ACHS.filter(function(a){ return a.cat === 'milestone'; });
+    html += wSection('節目の恵み', MILESTONES.length + ' 種 ＋ 実績 ' + msAchRows.length + ' 件', '通常強化が節目のレベルに達すると現れる恵み。価格は到達レベルの素価格 ×10。後半は「節目」の実績。', MILESTONES.map(function(def){
       var u = UPG_BY_ID[def.upg];
       var owned = !!(state.ms && state.ms[def.id]);
       var reached = (state.lv[def.upg] || 0) >= def.need;
       var meta = '対象：' + u.name + ' Lv.' + def.need + ' 到達 ・ 価格 約' + sciOfLog(msLogOf(def)) + ' しずく ・ 効果：' + u.name + 'の生産 ×' + def.mult;
       return wRow(def.name, meta, msDesc(def), owned, owned ? '受けた' : (reached ? '到達済み・未入手' : '未到達'));
-    }).join(''));
+    }).join('') + msAchRows.map(achWikiRow).join(''), 'bless-ms');
     /* 実績（カテゴリ別） */
     ACH_CATS.forEach(function(cat){
+      /* alpha.157: 恵み / 節目 are catalogued with their
+         blessing sections above, not as standalone sections */
+      if(cat.id === 'once' || cat.id === 'milestone') return;
       var rows = ACHS.filter(function(a){ return a.cat === cat.id; });
-      html += wSection('実績 ― ' + cat.label, rows.length + ' 種', 'ボーナスはカテゴリ共通：' + (cat.logBonus ? '全生産の対数 +' + cat.logBonus + '（1段ごと）' : (BONUS_LABEL[cat.bonus.type] || cat.bonus.type) + ' +' + cat.bonus.pct + '%（1段ごと）') + '。実績は自然転輪しても消えない。', rows.map(function(a){
-        var meta = achNeedText(a);
-        var bt = achBonusText(a);
-        if(bt) meta += ' ・ ' + bt;
-        return wRow(a.name, meta, '', !!state.ach[a.id], state.ach[a.id] ? '達成' : '未達成');
-      }).join(''));
+      /* alpha.157: ladder categories (and primal, whose rungs
+         now vary) have no single category-wide bonus — the
+         note says so instead of reading a bonus that is not
+         there */
+      var note = (cat.ladders || cat.stepBonus)
+        ? 'ボーナスは段ごとに異なる（各行の表示どおり）。実績は自然転輪しても消えない。'
+        : 'ボーナスはカテゴリ共通：' + (cat.logBonus ? '全生産の対数 +' + cat.logBonus + '（1段ごと）' : (BONUS_LABEL[cat.bonus.type] || cat.bonus.type) + ' +' + cat.bonus.pct + '%（1段ごと）') + '。実績は自然転輪しても消えない。';
+      html += wSection('実績 ― ' + cat.label, rows.length + ' 種', note, rows.map(achWikiRow).join(''), 'ach-' + cat.id);
     });
     /* 根の力 */
     var flat = treeRowsFlat();
@@ -118,13 +155,13 @@
     }
     host.innerHTML = named(html);
     applyWikiFilter();
-    renderGrowthChart();
     renderPriceChart();
     renderTreeChart();
   }
   function applyWikiFilter(){
     var input = $('wikiSearch');
     var q = input ? input.value.trim() : '';
+    var filtering = !!q || wikiOwnedOnly;
     document.querySelectorAll('#wikiBody .wrow').forEach(function(r){
       var okQ = !q || r.textContent.indexOf(q) !== -1;
       var okO = !wikiOwnedOnly || r.getAttribute('data-owned') === '1';
@@ -134,95 +171,15 @@
       var any = false;
       sec.querySelectorAll('.wrow').forEach(function(r){ if(r.style.display !== 'none') any = true; });
       sec.style.display = any ? '' : 'none';
-    });
-  }
-  /* ---- growth curve: base scenario, computed in log space ---- */
-  var WIKI_LEVELS = [1, 2, 3, 5, 7, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200, 300, 400, 500, 750, 1000];
-  function wikiMsMultAt(upgId, L){
-    var m = 1;
-    MS_TABLE.forEach(function(t){
-      if(t.upg !== upgId) return;
-      t.steps.forEach(function(s){ if(L >= s[0]) m *= 2; });
-    });
-    return m;
-  }
-  function wikiGrowthPoints(){
-    return WIKI_LEVELS.map(function(L){
-      var logs = [];
-      UPGRADES.forEach(function(u){
-        var n = Math.min(L, u.max || Infinity);
-        if(n <= 0) return;
-        logs.push(Math.log10(u.base) + n * Math.log10(u.growth) - Math.log10(u.growth - 1) + Math.log10(1 - Math.pow(u.growth, -n)));
-      });
-      var mx = Math.max.apply(null, logs), sum = 0;
-      logs.forEach(function(x){ sum += Math.pow(10, x - mx); });
-      var lv = function(id){ return Math.min(L, UPG_BY_ID[id].max || Infinity); };
-      var base = lv('spirit') * wikiMsMultAt('spirit', lv('spirit')) + lv('starspirit') * 8 * wikiMsMultAt('starspirit', lv('starspirit'));
-      var psLog = -Infinity;
-      if(base > 0){
-        var pct = 1 + lv('roots') * 0.25 * wikiMsMultAt('roots', lv('roots')) + lv('mycelium') * 0.12 * wikiMsMultAt('mycelium', lv('mycelium'));
-        var all = (1 + lv('crystal') * 0.20 * wikiMsMultAt('crystal', lv('crystal'))) * (1 + lv('sunres') * 0.15 * wikiMsMultAt('sunres', lv('sunres')));
-        psLog = Math.log10(base) + Math.log10(pct) + Math.log10(all);
+      /* alpha.157: while filtering, a section with a visible
+         match is forced open (a match must never hide inside
+         a fold); with no filter active the fold state rules */
+      var wrap = sec.querySelector('.wiki-rows');
+      if(wrap){
+        var key = sec.getAttribute('data-wkey');
+        wrap.style.display = (filtering && any) ? '' : (wikiSectionClosed(key) ? 'none' : '');
       }
-      return { L: L, costLog: mx + Math.log10(sum), psLog: psLog };
-    }).filter(function(p){ return isFinite(p.psLog); });
-  }
-  /* alpha.125: hard ceiling for the growth chart's axes, in log10
-     units. bnLog10 itself has no ceiling (the BN exponent is a raw
-     double), so an axis that simply follows the player's position
-     lets the grid loops below mint one line per 50 log without
-     bound: past log10 ~2.5e8 the SVG string hit the engine's
-     length limit and opening the wiki threw (RangeError), taking
-     all three charts with it. With this cap the loop counts are
-     derivable constants (<= cap/50 + 1 per axis), and a position
-     beyond the cap is pinned to the edge — the exact values stay
-     in the dot label and in the caption. The cap sits far above
-     the designed range (the pre-breakthrough ceiling is log10
-     ~308; the base curve itself ends at costLog 326.5), so inside
-     the normal range the rendering is unchanged. */
-  var WIKI_AXIS_LOG_CAP = 1000;
-  function renderGrowthChart(){
-    var host = $('growthChart');
-    if(!host) return;
-    var pts = wikiGrowthPoints();
-    var curX = bnLog10(state.stats.totalDew); if(curX === -Infinity) curX = 0;
-    var curY = bnLog10(perSecond()); if(curY === -Infinity) curY = 0;
-    var Wd = 660, Ht = 380, pl = 48, pr = 16, pTop = 18, pb = 36;
-    var xMax = Math.min(WIKI_AXIS_LOG_CAP, Math.max(60, Math.ceil((Math.max(pts[pts.length - 1].costLog, curX) + 10) / 50) * 50));
-    var yStep = 50;
-    var yMax = Math.min(WIKI_AXIS_LOG_CAP, Math.max(20, Math.ceil((Math.max(pts[pts.length - 1].psLog, curY) + 5) / yStep) * yStep));
-    if(yMax <= 100) yStep = 20;
-    var X = function(v){ return pl + (v / xMax) * (Wd - pl - pr); };
-    var Y = function(v){ return Ht - pb - (v / yMax) * (Ht - pTop - pb); };
-    var s = '<svg class="wiki-chart" viewBox="0 0 ' + Wd + ' ' + Ht + '" role="img" aria-label="雫の成長曲線：横軸は累計投資しずくの桁、縦軸は毎秒生産の桁">';
-    for(var gx = 0; gx <= xMax; gx += 50){
-      s += '<line class="grid" x1="' + X(gx) + '" y1="' + pTop + '" x2="' + X(gx) + '" y2="' + (Ht - pb) + '"/>';
-      s += '<text class="axis" x="' + X(gx) + '" y="' + (Ht - pb + 18) + '" text-anchor="middle">e' + gx + '</text>';
-    }
-    for(var gy = 0; gy <= yMax; gy += yStep){
-      s += '<line class="grid" x1="' + pl + '" y1="' + Y(gy) + '" x2="' + (Wd - pr) + '" y2="' + Y(gy) + '"/>';
-      s += '<text class="axis" x="' + (pl - 6) + '" y="' + (Y(gy) + 4) + '" text-anchor="end">e' + gy + '</text>';
-    }
-    s += '<text class="axis" x="' + ((pl + Wd - pr) / 2) + '" y="' + (Ht - 4) + '" text-anchor="middle">累計投資しずく（桁）</text>';
-    s += '<text class="axis" x="14" y="' + ((pTop + Ht - pb) / 2) + '" text-anchor="middle" transform="rotate(-90 14 ' + ((pTop + Ht - pb) / 2) + ')">毎秒生産（桁）</text>';
-    var d = pts.map(function(p, i){ return (i ? 'L' : 'M') + X(p.costLog).toFixed(1) + ' ' + Y(p.psLog).toFixed(1); }).join(' ');
-    s += '<path class="curve" d="' + d + '"/>';
-    pts.forEach(function(p){
-      if([10, 50, 200, 1000].indexOf(p.L) === -1) return;
-      s += '<circle cx="' + X(p.costLog) + '" cy="' + Y(p.psLog) + '" r="3" fill="var(--emerald)"/>';
-      s += '<text class="ptlab" x="' + (X(p.costLog) + 6) + '" y="' + (Y(p.psLog) - 6) + '">全強化 Lv.' + p.L + '</text>';
     });
-    /* alpha.125: a position past the axis cap is pinned to the
-       edge; the label still prints the exact values. */
-    var dotX = Math.min(curX, xMax), dotY = Math.min(curY, yMax);
-    s += '<circle class="cdot" cx="' + X(dotX) + '" cy="' + Y(dotY) + '" r="6"/>';
-    var labX = Math.min(X(dotX) + 10, Wd - 130), labAnchor = 'start';
-    s += '<text class="clab" x="' + labX + '" y="' + Math.max(Y(dotY) - 10, 14) + '" text-anchor="' + labAnchor + '">今の' + playerName() + '（e' + curX.toFixed(1) + ' ／ 毎秒 e' + curY.toFixed(1) + '）</text>';
-    s += '</svg>';
-    host.innerHTML = s;
-    var cap = $('growthCaption');
-    if(cap) cap.textContent = '今の' + playerName() + '：生涯の累計生産 ' + sciOfLog(curX) + ' しずく ・ 現在の毎秒生産 ' + fmt(perSecond()) + ' しずく。素の曲線の到達点（全強化 Lv.1000 そろい）は累計投資 約' + sciOfLog(pts[pts.length - 1].costLog) + ' しずくで毎秒 約' + sciOfLog(pts[pts.length - 1].psLog) + ' しずく——その先は恵み・ツリー・実績・生産指数が運ぶ領域よ。'
-      + ((curX > xMax || curY > yMax) ? '今の' + playerName() + 'の位置はこの図の軸の範囲を超えているため、ドットは端に寄せて描いているわ。' : '');
   }
   /* ---- blessing price curve: price digit (log10) in price order ---- */
   function renderPriceChart(){
@@ -303,6 +260,22 @@
   (function initWiki(){
     var search = $('wikiSearch');
     if(search) search.addEventListener('input', applyWikiFilter);
+    /* alpha.157: the per-section fold toggle (delegated — the
+       wiki body is rebuilt on every open) */
+    var wbody = $('wikiBody');
+    if(wbody) wbody.addEventListener('click', function(e){
+      var btn = e.target && e.target.closest ? e.target.closest('.wiki-fold') : null;
+      if(!btn) return;
+      var key = btn.getAttribute('data-wkey');
+      wikiClosed[key] = !wikiSectionClosed(key);
+      var sec = btn.closest('.wiki-sec');
+      if(sec){
+        sec.classList.toggle('wclosed', wikiClosed[key]);
+        btn.textContent = wikiClosed[key] ? '▶' : '▼';
+        btn.setAttribute('aria-expanded', wikiClosed[key] ? 'false' : 'true');
+      }
+      applyWikiFilter();
+    });
     var bAll = $('wikiShowAll'), bOwn = $('wikiShowOwned');
     if(bAll) bAll.addEventListener('click', function(){ wikiOwnedOnly = false; bAll.classList.add('active'); if(bOwn) bOwn.classList.remove('active'); applyWikiFilter(); });
     if(bOwn) bOwn.addEventListener('click', function(){ wikiOwnedOnly = true; bOwn.classList.add('active'); if(bAll) bAll.classList.remove('active'); applyWikiFilter(); });

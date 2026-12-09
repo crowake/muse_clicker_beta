@@ -14,6 +14,14 @@
   .bubble::after{content:"";position:absolute;left:50%;top:-9px;width:16px;height:16px;background:var(--bubble);border-left:1px solid var(--card-line);border-top:1px solid var(--card-line);transform:translateX(-50%) rotate(45deg);}
   .bubble .who{font-family:"Kaisei Decol",serif;color:var(--emerald-deep);font-weight:700;margin-right:8px;white-space:nowrap;align-self:flex-start;padding-top:2px;flex:0 0 auto;}
   .bubble #museLine{flex:1 1 auto;min-width:0;}
+  /* alpha.179: the next-goal guide chip — one line of Muse's
+     words directly under the speech bubble (placement A), in
+     the fruit box's card mould. Display only: it is rebuilt by
+     renderGuideChip (30-stats.js) behind a signature guard and
+     vanishes entirely when the guide is off or finished. */
+  .guide-chip{margin-top:10px;display:flex;align-items:center;background:var(--card);border:1px solid var(--card-line);border-radius:18px;padding:10px 18px;font-size:13.5px;line-height:1.6;max-width:400px;width:100%;cursor:pointer;box-shadow:0 4px 12px rgba(29,92,56,.08);}
+  .guide-chip:hover{border-color:var(--gold-bright);}
+  .guide-chip:focus-visible{outline:2px solid var(--gold-bright);outline-offset:2px;}
   .frame{position:relative;width:min(80vw,360px);aspect-ratio:400/520;border-radius:190px 190px 22px 22px;overflow:hidden;border:3px solid var(--gold-bright);box-shadow:var(--shadow);cursor:pointer;user-select:none;touch-action:manipulation;background:#dcefd2;}
   .frame img.portrait{width:100%;height:100%;object-fit:cover;object-position:center 18%;display:block;pointer-events:none;transition:transform .18s ease;}
   .frame.pressed img.portrait{transform:scale(1.035);}
@@ -150,6 +158,12 @@
   .shop h2,.card h2{font-family:"Kaisei Decol",serif;font-size:20px;margin:0 0 4px;color:var(--emerald-deep);}
   .shop p.note,.card p.note{margin:0 0 12px;font-size:13px;color:var(--ink-soft);line-height:1.6;}
   .card{background:var(--card);border:1px solid var(--card-line);border-radius:14px;padding:16px;}
+  /* alpha.157: home-screen card folding (33-panels.js adds the
+     .foldbtn to the h2 of every [data-foldcard] card). A closed
+     card shows its heading only; the state is view-only and is
+     never saved. */
+  .foldbtn{background:none;border:none;cursor:pointer;font-size:12px;color:var(--ink-soft);padding:2px 4px;margin-left:6px;vertical-align:baseline;}
+  .card.card-closed > *:not(h2){display:none;}
   .upgrades{display:flex;flex-direction:column;gap:10px;}
   .upg{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--card-line);border-radius:14px;padding:12px 14px;}
   .upg .ic{flex:0 0 44px;width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--bg);overflow:hidden;}

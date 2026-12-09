@@ -18,6 +18,12 @@
      their game effects are unchanged. */
   var rfStampBudget = 0;
   var RF_STAMP_BUDGET_MAX = 1600;
+  /* alpha.165: while a background-return re-stamp is running,
+     the budget's ghost-fade is suppressed (see recoverVineCanvas
+     below) — the fade exists to thin LIVE growth, and charging
+     it against a restore would thin the very thicket being
+     brought back. */
+  var rfRestoreFlush = false;
   function flushVineVisuals(){
     if(!rfReady.stamp) return;
     for(var i = 0; i < tendrils.length; i++){
@@ -32,13 +38,65 @@
         var a = t.pts[t.drawn], b = t.pts[t.drawn + 1];
         if(painted) rfStampSegment(a.x, a.y, b.x, b.y, t.tone);
         t.drawn++;
-        if(painted && ++rfStampBudget >= RF_STAMP_BUDGET_MAX){ rfStampBudget = 0; rfVineFade(0.12); }
+        if(painted && ++rfStampBudget >= RF_STAMP_BUDGET_MAX){ rfStampBudget = 0; if(!rfRestoreFlush) rfVineFade(0.12); }
       }
     }
     /* fully grown, fully stamped tendrils retire from the array
        (their pixels stay on the canvas until a fade takes them);
        the active tendril is always the last one and never retires */
     while(tendrils.length > 48 && tendrils[0].drawn >= tendrils[0].pts.length - 1) tendrils.shift();
+  }
+  /* alpha.165: background-return recovery for the stamp layer.
+     The layer is strictly incremental (P1/P3): a segment is
+     stamped exactly once, when t.drawn passes it, and what is
+     on the canvas is never drawn again. That contract has no
+     answer to the canvas BITMAP going away — and on a phone it
+     can: while the tab sits backgrounded, mobile Chrome may
+     evict a canvas's backing store under memory pressure. The
+     pts arrays (the source of truth, P5) survive, but with
+     every t.drawn already at its high-water mark nothing ever
+     repaints, so the thicket stays gone while the game plays
+     on (measured on alpha.164: 900 stamped segments lost, 6s
+     of normal play repainted only the 12 new ones). The resets
+     that call resetVineVisuals (ascension / import) never hit
+     this because they wipe tendrils together with the canvas.
+     Detection: with a real thicket standing (>= 40 painted
+     drawn segments — stamps are >= 26px wide and overlap, so a
+     standing thicket always leaves alpha somewhere), a strided
+     readback that finds NO alpha anywhere means the bitmap is
+     gone. A young forest skips the check: little to restore,
+     and new growth covers it quickly anyway. The restore
+     simply rewinds t.drawn and lets flushVineVisuals re-stamp
+     from the pts arrays, budget fade suppressed. Baked leaves
+     and baked flowers were pixels only — no source of truth
+     survives for them, so they are not restored; they regrow.
+     recoverFrameVisuals is the shared entry the main loop
+     calls on visibility return / pageshow (40-main-loop.js). */
+  function vineCanvasLost(){
+    if(!rfReady.stamp) return false;
+    var painted = 0;
+    for(var i = 0; i < tendrils.length; i++){
+      var t = tendrils[i];
+      if((typeof vineStrandPainted === 'function') ? vineStrandPainted(t.rk) : true) painted += t.drawn;
+    }
+    if(painted < 40) return false;
+    var d;
+    try{ d = rfVineCtx().getImageData(0, 0, vineCanvas.width, vineCanvas.height).data; }
+    catch(e){ return false; }
+    for(var p = 3; p < d.length; p += 28){ if(d[p] > 0) return false; }
+    return true;
+  }
+  function recoverVineCanvas(){
+    if(!vineCanvasLost()) return false;
+    for(var i = 0; i < tendrils.length; i++) tendrils[i].drawn = 0;
+    rfRestoreFlush = true;
+    try{ flushVineVisuals(); } finally { rfRestoreFlush = false; }
+    rfStampBudget = 0;
+    return true;
+  }
+  function recoverFrameVisuals(){
+    if(typeof portraitRecover === 'function') portraitRecover();
+    recoverVineCanvas();
   }
   function newTendril(){
     var x = 30 + Math.random() * (W - 60);
@@ -195,7 +253,9 @@
        the bounded double factors (bloomMult / onceBloomMult /
        the vine2 bloom channel) form the base, and the two
        passive factors join as their logs (passiveLog('flower')
-       and spBloomLog()) through bnMulLog, never materialising
+       and the flower.bloom kind's log — alpha.148 adds the
+       spirit.bloom derivation into the same sum) through
+       bnMulLog, never materialising
        as doubles at all. This replaces the alpha.77 dblAddSat
        saturation on this site: in the finite range the value
        matches the old product (within bn()'s mantissa-rounding
@@ -203,7 +263,11 @@
        simply keeps growing as a BN instead of saturating. */
     if(beeUnlocked()){
       var bloomBase = bloomMult() * onceBloomMult() * vine2ChanMult('flower', 'bloom');
-      state.bee.unpollinated = bnAdd(state.bee.unpollinated, bnMulLog(bnFromNumber(bloomBase), passiveLog('flower') + spBloomLog()));
+      /* alpha.147: the 花 basic seed's bloom-supply share joins
+         here as its log slice (its reward share is in
+         flowerBonus) — the seed used to read into the reward
+         only, never into the supply */
+      state.bee.unpollinated = bnAdd(state.bee.unpollinated, bnMulLog(bnFromNumber(bloomBase), passiveLog('flower') + spKindBloomLog() + spKindDeriveLog('spirit.bloom') + seedChanLog('flower', 'bloom')));
     }
     gainDew(flowerBonus());
     chime();
@@ -221,7 +285,13 @@
        source of truth, P5) */
     state.segments++;
     if(Math.random() < 0.3) addLeaf(nx, ny);
-    sinceFlower++;
+    /* alpha.160: 香りに集う speeds flower PRODUCTION while
+       it lives — the bloom cadence counter advances by the
+       boost, so blooms arrive proportionally sooner (the
+       per-bloom supply is untouched). sinceFlower is a pure
+       cadence counter, so advancing it fractionally is safe;
+       the bulk form below shares the same step size. */
+    sinceFlower += (typeof evtSpeedMult === 'function') ? evtSpeedMult('bloombee') : 1;
     if(sinceFlower >= bloomEvery()){ sinceFlower = 0; bloomAt(nx, ny, false); }
   }
   /* alpha.142: the offline settlement's bulk form of growStep.
@@ -242,7 +312,10 @@
     if(!(n > 0)) return;
     state.segments = (state.segments || 0) + n;
     var every = bloomEvery();
-    var tot = sinceFlower + n;
+    /* alpha.160: the same 香りに集う cadence step as growStep
+       (offline settlements run with no live boost, so this
+       reads x1 there, as every runtime-buff reader does) */
+    var tot = sinceFlower + n * ((typeof evtSpeedMult === 'function') ? evtSpeedMult('bloombee') : 1);
     var blooms = Math.floor(tot / every);
     sinceFlower = tot - blooms * every;
     if(blooms <= 0) return;
@@ -252,7 +325,7 @@
     state.stats.totalFlowers = bnAdd(state.stats.totalFlowers || BN_ZERO, bn);
     if(beeUnlocked()){
       var bloomBase = bloomMult() * onceBloomMult() * vine2ChanMult('flower', 'bloom');
-      state.bee.unpollinated = bnAdd(state.bee.unpollinated, bnMulNum(bnMulLog(bnFromNumber(bloomBase), passiveLog('flower') + spBloomLog()), blooms));
+      state.bee.unpollinated = bnAdd(state.bee.unpollinated, bnMulNum(bnMulLog(bnFromNumber(bloomBase), passiveLog('flower') + spKindBloomLog() + spKindDeriveLog('spirit.bloom') + seedChanLog('flower', 'bloom')), blooms));
     }
     gainDew(bnMulNum(flowerBonus(), blooms));
     checkStage();

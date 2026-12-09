@@ -116,8 +116,10 @@
        (plus a small immigration trickle), easing off near capacity.
        vine2 (beta.16): the bee family's thin-and-wide growth
        channel multiplies the rate itself — the capacity it eases
-       toward is untouched (capacities are not a repeatable tap) */
-    var grow = ((b.bees || 0) * 0.02 + 0.2) * (room / cap) * dt * vine2ChanMult('bee', 'grow') * beeTreeGrowMult();
+       toward is untouched (capacities are not a repeatable tap).
+       alpha.147: the 蜂 basic seed's growth share joins the same
+       rate (its total-preserving split is in 20-fruit-seeds) */
+    var grow = ((b.bees || 0) * 0.02 + 0.2) * (room / cap) * dt * vine2ChanMult('bee', 'grow') * beeTreeGrowMult() * seedChanMult('bee', 'grow') * spKindGrowMult();
     if(grow > 0) b.bees = Math.min(cap, b.bees + grow);
   }
   /* The job split is specified in weights (state.beeCfg.allocW) —
@@ -210,7 +212,7 @@
     if(!b) return 1;
     var n = beeAllocCounts().auto;
     if(n <= 0) return 1;
-    var effN = n * beeFieldMult('auto') * passiveMult('bee');
+    var effN = n * beeFieldMult('auto') * passiveMult('bee') * spKindAutoMult();
     if(!(effN > 0)) return 1;
     /* alpha.77: past the double ceiling effN is Infinity and
        the ratio below is Infinity / Infinity = NaN, which
@@ -250,7 +252,7 @@
        finite double, so bnMulNum below keeps working at any
        magnitude. alpha.83: the counters themselves are BNs
        now and take taps through bnAdd (see below). */
-    b.autoAcc = dblAddSat(b.autoAcc, n * 0.1 * beeFieldMult('auto') * passiveMult('bee') * dt);
+    b.autoAcc = dblAddSat(b.autoAcc, n * 0.1 * beeFieldMult('auto') * passiveMult('bee') * spKindAutoMult() * dt);
     var taps = Math.floor(b.autoAcc);
     if(taps <= 0) return;
     b.autoAcc -= taps;
@@ -303,7 +305,10 @@
     if(oLogB > 0) L += 1.55 * oLogB;
     if(beeUnlocked()){
       var pLogB = bnLog10p1(state.bee.pollinated || BN_ZERO);
-      if(pLogB > 0) L += 2.0 * pLogB;
+      /* alpha.148: the flower.poll kind （受粉した花の効果量）
+         adds onto this 2.0 coefficient — saturating at +0.1,
+         far below the sweep's 0.15–0.25 wall */
+      if(pLogB > 0) L += (2.0 + spKindPollCoef()) * pLogB;
     }
     /* dig equipment (STAGE 3): equipped beelog properties add
        into this same layer aggregate */
@@ -337,7 +342,12 @@
     /* alpha.134: the tree's 受粉の巡り lane multiplies the
        pollinate demand itself (flowers visited per second) —
        processing speed, not yield; the gather side is untouched. */
-    var demG = (a.gather || 0) * dt, demP = (a.pollinate || 0) * dt * beeTreePollMult();
+    /* alpha.160: 香りに集う (the reworked vine event) speeds
+       the bees' WORK itself while it lives — both demands
+       scale by it, so visits per second rise on both sides.
+       The auto-click job is a different seat and is untouched. */
+    var beeWorkBoost = (typeof evtSpeedMult === 'function') ? evtSpeedMult('bloombee') : 1;
+    var demG = (a.gather || 0) * dt * beeWorkBoost, demP = (a.pollinate || 0) * dt * beeTreePollMult() * spKindPollSpeedMult() * beeWorkBoost;
     var dem = demG + demP;
     if(dem > 0 && bnCmp(b.unpollinated || BN_ZERO, BN_ZERO) > 0){
       /* the demand scale factor, read off the pool's log so the
@@ -356,7 +366,11 @@
          run through here, so both feed the same bank. */
       if(state.humus && isFinite(vG + vP) && vG + vP > 0)
         state.humus.consumed = (state.humus.consumed || 0) + (vG + vP);
-      /* 蜂の種 lifts the honey take itself; the extra honey then
+      /* 蜂の種 lifts the bees' whole work, wide and shallow
+         (alpha.147): its gathering share sits in the honey
+         factor list and its pollination share in the pollination
+         list — seedChanMult's total-preserving split of the one
+         seed factor (see 20-fruit-seeds). The extra honey then
          flows into 蜜の加護 through offering, as designed. The
          蜂 harvest passive frames the bees' whole work rate —
          gathering and pollinating alike */
@@ -371,8 +385,8 @@
          retired with the double ceiling itself. All three are
          read back through log10(1 + x) (beeBoostLog, bloomMult,
          honeyBuffMult) or spent in bounded amounts. */
-      b.honey = bnAdd(b.honey, beeYieldBN(vG, [beeFieldMult('gather'), seedMult('bee'), passiveMult('bee'), spBeeGatherMult(), vine2ChanMult('bee', 'honey')]));
-      var gainP = beeYieldBN(vP, [beeFieldMult('pollinate'), passiveMult('bee'), vine2ChanMult('bee', 'poll')]);
+      b.honey = bnAdd(b.honey, beeYieldBN(vG, [beeFieldMult('gather'), seedChanMult('bee', 'gather'), passiveMult('bee'), spKindGatherMult(), vine2ChanMult('bee', 'honey')]));
+      var gainP = beeYieldBN(vP, [beeFieldMult('pollinate'), seedChanMult('bee', 'poll'), passiveMult('bee'), vine2ChanMult('bee', 'poll')]);
       b.pollinated = bnAdd(b.pollinated, gainP);
       /* every pollinated flower also lands in the lifetime total,
          which never resets — it is what bloomMult() reads */
@@ -455,14 +469,18 @@
   function honeyBuffMult(){
     var off = (state.bee && state.bee.offered) || BN_ZERO;
     /* vine2 (beta.16): the bee family's thin-and-wide blessing
-       channel multiplies the multiplier an offering earns */
+       channel multiplies the multiplier an offering earns.
+       alpha.147: the 蜂 basic seed's blessing share (its
+       offering-side slice of the widening) joins the same
+       product — the offering conversion itself stays 1:1,
+       so this multiplier is the offering side's dial. */
     /* alpha.77: the product saturates (dblSat) — the buff's
        multiplier is read back through log10 in buffLog, so an
        Infinity here would zero production for the buff's whole
        duration. alpha.79: offered is a BN now and its log is
        read through bnLog10p1; the dblSat exit stays, since the
        buff multiplier itself is a bounded double by design. */
-    return dblSat(pow10Sat(0.78 * bnLog10p1(off)) * vine2ChanMult('bee', 'hbuff'));
+    return dblSat(pow10Sat(0.78 * bnLog10p1(off)) * vine2ChanMult('bee', 'hbuff') * seedChanMult('bee', 'bless') * spKindBlessMult());
   }
   /* β時間加速 (BetaCheat, β only — never port to production):
      the cheat's speed multiplier as a property of the game's
@@ -530,10 +548,12 @@
     var off = (state.bee && state.bee.offered) || BN_ZERO;
     /* the offline half-strength relation is kept against the
        live blessing INCLUDING the beta.16 blessing channel:
-       the square root of its (1 + acc) factor */
+       the square root of its (1 + acc) factor. alpha.147: the
+       蜂 basic seed's blessing share joins under the same
+       square root, keeping the half-strength relation exact */
     /* alpha.77: saturates like honeyBuffMult (see there).
        alpha.79: the offered log reads through bnLog10p1. */
-    return dblSat(pow10Sat(0.39 * bnLog10p1(off)) * Math.sqrt(vine2ChanMult('bee', 'hbuff')));
+    return dblSat(pow10Sat(0.39 * bnLog10p1(off)) * Math.sqrt(vine2ChanMult('bee', 'hbuff')) * Math.sqrt(seedChanMult('bee', 'bless')) * Math.sqrt(spKindBlessMult()));
   }
   function findHoneyBuff(){
     for(var i = 0; i < activeBuffs.length; i++){ if(activeBuffs[i].honey) return activeBuffs[i]; }

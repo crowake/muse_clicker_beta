@@ -9,7 +9,11 @@
   /* The primal ground is darkness (あけ, 2026-12-02): a near-black
      field under the map, whatever the forest's theme is doing. */
   #ptreeView{background:#050605;}
-  .ptree-world{background:radial-gradient(1900px 1900px at 50% 50%, #0c110c, #060706 72%);}
+  .ptree-world{background:
+    radial-gradient(1500px 1100px at 50% 40%, rgba(38,28,64,.5), rgba(38,28,64,0) 62%),
+    radial-gradient(1100px 1100px at 86% 92%, rgba(16,30,18,.55), rgba(16,30,18,0) 58%),
+    radial-gradient(900px 900px at 8% 88%, rgba(30,16,44,.5), rgba(30,16,44,0) 55%),
+    radial-gradient(1900px 1900px at 50% 50%, #0c110c, #060706 72%);}
   /* alpha.111: link strokes tuned for the dark ground — the plain
      lines a shade more present (they are the outline bleed at the
      fog's edge), the available road pale bone-green, the owned
@@ -259,3 +263,42 @@
   .offline-modal h3{text-align:center;}
   .offline-modal img{display:block;margin-left:auto;margin-right:auto;}
   .offline-modal .offline-foot{text-align:center;margin-bottom:14px;}
+  /* ---- alpha.156: the pane's finish pass (Ake: the primal
+     pane still read as cheap; the fog must read as a layer
+     drifting IN FRONT of the content, not a dark overlay) ----
+     The veil is a separate, very faint smoke layer ABOVE the
+     fog mask and the aura (z 5), uniform over the whole world
+     — clearings included — so the eye reads it as something
+     between the viewer and the tree. It is pure atmosphere:
+     it carries no position information, moves on a two-minute
+     breathing cycle, and never intercepts a tap. */
+  .ptree-veil{position:absolute;inset:0;z-index:5;pointer-events:none;
+    background:
+      radial-gradient(1500px 900px at 18% 22%, rgba(196,186,220,.055), rgba(196,186,220,0) 65%),
+      radial-gradient(1900px 1100px at 84% 74%, rgba(178,196,178,.045), rgba(178,196,178,0) 65%),
+      radial-gradient(1200px 1200px at 50% 50%, rgba(0,0,0,0) 52%, rgba(3,2,7,.20) 100%);
+    background-size:150% 150%, 170% 170%, 100% 100%;
+    animation:ptreeVeilDrift 120s ease-in-out infinite alternate;}
+  @keyframes ptreeVeilDrift{
+    from{background-position:0% 0%, 100% 100%, 50% 50%;}
+    to{background-position:38% 22%, 58% 84%, 50% 50%;}}
+  /* node faces gain depth: a lit dome instead of a flat disc,
+     a soft direction-coloured halo while a node can be bought,
+     and a gold corona on the large hubs */
+  .pt-node .pt-face{background:radial-gradient(circle at 35% 28%, #57493a, #2a211b 62%, #17120e);}
+  .pt-node.owned .pt-face{background:radial-gradient(circle at 35% 28%, #6d5a33, #3a2d1a 62%, #1d1509);}
+  .pt-node.ready{box-shadow:0 0 20px color-mix(in srgb, var(--dc) 42%, transparent);}
+  .pt-node.size-L{box-shadow:0 0 30px rgba(216,164,65,.13), 0 0 90px rgba(120,80,180,.10);}
+  .pt-node.size-L.ready{box-shadow:0 0 26px color-mix(in srgb, var(--dc) 50%, transparent), 0 0 90px rgba(216,164,65,.16);}
+  /* the screen's chrome goes dark glass: header and detail
+     panel match the pane instead of borrowing the daylit
+     card colours of the root tree */
+  #ptreeScreen .ts-head{background:linear-gradient(180deg, #1b1528, #110d19);border-bottom:1px solid #3d3157;}
+  #ptreeScreen .ts-title{color:#e6ddc8;}
+  #ptreeScreen .ts-cores{color:#cdb271;}
+  #ptreeScreen .tree-detail{background:linear-gradient(180deg, #171221, #100c17);border-top:1px solid #3d3157;color:#d9d2c2;}
+  #ptreeScreen .td-glyph{background:#251c38;border-color:#5a4a7d;color:#d8a441;}
+  #ptreeScreen .td-name{color:#ece2cc;}
+  #ptreeScreen .td-cost{color:#b7a6dd;}
+  #ptreeScreen .td-desc{color:#c9c0ae;}
+  #ptreeScreen .td-req{color:#9d92b5;}

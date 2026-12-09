@@ -142,7 +142,7 @@
      (permanent unlock), the two-stage counterpart of its
      one-time blessing. They stay hidden until the forest's
      lifetime production reaches the layer's band (revealLog),
-     mirroring the fruit branch's revealBand gate at e100. Soil
+     mirroring the fruit branch's revealBand gate at e60. Soil
      hangs off the time branch （時渡りの蔦 — soil grows with
      time itself), birds off the fruit garden (they carry its
      seeds), vines off the crown (the all-production limb — the
@@ -156,7 +156,7 @@
       { id:'so_deep3', name:'深耕の大地', cost:70, req:['so_deep2'], revealLog:50, desc:'土壌が育つ速さ さらに ×2（この枝の合計 ×8）。沃土のさらに下へ、根を耕し進める。' },
       { id:'so_deep4', name:'黒沃の深淵', cost:120, req:['so_deep3'], revealLog:50, desc:'土壌が育つ速さ さらに ×2（この枝の合計 ×16）。黒く肥えた土が、深淵まで続いている。' },
       { id:'so_deep5', name:'大地の核', cost:200, req:['so_deep4'], revealLog:50, desc:'土壌が育つ速さ さらに ×2（この枝の合計 ×32）。大地の核に届く速さ——土壌の枝の到達点。' },
-      { id:'so_fruit', name:'実りを育む土', cost:30, req:['so_home'], revealLog:100, desc:'果実園の収穫で取れる種 ×1.3・株ブースト +0.1。深い土は、実りを育む。' },
+      { id:'so_fruit', name:'実りを育む土', cost:30, req:['so_home'], revealLog:60, desc:'果実園の収穫で取れる種 ×1.3・株ブースト +0.1。深い土は、実りを育む。' },
       /* alpha.133: the humus branch off so_home — the two
          generation dials of the soil's quality axis as tree
          nodes (the 2026-12-05 decision: NOT vine-skill lottery
@@ -164,9 +164,9 @@
          x2 effects are PLACEHOLDERS pending test play. */
       { id:'so_litter', name:'落ち葉の集い', cost:35, req:['so_home'], revealLog:50, desc:'腐葉土のもとになる落ち葉の積もりが 2 倍になる。蜂が使い終えた花と散った葉が、森の床に厚く積もる。' },
       { id:'so_decomp', name:'分解の促し', cost:55, req:['so_litter'], revealLog:50, desc:'落ち葉が腐葉土へ変わる速さが 2 倍になる。土の中の小さな働き手たちが、静かに質を育てる。' } ],
-    [ { id:'bd_home', name:'鳥たちの常駐', cost:40, req:['fr_garden'], revealLog:150, desc:'鳥たちが常駐化する（恵みによる周回ごとの解放が不要になる）。' },
-      { id:'bd_carry', name:'遠運びの翼', cost:35, req:['bd_home'], revealLog:150, desc:'遠方の株の上限 4 → 8・種運びの速さ 2 倍。' },
-      { id:'bd_song', name:'さえずりの共鳴', cost:45, req:['bd_home'], revealLog:150, desc:'さえずりの蓄積の効きが 1.5 倍になる。' },
+    [ { id:'bd_home', name:'鳥たちの常駐', cost:40, req:['fr_garden'], revealLog:100, desc:'鳥たちが常駐化する（恵みによる周回ごとの解放が不要になる）。' },
+      { id:'bd_carry', name:'遠運びの翼', cost:35, req:['bd_home'], revealLog:100, desc:'遠方の株の上限 4 → 8・種運びの速さ 2 倍。' },
+      { id:'bd_song', name:'さえずりの共鳴', cost:45, req:['bd_home'], revealLog:100, desc:'さえずりの蓄積の効きが 1.5 倍になる。' },
       /* alpha.134: the working flock's size moved here from the
          blessings 群れを呼ぶ声／群れを呼ぶ声・弐 (abolished):
          the number of work birds is infrastructure, not a per-run
@@ -174,8 +174,8 @@
          PLACEHOLDERS. Saves that had bought either blessing are
          granted the matching node by migrateFlockV1, so no save
          loses a bird. */
-      { id:'bd_flock1', name:'群れを呼ぶ声', cost:30, req:['bd_home'], revealLog:150, desc:'仕事（増殖／特化型の作成）を任せられる鳥が +1 羽増える。もとは鳥帯の恵みだった呼び声が、根の力に移って常駐の力になった。' },
-      { id:'bd_flock2', name:'群れを呼ぶ声・弐', cost:50, req:['bd_flock1'], revealLog:150, desc:'仕事を任せられる鳥がさらに +1 羽増える。遠く高い空まで届く呼び声が、森に根づいた。' } ],
+      { id:'bd_flock1', name:'群れを呼ぶ声', cost:30, req:['bd_home'], revealLog:100, desc:'仕事（増殖／特化型の作成）を任せられる鳥が +1 羽増える。もとは鳥帯の恵みだった呼び声が、根の力に移って常駐の力になった。' },
+      { id:'bd_flock2', name:'群れを呼ぶ声・弐', cost:50, req:['bd_flock1'], revealLog:100, desc:'仕事を任せられる鳥がさらに +1 羽増える。遠く高い空まで届く呼び声が、森に根づいた。' } ],
     /* alpha.134: the bee branch — new layer row, same shape as
        the soil / bird / vine rows. Its head is the bees'
        permanent unlock, moved here from the primal tree's
@@ -186,7 +186,7 @@
        live on flowers (their work is the flowers' pollination),
        and the flower node is a first-ring node, so the branch
        can open in the bees' own e20 band — the fruit garden
-       (reveal e100) would gate the earliest layer's permanence
+       (reveal e60) would gate the earliest layer's permanence
        behind a far later band. Two lanes follow the head
        (agreed 2026-12-05): pollination throughput （受粉の巡り
        — the axis that matters once blooms saturate) and colony
@@ -199,10 +199,10 @@
       { id:'be_poll2', name:'受粉の巡り・弐', cost:35, req:['be_poll1'], revealLog:20, desc:'蜂が花を訪れる速さが さらに 2 倍（この枝の合計 4 倍）になる。' },
       { id:'be_grow1', name:'群れの広がり', cost:20, req:['be_home'], revealLog:20, desc:'蜂の群れが増える速さが 2 倍になる。巣の賑わいが、早く満ちていく。' },
       { id:'be_grow2', name:'群れの広がり・弐', cost:35, req:['be_grow1'], revealLog:20, desc:'蜂の群れが増える速さが さらに 2 倍（この枝の合計 4 倍）になる。' } ],
-    [ { id:'vn_home', name:'巡る蔦', cost:60, req:['crown'], revealLog:200, desc:'巡る蔦が常駐化する（恵みによる周回ごとの解放が不要になる）。' },
-      { id:'vn_bind', name:'束ねる蔦', cost:50, req:['vn_home'], revealLog:200, desc:'蔓を束ねれば、一度に多くの仕事が進む。クエストの進行速度が 2 倍になる。あわせて、蔦が最大到達点まで戻る復帰加速も 2 倍になる。' },
-      { id:'vn_deep', name:'根源の蔦', cost:80, req:['vn_bind'], revealLog:200, desc:'蔦の巡る速さが 2 倍になる。' },
-      { id:'vn_exp', name:'指数の蔦', cost:90, req:['vn_home'], revealLog:200, desc:'生産指数 +0.005。' } ]
+    [ { id:'vn_home', name:'巡る蔦', cost:60, req:['crown'], revealLog:140, desc:'巡る蔦が常駐化する（恵みによる周回ごとの解放が不要になる）。' },
+      { id:'vn_bind', name:'束ねる蔦', cost:50, req:['vn_home'], revealLog:140, desc:'蔓を束ねれば、一度に多くの仕事が進む。クエストの進行速度が 2 倍になる。あわせて、蔦が最大到達点まで戻る復帰加速も 2 倍になる。' },
+      { id:'vn_deep', name:'根源の蔦', cost:80, req:['vn_bind'], revealLog:140, desc:'蔦の巡る速さが 2 倍になる。' },
+      { id:'vn_exp', name:'指数の蔦', cost:90, req:['vn_home'], revealLog:140, desc:'生産指数 +0.005。' } ]
   ];
   LAYER_ROWS.forEach(function(r){ TREE_ROWS.push(r); r.forEach(function(n){ TREE[n.id] = n; }); });
 
@@ -212,16 +212,16 @@
      nodes open the branch, then three stages lift G in steps:
      x1.5 -> x2.0 -> x3.0. G multiplies the BONUS part of every
      planted seed's effect (see seedMult / orchardG in the fruit
-     section). The stages are reveal-gated to the e150 / e200 /
-     e250 bands, pacing G to roughly x1.5 around e150, x2.0
-     around e200 and x3.0 around e250 when bought on pace. No
+     section). The stages are reveal-gated to the e100 / e140 /
+     e250 bands, pacing G to roughly x1.5 around e100, x2.0
+     around e140 and x3.0 around e250 when bought on pace. No
      blessing-side G exists (held back by design). */
   var GROVE_ROWS = [
-    [ { id:'g_pre1', name:'果樹園の畝', cost:10, req:['so_home'], revealLog:100, desc:'株の生産フェーズの長さ +25%。土壌の枝から果樹園へ伸びる、果樹園倍率の枝の入口。' },
-      { id:'g_pre2', name:'根張りの畝', cost:15, req:['g_pre1'], revealLog:100, desc:'収穫タイマー ×0.85（実りが少し早まる）。果樹園倍率の枝が伸びていく。' },
-      { id:'g_mult0', name:'果樹園倍率・小', cost:15, req:['g_pre2'], revealLog:125, desc:'果樹園倍率 ×1.25：植えた種すべての効果（ボーナス部分）が 1.25 倍になる。' },
-      { id:'g_mult1', name:'果樹園倍率Ⅰ', cost:20, req:['g_mult0'], revealLog:150, desc:'果樹園倍率 ×1.5：植えた種すべての効果（ボーナス部分）が 1.5 倍になる。' },
-      { id:'g_mult2', name:'果樹園倍率Ⅱ', cost:30, req:['g_mult1'], revealLog:200, desc:'果樹園倍率 ×2.0：植えた種すべての効果（ボーナス部分）が 2 倍になる。' },
+    [ { id:'g_pre1', name:'果樹園の畝', cost:10, req:['so_home'], revealLog:60, desc:'株の生産フェーズの長さ +25%。土壌の枝から果樹園へ伸びる、果樹園倍率の枝の入口。' },
+      { id:'g_pre2', name:'根張りの畝', cost:15, req:['g_pre1'], revealLog:60, desc:'収穫タイマー ×0.85（実りが少し早まる）。果樹園倍率の枝が伸びていく。' },
+      { id:'g_mult0', name:'果樹園倍率・小', cost:15, req:['g_pre2'], revealLog:80, desc:'果樹園倍率 ×1.25：植えた種すべての効果（ボーナス部分）が 1.25 倍になる。' },
+      { id:'g_mult1', name:'果樹園倍率Ⅰ', cost:20, req:['g_mult0'], revealLog:100, desc:'果樹園倍率 ×1.5：植えた種すべての効果（ボーナス部分）が 1.5 倍になる。' },
+      { id:'g_mult2', name:'果樹園倍率Ⅱ', cost:30, req:['g_mult1'], revealLog:140, desc:'果樹園倍率 ×2.0：植えた種すべての効果（ボーナス部分）が 2 倍になる。' },
       { id:'g_mult3', name:'果樹園倍率Ⅲ', cost:45, req:['g_mult2'], revealLog:250, desc:'果樹園倍率 ×3.0：植えた種すべての効果（ボーナス部分）が 3 倍になる。果樹園倍率の到達点。' } ]
   ];
   GROVE_ROWS.forEach(function(r){ TREE_ROWS.push(r); r.forEach(function(n){ TREE[n.id] = n; }); });
@@ -412,8 +412,8 @@
     { id:'vn_hub', name:'千手の蔓', mult:2, desc:'千の手が、森の隅々まで届く。', pts:[['vine', 3]] },
     { id:'vn_f1', name:'指の森', log:3, desc:'指先の先に、また指が生える。' },
     { id:'vn_f2', name:'掴む蔦', mult:1.5, desc:'掴んだものは、もう離さない。' },
-    { id:'vn_r1', name:'巡る指先', desc:'指先は巡り、巡るたびに森が育つ。効果：全生産の対数 +0.02／レベル。',
-      repeat:{ cost:{ curve:'geo', base:10, ratio:1.5 }, effect:{ curve:'linear', per:0.02 } } },
+    { id:'vn_r1', name:'巡る指先', desc:'指先は巡り、巡るたびに森が育つ。効果：全生産の対数 +0.02／レベルから複利で伸び、やがて緩やかに逓減する。',
+      repeat:{ cost:{ curve:'linear', base:3600, step:1.9 }, effect:{ curve:'geo', per:0.02, ratio:1.12 }, softCap:{ knee:3, tail:1.5 } } },
     { id:'so_s1', name:'湿る土', log:1, desc:'雨の匂いのする、柔らかい土。' },
     { id:'so_m1', name:'眠る根', log:2, desc:'根は眠りながら、深くへ伸びる。' },
     { id:'so_s2', name:'還る土', log:1, desc:'落ちたものは、みな土に還る。' },
@@ -423,15 +423,15 @@
     { id:'w2_m1', name:'輪の蔦', log:2, desc:'蔦が輪を描き、始まりと終わりが触れ合う。' },
     { id:'w2_s2', name:'戻る蔓', log:1, desc:'一度進んだ蔓が、静かに戻ってくる。' },
     { id:'w2_hub', name:'終わりを拒む輪', mult:2, desc:'終わりの形をしていない輪。回り続けることが、その答え。' },
-    { id:'w2_r1', name:'巡り続ける蔦', desc:'巡り続ける蔦が、森を少しずつ押し上げる。効果：全生産の対数 +0.02／レベル。',
-      repeat:{ cost:{ curve:'geo', base:10, ratio:1.5 }, effect:{ curve:'linear', per:0.02 } } },
+    { id:'w2_r1', name:'巡り続ける蔦', desc:'巡り続ける蔦が、森を少しずつ押し上げる。効果：全生産の対数 +0.02／レベルから複利で伸び、やがて緩やかに逓減する。',
+      repeat:{ cost:{ curve:'linear', base:1200, step:1.9 }, effect:{ curve:'geo', per:0.02, ratio:1.12 }, softCap:{ knee:3, tail:1.5 } } },
     { id:'sp_s1', name:'漂う精霊', log:1, desc:'行き場のない光が、ただ漂っている。' },
     { id:'sp_m1', name:'宿る恵み', log:2, desc:'恵みは、呼ばれる前に宿っている。' },
     { id:'sp_s2', name:'静かな光', log:1, desc:'主張しない光ほど、遠くまで届く。' },
     { id:'sp_hub', name:'当たり前の恵み', mult:2, desc:'いつもそこにあるものは、やがて空気と区別がつかなくなる。それでも、森はそれで回っている。' },
     { id:'sp_f1', name:'深い恵み', log:3, desc:'深い場所に宿る恵みは、静かに森を押し上げる。' },
-    { id:'sp_r1', name:'たゆたう恵み', desc:'恵みは静まっていくけれど、止まりはしない。効果：全生産の対数 +0.06 から逓減して伸びる。',
-      repeat:{ cost:{ curve:'geo', base:12, ratio:1.5 }, effect:{ curve:'diminishing', per:0.06, decay:0.85 } } },
+    { id:'sp_r1', name:'たゆたう恵み', desc:'恵みは静まっていくけれど、止まりはしない。効果：全生産の対数 +0.09 から逓減して伸びる。',
+      repeat:{ cost:{ curve:'linear', base:3600, step:1.9 }, effect:{ curve:'diminishing', per:0.09, decay:0.90 } } },
     { id:'bd_s1', name:'羽音', log:1, desc:'遠くで、羽の音がする。' },
     { id:'bd_m1', name:'渡りの鳥', log:2, desc:'鳥は季節を運び、季節は実りを運ぶ。' },
     { id:'bd_s2', name:'遠い空', log:1, desc:'空の遠さが、森の広さになる。' },
@@ -445,19 +445,19 @@
     { id:'be_hub', name:'花園の心', mult:2, desc:'花園の中心で、すべての花が蜂を待っている。' },
     { id:'be_f1', name:'踊る花', log:3, desc:'咲いた花は、蜂を待つ間に小さく踊る。' },
     { id:'be_f2', name:'蜂の巣', log:2, desc:'巣は森の営みの、もうひとつの中心。' },
-    { id:'be_r1', name:'咲き続ける花', desc:'咲いては散り、散っては咲く。効果：全生産の対数 +0.02／レベル。',
-      repeat:{ cost:{ curve:'linear', base:12, step:1 }, effect:{ curve:'linear', per:0.02 } } },
+    { id:'be_r1', name:'咲き続ける花', desc:'咲いては散り、散っては咲く。効果：全生産の対数 +0.02／レベルから複利で伸び、やがて緩やかに逓減する。',
+      repeat:{ cost:{ curve:'linear', base:3600, step:1.9 }, effect:{ curve:'geo', per:0.02, ratio:1.12 }, softCap:{ knee:3, tail:1.5 } } },
     { id:'dg_s1', name:'若い果実', log:1, desc:'まだ青い果実が、枝の先で揺れている。' },
     { id:'dg_m1', name:'実る枝', log:2, desc:'実りの重さで、枝が静かにしなる。' },
     { id:'dg_s2', name:'土の匂い', log:1, desc:'掘り返した土の匂いは、深さの知らせ。' },
     { id:'dg_hub', name:'豊穣の果樹園', mult:2, desc:'果樹園の実りは、掘る手にも分けられる。' },
     { id:'dg_f1', name:'掘り当てる', log:3, desc:'手応えのある場所を、勘が教えてくれる。' },
-    { id:'sv_conv', name:'土を識る手', desc:'蔦の本数を調査ポイントへ換える手つきが冴える。変換効率 +4%／レベル（生産対数も +0.003／レベル）。',
-      repeat:{ cost:{ curve:'geo', base:15, ratio:1.6 }, effect:{ curve:'linear', per:0.003 } } },
-    { id:'sv_disc', name:'浅く掘る知恵', desc:'無駄のない掘り方で、必要な調査ポイントが減る。必要pt ×0.99／レベル（生産対数も +0.003／レベル）。',
-      repeat:{ cost:{ curve:'geo', base:15, ratio:1.6 }, effect:{ curve:'linear', per:0.003 } } },
-    { id:'sv_gain', name:'深く識る目', desc:'集めた調査ポイントの読みが深くなり、実りが増す。調査ポイント最終倍率 +4%／レベル（生産対数も +0.003／レベル）。',
-      repeat:{ cost:{ curve:'geo', base:20, ratio:1.6 }, effect:{ curve:'linear', per:0.003 } } },
+    { id:'sv_conv', name:'土を識る手', desc:'蔦の本数を調査ポイントへ換える手つきが冴える。変換効率 +4%／レベル（生産対数も +0.005／レベル）。',
+      repeat:{ cost:{ curve:'linear', base:1200, step:1.9 }, effect:{ curve:'linear', per:0.005 } } },
+    { id:'sv_disc', name:'浅く掘る知恵', desc:'無駄のない掘り方で、必要な調査ポイントが減る。必要pt ×0.99／レベル（生産対数も +0.005／レベル）。',
+      repeat:{ cost:{ curve:'linear', base:1200, step:1.9 }, effect:{ curve:'linear', per:0.005 } } },
+    { id:'sv_gain', name:'深く識る目', desc:'集めた調査ポイントの読みが深くなり、実りが増す。調査ポイント最終倍率 +4%／レベル（生産対数も +0.005／レベル）。',
+      repeat:{ cost:{ curve:'linear', base:3600, step:1.9 }, effect:{ curve:'linear', per:0.005 } } },
     { id:'br_s1', name:'芽吹く種', log:1, desc:'掛け合わされた種が、新しい芽吹きを見せる。' },
     { id:'br_m1', name:'交わる種', log:2, desc:'違う種同士が交わり、森の幅が広がる。' },
     { id:'br_s2', name:'移ろう花', log:1, desc:'花の色は、代を重ねて移ろっていく。' },
@@ -466,8 +466,8 @@
     { id:'au_hub', name:'仕掛けの大樹', mult:2, desc:'仕掛けを宿した大樹。森の営みが、少しずつ手を離れていく。' },
     { id:'au_s1', name:'歯車の実', log:2, desc:'実の中で、小さな歯車が回っている。' },
     { id:'au_eq', name:'眠る装備', log:3, desc:'土の下で眠っていた装備が、仕掛けに組み込まれる。' },
-    { id:'au_r1', name:'回り続ける仕掛け', desc:'仕掛けは止まらず、回るたびに森が育つ。効果：全生産の対数 +0.02／レベル。',
-      repeat:{ cost:{ curve:'geo', base:14, ratio:1.5 }, effect:{ curve:'linear', per:0.02 } } },
+    { id:'au_r1', name:'回り続ける仕掛け', desc:'仕掛けは止まらず、回るたびに森が育つ。効果：全生産の対数 +0.02／レベルから複利で伸び、やがて緩やかに逓減する。',
+      repeat:{ cost:{ curve:'linear', base:32400, step:1.9 }, effect:{ curve:'geo', per:0.02, ratio:1.12 }, softCap:{ knee:3, tail:1.5 } } },
     { id:'au_link', name:'冠への枝', desc:'大樹の冠へ伸びる、最後の枝。' }
   ];
   var PRIMAL_EXTRA_BY_ID = {};
@@ -502,6 +502,33 @@
      it); numbers and effects are placeholders, weak on purpose,
      and the balance pass comes later. Exponential production
      nodes are neutral and may sit in any direction's fan.
+     alpha.156 replaces that weak ladder wholesale (Ake,
+     2026-12-07: the numbers stay placeholders, the curve's
+     SHAPE must be merciless): the band is a function of hop
+     depth from the entry — d1 15 / d2 45 / d3 135 / d4 400 /
+     d5 1200 / d6 3600 / d7 10800 / d8 32400 (x~3 per depth),
+     large nodes at x2 their band, the entry itself unchanged
+     at 10 (the ceiling re-arm gate reads its path cost). Two
+     exception classes stay outside the band: the six standard
+     samples (their old 1-4 prices), and the road to the
+     automation hub — the breeding approach (3 / 6 / 10 / 20),
+     the single link (5) and the automation hub itself (30) —
+     kept conspicuously cheap as the signpost; every node
+     BEYOND the automation hub returns to the band. Repeatable
+     nodes price their level 1 at their band and climb by the
+     standard's linear step (see their defs). Cross-links were
+     added the same flight: each direction's mid approach node
+     also accepts the previous direction's mid node (a ring of
+     second roads around the centre), plus diamonds inside the
+     vine / vine2 / spirit / bee fans, a soil-hub road into the
+     primal spine's deep node, an equipment road into the dig
+     fan's far repeatable, and a second road to the crown.
+     Under OR prerequisites a cross-link can only ever cheapen
+     a road — no existing owner's frontier shrinks because a
+     link was added (the repricing itself is what moves
+     frontiers; see the flight report). Core income was
+     re-scaled as the pair of this repricing (pendingMystery
+     in 17-ceiling.js).
      `dir` is internal bookkeeping only — the aura rule in
      16-tree.js groups large nodes by it. The internal scaffold
      behind the directions never appears in the game; every node
@@ -535,91 +562,91 @@
   ];
   var PRIMAL_LAYOUT = {
     ptree_entry:{ req:[], cost:10, x:1500, y:1500, size:'L', dir:'primal' },
-    m_seed:{ req:['ptree_entry'], cost:5, x:1500, y:1760, size:'M', dir:'primal' },
-    ptree_mid:{ req:['m_seed'], cost:8, x:1500, y:2030, size:'M', dir:'primal' },
-    ptree_deep:{ req:['ptree_mid'], cost:12, x:1500, y:2310, size:'L', dir:'primal' },
-    pr_s1:{ req:['ptree_entry'], cost:5, x:1294, y:1745, size:'S', dir:'primal' },
+    m_seed:{ req:['ptree_entry'], cost:15, x:1500, y:1760, size:'M', dir:'primal' },
+    ptree_mid:{ req:['m_seed'], cost:45, x:1500, y:2030, size:'M', dir:'primal' },
+    ptree_deep:{ req:['ptree_mid','so_hub'], cost:270, x:1500, y:2310, size:'L', dir:'primal' },
+    pr_s1:{ req:['ptree_entry'], cost:15, x:1294, y:1745, size:'S', dir:'primal' },
     r_lin:{ req:['ptree_entry'], cost:2, x:1664, y:1560, size:'S', dir:'primal' },
     r_geo:{ req:['ptree_entry'], cost:3, x:1530, y:1672, size:'S', dir:'primal' },
     r_dim:{ req:['ptree_entry'], cost:4, x:1366, y:1612, size:'S', dir:'primal' },
     r_cap:{ req:['ptree_entry'], cost:2, x:1336, y:1440, size:'S', dir:'primal' },
     r_soft:{ req:['ptree_entry'], cost:3, x:1470, y:1328, size:'S', dir:'primal' },
     r_free:{ req:['ptree_entry'], cost:1, x:1634, y:1388, size:'S', dir:'primal' },
-    vn_s1:{ req:['ptree_entry'], cost:5, x:1240, y:1650, size:'S', dir:'vine' },
-    vn_m1:{ req:['vn_s1'], cost:8, x:1084, y:1740, size:'M', dir:'vine' },
-    vn_s2:{ req:['vn_m1'], cost:12, x:937, y:1825, size:'S', dir:'vine' },
-    vn_hub:{ req:['vn_s2'], cost:20, x:764, y:1925, size:'L', dir:'vine' },
-    vn_f1:{ req:['vn_hub'], cost:25, x:655, y:2081, size:'M', dir:'vine' },
-    vn_f2:{ req:['vn_hub'], cost:25, x:575, y:1942, size:'M', dir:'vine' },
-    vn_r1:{ req:['vn_f1'], cost:10, x:552, y:2228, size:'S', dir:'vine' },
-    so_s1:{ req:['ptree_entry'], cost:5, x:1397, y:1782, size:'S', dir:'soil' },
-    so_m1:{ req:['so_s1'], cost:8, x:1336, y:1951, size:'M', dir:'soil' },
-    so_s2:{ req:['so_m1'], cost:12, x:1278, y:2111, size:'S', dir:'soil' },
-    so_hub:{ req:['so_s2'], cost:20, x:1209, y:2299, size:'L', dir:'soil' },
-    m_core1:{ req:['so_hub'], cost:25, x:1244, y:2496, size:'M', dir:'soil' },
-    m_off1:{ req:['so_hub'], cost:25, x:1056, y:2428, size:'M', dir:'soil' },
-    m_core2:{ req:['m_core1'], cost:35, x:1277, y:2683, size:'M', dir:'soil' },
-    so_f1:{ req:['so_hub'], cost:25, x:1135, y:2501, size:'S', dir:'soil' },
-    w2_s1:{ req:['ptree_entry'], cost:5, x:1603, y:1782, size:'S', dir:'vine2' },
-    w2_m1:{ req:['w2_s1'], cost:8, x:1664, y:1951, size:'M', dir:'vine2' },
-    w2_s2:{ req:['w2_m1'], cost:12, x:1722, y:2111, size:'S', dir:'vine2' },
-    w2_hub:{ req:['w2_s2'], cost:20, x:1791, y:2299, size:'L', dir:'vine2' },
-    ptree_b1:{ req:['w2_hub'], cost:25, x:1944, y:2428, size:'M', dir:'vine2' },
-    ptree_b2:{ req:['ptree_b1'], cost:35, x:2090, y:2550, size:'M', dir:'vine2' },
-    m_cd1:{ req:['w2_hub'], cost:25, x:1756, y:2496, size:'M', dir:'vine2' },
-    m_cd2:{ req:['m_cd1'], cost:35, x:1723, y:2683, size:'M', dir:'vine2' },
-    m_cd3:{ req:['m_cd2'], cost:50, x:1690, y:2870, size:'L', dir:'vine2' },
-    w2_r1:{ req:['w2_hub'], cost:10, x:1865, y:2501, size:'S', dir:'vine2' },
-    sp_s1:{ req:['ptree_entry'], cost:5, x:1205, y:1448, size:'S', dir:'spirit' },
-    sp_m1:{ req:['sp_s1'], cost:8, x:1027, y:1417, size:'M', dir:'spirit' },
-    sp_s2:{ req:['sp_m1'], cost:12, x:860, y:1387, size:'S', dir:'spirit' },
-    sp_hub:{ req:['sp_s2'], cost:20, x:663, y:1352, size:'L', dir:'spirit' },
-    ptree_a1:{ req:['sp_hub'], cost:25, x:475, y:1420, size:'M', dir:'spirit' },
-    ptree_a2:{ req:['ptree_a1'], cost:35, x:296, y:1485, size:'M', dir:'spirit' },
-    sp_f1:{ req:['sp_hub'], cost:25, x:510, y:1223, size:'M', dir:'spirit' },
-    sp_r1:{ req:['sp_f1'], cost:12, x:372, y:1107, size:'S', dir:'spirit' },
-    bd_s1:{ req:['ptree_entry'], cost:5, x:1760, y:1650, size:'S', dir:'bird' },
-    bd_m1:{ req:['bd_s1'], cost:8, x:1916, y:1740, size:'M', dir:'bird' },
-    bd_s2:{ req:['bd_m1'], cost:12, x:2063, y:1825, size:'S', dir:'bird' },
-    bd_hub:{ req:['bd_s2'], cost:20, x:2236, y:1925, size:'L', dir:'bird' },
-    bd_f1:{ req:['bd_hub'], cost:25, x:2436, y:1925, size:'M', dir:'bird' },
-    bd_f2:{ req:['bd_hub'], cost:25, x:2336, y:2098, size:'M', dir:'bird' },
-    bd_s3:{ req:['bd_f1'], cost:35, x:2616, y:1925, size:'S', dir:'bird' },
-    be_s1:{ req:['ptree_entry'], cost:5, x:1795, y:1448, size:'S', dir:'bee' },
-    be_m1:{ req:['be_s1'], cost:8, x:1973, y:1417, size:'M', dir:'bee' },
-    be_s2:{ req:['be_m1'], cost:12, x:2140, y:1387, size:'S', dir:'bee' },
-    be_hub:{ req:['be_s2'], cost:20, x:2337, y:1352, size:'L', dir:'bee' },
-    m_bee:{ req:['be_hub'], cost:25, x:2490, y:1223, size:'M', dir:'bee' },
-    be_f1:{ req:['be_hub'], cost:25, x:2525, y:1420, size:'M', dir:'bee' },
-    be_f2:{ req:['be_hub'], cost:25, x:2478, y:1493, size:'M', dir:'bee' },
-    be_r1:{ req:['be_f1'], cost:12, x:2694, y:1482, size:'S', dir:'bee' },
-    dg_s1:{ req:['ptree_entry'], cost:5, x:1693, y:1270, size:'S', dir:'dig' },
-    dg_m1:{ req:['dg_s1'], cost:8, x:1809, y:1132, size:'M', dir:'dig' },
-    dg_s2:{ req:['dg_m1'], cost:12, x:1918, y:1002, size:'S', dir:'dig' },
-    dg_hub:{ req:['dg_s2'], cost:20, x:2046, y:849, size:'L', dir:'dig' },
-    m_replant:{ req:['dg_hub'], cost:25, x:2081, y:652, size:'M', dir:'dig' },
-    dg_f1:{ req:['dg_hub'], cost:25, x:1981, y:670, size:'M', dir:'dig' },
-    sv_conv:{ req:['dg_hub'], cost:15, x:2243, y:777, size:'S', dir:'dig' },
-    sv_disc:{ req:['dg_hub'], cost:15, x:2197, y:669, size:'S', dir:'dig' },
-    sv_gain:{ req:['sv_conv'], cost:20, x:2412, y:715, size:'S', dir:'dig' },
-    br_s1:{ req:['ptree_entry'], cost:2, x:1307, y:1270, size:'S', dir:'breed' },
-    br_m1:{ req:['br_s1'], cost:3, x:1191, y:1132, size:'M', dir:'breed' },
-    br_s2:{ req:['br_m1'], cost:4, x:1082, y:1002, size:'S', dir:'breed' },
-    br_hub:{ req:['br_s2'], cost:8, x:954, y:849, size:'L', dir:'breed' },
-    m_prod1:{ req:['br_hub'], cost:25, x:766, y:781, size:'M', dir:'breed' },
-    m_exp1:{ req:['br_hub'], cost:25, x:919, y:652, size:'M', dir:'breed' },
-    m_exp2:{ req:['m_exp1'], cost:35, x:886, y:465, size:'M', dir:'breed' },
-    m_exp3:{ req:['m_exp2'], cost:50, x:853, y:278, size:'L', dir:'breed' },
-    m_prod2:{ req:['br_hub'], cost:25, x:819, y:688, size:'M', dir:'breed' },
-    m_mys:{ req:['m_prod2'], cost:35, x:650, y:626, size:'M', dir:'breed' },
-    m_event1:{ req:['br_hub'], cost:25, x:1019, y:670, size:'M', dir:'breed' },
-    br_link:{ req:['br_hub'], cost:3, x:1227, y:749, size:'S', dir:'breed' },
-    au_hub:{ req:['br_link'], cost:10, x:1500, y:650, size:'L', dir:'auto' },
-    au_s1:{ req:['au_hub'], cost:35, x:1310, y:650, size:'S', dir:'auto' },
-    au_eq:{ req:['au_hub'], cost:35, x:1690, y:650, size:'M', dir:'auto' },
-    au_r1:{ req:['au_eq'], cost:14, x:1870, y:650, size:'S', dir:'auto' },
-    au_link:{ req:['au_hub'], cost:50, x:1500, y:460, size:'S', dir:'auto' },
-    m_prod3:{ req:['au_link'], cost:65, x:1500, y:270, size:'L', dir:'auto' },
+    vn_s1:{ req:['ptree_entry'], cost:15, x:1240, y:1650, size:'S', dir:'vine' },
+    vn_m1:{ req:['vn_s1'], cost:45, x:1084, y:1740, size:'M', dir:'vine' },
+    vn_s2:{ req:['vn_m1'], cost:135, x:937, y:1825, size:'S', dir:'vine' },
+    vn_hub:{ req:['vn_s2'], cost:800, x:764, y:1925, size:'L', dir:'vine' },
+    vn_f1:{ req:['vn_hub'], cost:1200, x:655, y:2081, size:'M', dir:'vine' },
+    vn_f2:{ req:['vn_hub'], cost:1200, x:575, y:1942, size:'M', dir:'vine' },
+    vn_r1:{ req:['vn_f1','vn_f2'], cost:3600, x:552, y:2228, size:'S', dir:'vine' },
+    so_s1:{ req:['ptree_entry'], cost:15, x:1397, y:1782, size:'S', dir:'soil' },
+    so_m1:{ req:['so_s1','vn_m1'], cost:45, x:1336, y:1951, size:'M', dir:'soil' },
+    so_s2:{ req:['so_m1'], cost:135, x:1278, y:2111, size:'S', dir:'soil' },
+    so_hub:{ req:['so_s2'], cost:800, x:1209, y:2299, size:'L', dir:'soil' },
+    m_core1:{ req:['so_hub'], cost:1200, x:1244, y:2496, size:'M', dir:'soil' },
+    m_off1:{ req:['so_hub'], cost:1200, x:1056, y:2428, size:'M', dir:'soil' },
+    m_core2:{ req:['m_core1'], cost:3600, x:1277, y:2683, size:'M', dir:'soil' },
+    so_f1:{ req:['so_hub'], cost:1200, x:1135, y:2501, size:'S', dir:'soil' },
+    w2_s1:{ req:['ptree_entry'], cost:15, x:1603, y:1782, size:'S', dir:'vine2' },
+    w2_m1:{ req:['w2_s1','so_m1'], cost:45, x:1664, y:1951, size:'M', dir:'vine2' },
+    w2_s2:{ req:['w2_m1'], cost:135, x:1722, y:2111, size:'S', dir:'vine2' },
+    w2_hub:{ req:['w2_s2'], cost:800, x:1791, y:2299, size:'L', dir:'vine2' },
+    ptree_b1:{ req:['w2_hub'], cost:1200, x:1944, y:2428, size:'M', dir:'vine2' },
+    ptree_b2:{ req:['ptree_b1'], cost:3600, x:2090, y:2550, size:'M', dir:'vine2' },
+    m_cd1:{ req:['w2_hub'], cost:1200, x:1756, y:2496, size:'M', dir:'vine2' },
+    m_cd2:{ req:['m_cd1','ptree_b2'], cost:3600, x:1723, y:2683, size:'M', dir:'vine2' },
+    m_cd3:{ req:['m_cd2'], cost:21600, x:1690, y:2870, size:'L', dir:'vine2' },
+    w2_r1:{ req:['w2_hub'], cost:1200, x:1865, y:2501, size:'S', dir:'vine2' },
+    sp_s1:{ req:['ptree_entry'], cost:15, x:1205, y:1448, size:'S', dir:'spirit' },
+    sp_m1:{ req:['sp_s1','br_m1'], cost:45, x:1027, y:1417, size:'M', dir:'spirit' },
+    sp_s2:{ req:['sp_m1'], cost:135, x:860, y:1387, size:'S', dir:'spirit' },
+    sp_hub:{ req:['sp_s2'], cost:800, x:663, y:1352, size:'L', dir:'spirit' },
+    ptree_a1:{ req:['sp_hub'], cost:1200, x:475, y:1420, size:'M', dir:'spirit' },
+    ptree_a2:{ req:['ptree_a1'], cost:3600, x:296, y:1485, size:'M', dir:'spirit' },
+    sp_f1:{ req:['sp_hub'], cost:1200, x:510, y:1223, size:'M', dir:'spirit' },
+    sp_r1:{ req:['sp_f1','ptree_a2'], cost:3600, x:372, y:1107, size:'S', dir:'spirit' },
+    bd_s1:{ req:['ptree_entry'], cost:15, x:1760, y:1650, size:'S', dir:'bird' },
+    bd_m1:{ req:['bd_s1','w2_m1'], cost:45, x:1916, y:1740, size:'M', dir:'bird' },
+    bd_s2:{ req:['bd_m1'], cost:135, x:2063, y:1825, size:'S', dir:'bird' },
+    bd_hub:{ req:['bd_s2'], cost:800, x:2236, y:1925, size:'L', dir:'bird' },
+    bd_f1:{ req:['bd_hub'], cost:1200, x:2436, y:1925, size:'M', dir:'bird' },
+    bd_f2:{ req:['bd_hub'], cost:1200, x:2336, y:2098, size:'M', dir:'bird' },
+    bd_s3:{ req:['bd_f1'], cost:3600, x:2616, y:1925, size:'S', dir:'bird' },
+    be_s1:{ req:['ptree_entry'], cost:15, x:1795, y:1448, size:'S', dir:'bee' },
+    be_m1:{ req:['be_s1','bd_m1'], cost:45, x:1973, y:1417, size:'M', dir:'bee' },
+    be_s2:{ req:['be_m1'], cost:135, x:2140, y:1387, size:'S', dir:'bee' },
+    be_hub:{ req:['be_s2'], cost:800, x:2337, y:1352, size:'L', dir:'bee' },
+    m_bee:{ req:['be_hub'], cost:1200, x:2490, y:1223, size:'M', dir:'bee' },
+    be_f1:{ req:['be_hub'], cost:1200, x:2525, y:1420, size:'M', dir:'bee' },
+    be_f2:{ req:['be_hub'], cost:1200, x:2478, y:1493, size:'M', dir:'bee' },
+    be_r1:{ req:['be_f1','be_f2'], cost:3600, x:2694, y:1482, size:'S', dir:'bee' },
+    dg_s1:{ req:['ptree_entry'], cost:15, x:1693, y:1270, size:'S', dir:'dig' },
+    dg_m1:{ req:['dg_s1','be_m1'], cost:45, x:1809, y:1132, size:'M', dir:'dig' },
+    dg_s2:{ req:['dg_m1'], cost:135, x:1918, y:1002, size:'S', dir:'dig' },
+    dg_hub:{ req:['dg_s2'], cost:800, x:2046, y:849, size:'L', dir:'dig' },
+    m_replant:{ req:['dg_hub'], cost:1200, x:2081, y:652, size:'M', dir:'dig' },
+    dg_f1:{ req:['dg_hub'], cost:1200, x:1981, y:670, size:'M', dir:'dig' },
+    sv_conv:{ req:['dg_hub'], cost:1200, x:2243, y:777, size:'S', dir:'dig' },
+    sv_disc:{ req:['dg_hub'], cost:1200, x:2197, y:669, size:'S', dir:'dig' },
+    sv_gain:{ req:['sv_conv','au_eq'], cost:3600, x:2412, y:715, size:'S', dir:'dig' },
+    br_s1:{ req:['ptree_entry'], cost:3, x:1307, y:1270, size:'S', dir:'breed' },
+    br_m1:{ req:['br_s1','dg_m1'], cost:6, x:1191, y:1132, size:'M', dir:'breed' },
+    br_s2:{ req:['br_m1'], cost:10, x:1082, y:1002, size:'S', dir:'breed' },
+    br_hub:{ req:['br_s2'], cost:20, x:954, y:849, size:'L', dir:'breed' },
+    m_prod1:{ req:['br_hub'], cost:1200, x:766, y:781, size:'M', dir:'breed' },
+    m_exp1:{ req:['br_hub'], cost:1200, x:919, y:652, size:'M', dir:'breed' },
+    m_exp2:{ req:['m_exp1'], cost:3600, x:886, y:465, size:'M', dir:'breed' },
+    m_exp3:{ req:['m_exp2'], cost:21600, x:853, y:278, size:'L', dir:'breed' },
+    m_prod2:{ req:['br_hub'], cost:1200, x:819, y:688, size:'M', dir:'breed' },
+    m_mys:{ req:['m_prod2'], cost:3600, x:650, y:626, size:'M', dir:'breed' },
+    m_event1:{ req:['br_hub'], cost:1200, x:1019, y:670, size:'M', dir:'breed' },
+    br_link:{ req:['br_hub'], cost:5, x:1227, y:749, size:'S', dir:'breed' },
+    au_hub:{ req:['br_link'], cost:30, x:1500, y:650, size:'L', dir:'auto' },
+    au_s1:{ req:['au_hub'], cost:10800, x:1310, y:650, size:'S', dir:'auto' },
+    au_eq:{ req:['au_hub'], cost:10800, x:1690, y:650, size:'M', dir:'auto' },
+    au_r1:{ req:['au_eq'], cost:32400, x:1870, y:650, size:'S', dir:'auto' },
+    au_link:{ req:['au_hub'], cost:10800, x:1500, y:460, size:'S', dir:'auto' },
+    m_prod3:{ req:['au_link','m_exp3'], cost:64800, x:1500, y:270, size:'L', dir:'auto' },
   };
   /* ---- Masked affinity points (alpha.108): the mechanism only ----
      Every primal node MAY declare `pts`: a list of [category,

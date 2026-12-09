@@ -15,9 +15,24 @@
        fresh through the freeze, so it never becomes an offline
        absence either. */
     if(capFrozen){ lastTick = now; return; }
+    var gapStart = lastTick;
     var dt = (now - lastTick) / 1000;
     lastTick = now;
-    if(dt > 5) dt = 5; /* tab was asleep: offline handler covers long gaps on reload */
+    /* alpha.166: a stall of RESUME_SETTLE_MIN_S (60s — the
+       offline system's own minimum absence, see
+       settleResumeGap in 36-offline.js) or more is not a
+       tick at all: the span since the previous tick is
+       handed to the offline settlement and this tick returns,
+       exactly as the frozen tick above does, so the clamped
+       grant below never pays for time inside a settled span.
+       The frozen span never reaches this line — the
+       capFrozen return refreshes lastTick every tick, so no
+       gap accumulates while the presentation stands. The
+       cost probe's dry run is synchronous and swaps state
+       wholesale; the guard keeps this hook out of its span
+       regardless. */
+    if(dt >= RESUME_SETTLE_MIN_S && !COST_DRYRUN){ settleResumeGap(gapStart); return; }
+    if(dt > 5) dt = 5; /* short stall (tab asleep, a long frame): a flat 5s, as before — long gaps are settled above, or on reload */
     /* alpha.102: the real-time play clock takes the tick's dt
        HERE — after the asleep clamp, before the time-acceleration
        scaling below — so it counts wall-clock seconds at the
@@ -62,6 +77,7 @@
     if(birdUnlocked()){ birdGrow(dt); birdWork(dt); bphaseWork(now); }
     if(vineUnlocked()) vineGrow(dt);
     vine2Tick(dt);
+    evtOrchardTick(dt); /* alpha.160: 実りを急ぐ露's orchard pull (20-fruit-seeds.js) */
     /* ---- progress zones, critical runaway, the ceiling ---- */
     if(!state.limitBroken && !capInProgress){
       var z = zoneFor(bnLog10(state.run.dew));
@@ -79,6 +95,7 @@
       }
       if(critActive()){
         critCharge += dt * (0.30 + critCharge * 0.10);
+        if(critCharge > CRIT_CHARGE_MAX) critCharge = CRIT_CHARGE_MAX; /* alpha.156: the timer's cap (see 08-derived.js) */
         critT += dt; /* the zone's single clock: drives the warning演出 only */
         if(now - lastCritLineAt > 3500){ lastCritLineAt = now; say(critLine(), 'crit'); }
       }
@@ -154,6 +171,22 @@
   }, 5125);
   window.addEventListener('beforeunload', function(){ saveGame(true); });
   document.addEventListener('visibilitychange', function(){ if(document.hidden) saveGame(true); });
+  /* alpha.165: the frame's paint has no such anchor — while the
+     tab sat backgrounded, the browser may have discarded the
+     portrait's decoded bitmap and/or the canvases' backing
+     stores, and the incremental painters never redraw what they
+     already painted (see portraitRecover in 10-presentation.js
+     and recoverVineCanvas in 12-classic-layer.js). On return,
+     check and restore. The checks are detection-gated, so an
+     intact frame costs one readback and an img decode() probe.
+     pageshow covers the bfcache restore, where visibility may
+     never have toggled. */
+  document.addEventListener('visibilitychange', function(){
+    if(!document.hidden && typeof recoverFrameVisuals === 'function') recoverFrameVisuals();
+  });
+  window.addEventListener('pageshow', function(){
+    if(typeof recoverFrameVisuals === 'function') recoverFrameVisuals();
+  });
   /* if another screen writes a newer save while this one is open,
      this screen is stale from that moment: flag it at once, so
      its next autosave is already stopped (saveGame double-checks

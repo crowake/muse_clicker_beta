@@ -46,6 +46,36 @@
   if(portrait.complete && portrait.naturalWidth > 0) portraitReady();
   else if(portrait.complete && portrait.naturalWidth === 0) portraitFailed();
   else { portrait.addEventListener('load', portraitReady); portrait.addEventListener('error', portraitFailed); }
+  /* alpha.165: background-return recovery. The watchdog above
+     is a boot-time, one-shot affair: once imgDone stands, both
+     portraitReady and portraitFailed early-return, so nothing
+     re-checks the portrait ever again. On a phone that is a
+     real hole — while the tab sits backgrounded, mobile Chrome
+     can discard the portrait's decoded bitmap (1120x2240, about
+     10MB decoded) under memory pressure, and on return the img
+     paints nothing but its alt text (the strip of text seen at
+     the arch's top; the tap press transform then scales that
+     text, which reads as "the letters move when I tap"). The
+     game itself never notices. recoverFrameVisuals (40-main-
+     loop, on visibility return / pageshow) calls this: a hard-
+     broken img goes through the boot retry machinery again,
+     and a merely-discarded one is forced to re-decode via
+     decode(), whose rejection falls into the same reload. */
+  function portraitReload(){
+    imgAttempt = 0;
+    imgDone = false;
+    frame.classList.remove('ready');
+    imgLoading.classList.remove('failed');
+    imgLoadingText.textContent = '森を読み込んでいます…';
+    tryPortrait();
+  }
+  function portraitRecover(){
+    if(!imgDone) return; /* the boot watchdog is still on the case */
+    if(!portrait.complete || portrait.naturalWidth === 0){ portraitReload(); return; }
+    if(portrait.decode){
+      portrait.decode().catch(function(){ portraitReload(); });
+    }
+  }
   $('imgRetry').addEventListener('pointerdown', function(e){ e.stopPropagation(); });
   $('imgRetry').addEventListener('click', function(){
     imgLoading.classList.remove('failed');

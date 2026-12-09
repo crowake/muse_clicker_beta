@@ -36,6 +36,58 @@
     if(evOwned('ev_fever1')) return 200;
     return 77;
   }
+  /* alpha.160 (event rework, あけ's design 2026-12-07): the
+     quest-born event boosts (evtBoost) now land through ONE
+     saturating shape — extra = x / (1 + x / cap), asymptoting
+     at cap — instead of the old raw (1 + x) multiplication the
+     named vine events used. 兆しの力 (sign) reaches ONLY the
+     events the vine unlock adds and the dew-kind events (the
+     three bonuses), at two grades: dew-kind a little stronger
+     (cap +50%), the vine-added events a gentle lift (cap
+     +20%). The §7 strengthening families (fever / rush /
+     bonus) read through the same shape with their own caps.
+     Every factor here is bounded by construction, so no
+     accumulation of completions can multiply without limit. */
+  function evtBoostSat(key, cap){
+    var x = (typeof vine2EvtBoost === 'function') ? vine2EvtBoost(key) : 0;
+    if(!(x > 0)) return 0;
+    return x / (1 + x / cap);
+  }
+  function evtSignFactor(dewKind){ return 1 + evtBoostSat('sign', dewKind ? 0.5 : 0.2); }
+  /* alpha.160: the timed SPEED boosts the reworked vine events
+     start （鳥の追い風 / 大地の息吹 / 実りを急ぐ露 / 香りに集う).
+     They ride the buff bar as { kind:'speed', speedKey }
+     entries — buffLog / buffLogOnly / hasBuff never match that
+     kind, so they add no production multiplier; each target
+     system reads its own key through evtSpeedMult. Starting a
+     boost while the same key is live NEVER multiplies: the
+     stronger multiplier wins and the deadline extends to the
+     later of the two (最大値／リフレッシュ, design §8). */
+  function evtSpeedMult(key){
+    var now = Date.now();
+    for(var i = 0; i < activeBuffs.length; i++){
+      var bf = activeBuffs[i];
+      if(bf.kind === 'speed' && bf.speedKey === key && bf.until > now) return bf.mult;
+    }
+    return 1;
+  }
+  function evtSpeedStart(key, mult, durSec, label){
+    var now = Date.now(), until = now + durSec * 1000;
+    for(var i = 0; i < activeBuffs.length; i++){
+      var bf = activeBuffs[i];
+      if(bf.kind === 'speed' && bf.speedKey === key && bf.until > now){
+        mult = Math.max(mult, bf.mult);
+        until = Math.max(until, bf.until);
+      }
+    }
+    activeBuffs = activeBuffs.filter(function(x){ return !(x.kind === 'speed' && x.speedKey === key); });
+    activeBuffs.push({ kind:'speed', speedKey:key, mult:mult, baseMult:mult, until:until,
+      /* alpha.182: buff multipliers print through fmtMultCore —
+         a computed factor (the spirit rush's spKind scaling, the
+         vine buff's sign saturation) stringified raw reads as a
+         long float tail. Display only. */
+      labelFn:function(m, s){ return label + ' ×' + fmtMultCore(m) + '（あと ' + s + ' 秒）'; } });
+  }
   function buffMult(base){ return 1 + (base - 1) * evPowMult(); }
   /* Instant bonus, Cookie-Clicker "Lucky!" style: the smaller of a
      share of the dew on hand and a stretch of current production,
@@ -53,16 +105,21 @@
     }
     var floorGain = bnMulNum(clickGain(), 15);
     if(bnCmp(gain, floorGain) < 0) gain = floorGain;
-    /* beta.19: the 露の雫を溜める family's dew boost — the one
-       quest-born boost that reaches BOTH event groups — scales
-       this payout (and only this payout) by (1 + evtBoost.dew).
-       It multiplies the finished gain, never perSecond() or any
-       production rate, so it cannot feed back into the next
-       event's size. Only the three bonus events call bonusGain;
-       spirit rush / fever / alraune never see this factor. A
-       save without the vine phase reads the boost as 0 (x1). */
-    var dewBoost = vine2EvtBoost('dew');
-    if(dewBoost > 0) gain = bnMulNum(gain, 1 + dewBoost);
+    /* beta.19 -> alpha.160 adjustment （あけ confirmed,
+       2026-12-07): the 露の雫を溜める family's dew boost used to
+       scale this payout. Its seat has MOVED: 露の雫 (the event)
+       was reworked into 実りを急ぐ露, so the boost follows the
+       lineage and now lands on that event's duration in
+       28-vine2-events.js (saturating, cap +20%). Nothing
+       dew-keyed applies here any more — the §7 bonus family is
+       the dew bonuses' only corresponding quest family.
+       alpha.160: 兆しの力 reaches the dew-kind events at its
+       stronger grade, and the §7 恵みの器 strengthening family
+       lands here too — both through the saturating shape
+       above (caps +50% / +30%), never raw multiplication. */
+    gain = bnMulNum(gain, evtSignFactor(true));
+    var bonusUp = evtBoostSat('bonus', 0.3);
+    if(bonusUp > 0) gain = bnMulNum(gain, 1 + bonusUp);
     return gain;
   }
   var EVENTS = [
@@ -77,44 +134,78 @@
       apply:function(){ var g = bonusGain(0.25, 1800); gainDew(g); return 'しずく +' + fmt(g); } },
     { id:'spiritrush', name:'精霊活性', glyph:'🧚', weight:20, buff:{ kind:'auto', base:5, dur:60 },
       line:'精霊たちが大はしゃぎよ！ しばらく、暴走気味に集めてくれるわ。',
-      buffLabel:function(m, s){ return '精霊活性：自動生産 ×' + m + '（あと ' + s + ' 秒）'; } },
+      buffLabel:function(m, s){ return '精霊活性：自動生産 ×' + fmtMultCore(m) + '（あと ' + s + ' 秒）'; } },
     { id:'fever', name:'フラワーフィーバー', glyph:'🌺', weight:16, buff:{ kind:'click', fever:true, dur:15 },
       line:'花の熱に浮かされてる……！ 今のうちに、たくさん触れてちょうだい！',
-      buffLabel:function(m, s){ return 'フラワーフィーバー：タップ ×' + m + '（あと ' + s + ' 秒）'; } },
+      buffLabel:function(m, s){ return 'フラワーフィーバー：タップ ×' + fmtMultCore(m) + '（あと ' + s + ' 秒）'; } },
     { id:'alraune', name:'お待ちかねのアルラウネ', glyph:'🌹', weight:6, alraune:true, buff:{ kind:'all', base:10, dur:60 },
       line:'ふふ……お待ちかね、かしら。私のアルラウネの姿、存分に楽しんで。森の実りも、今は特別よ。',
-      buffLabel:function(m, s){ return 'アルラウネブースト：全生産 ×' + m + '（あと ' + s + ' 秒）'; } }
+      buffLabel:function(m, s){ return 'アルラウネブースト：全生産 ×' + fmtMultCore(m) + '（あと ' + s + ' 秒）'; } }
   ];
   var nextEventAt = 0;
   var lastEventSpawnAt = Date.now();
   var pendingOrb = null;
   var orbExpiresAt = 0;
   var EVENT_PITY_MS = 6 * 60 * 1000;
+  /* alpha.160: the orb gate is a COUNT against a named cap,
+     not a boolean — EVENT_ORB_MAX is the maximum number of
+     orbs live at once. It is 1 today, so behaviour is exactly
+     what it has always been (one orb; a due slot while it
+     stands is dropped); the simultaneous-occurrence design
+     (design doc §9, spec only for now) unlocks later by
+     raising this number alone. */
+  var EVENT_ORB_MAX = 1;
+  var eventOrbLive = 0;
   function eventEligible(){
     return bnLog10(state.stats.totalDew) >= 3 || (state.stats.ascensions || 0) > 0;
   }
   function scheduleNextEvent(now){
     var intervalSec = (110 + Math.random() * 170) * evIntervalMult();
+    /* alpha.160: dig evtfreq gear rides the eventPower side's
+       line into the merged interval — the same bounded
+       divisor it applied to the vine timer — but ONLY once
+       the vine phase is unlocked (its original range). The
+       eventPower STEPS (x0.75 / x0.6) are gone with the vine
+       timer: nothing but this gear and the root-tree stack
+       (evIntervalMult) shortens the merged interval now. */
+    if(typeof vineUnlocked === 'function' && vineUnlocked() && typeof digEvtMult === 'function')
+      intervalSec *= digEvtMult();
     nextEventAt = now + intervalSec * 1000;
   }
+  /* alpha.160: THE MERGED POOL (あけ's original design). The
+     vine events are ENTRIES in this one pool — no family
+     lottery, no shares; the draw is pure weight ratio over
+     base + vine entries together. The vine entries' weights
+     are drawn OUT of 小さな恵み (bonus1, 26) alone: bonus1's
+     effective weight falls by exactly the weight of the vine
+     entries currently in the pool, every other weight is
+     untouched, and the pool total never moves. */
   function pickEvent(){
-    var total = 0;
+    var vineEntries = (typeof vinePoolEventEntries === 'function') ? vinePoolEventEntries() : [];
+    var vineWeight = 0;
+    vineEntries.forEach(function(ev){ vineWeight += ev.weight; });
+    var pool = [];
     EVENTS.forEach(function(ev){
-      total += ev.weight * (ev.alraune && evOwned('ev_alra') ? 2 : 1);
+      var w = ev.weight * (ev.alraune && evOwned('ev_alra') ? 2 : 1);
+      if(ev.id === 'bonus1') w = Math.max(0, ev.weight - vineWeight);
+      pool.push({ ev: ev, w: w });
     });
+    vineEntries.forEach(function(ev){ pool.push({ ev: ev, w: ev.weight }); });
+    var total = 0;
+    pool.forEach(function(p){ total += p.w; });
     var r = Math.random() * total;
-    for(var i = 0; i < EVENTS.length; i++){
-      r -= EVENTS[i].weight * (EVENTS[i].alraune && evOwned('ev_alra') ? 2 : 1);
-      if(r <= 0) return EVENTS[i];
+    for(var i = 0; i < pool.length; i++){
+      r -= pool[i].w;
+      if(r <= 0) return pool[i].ev;
     }
     return EVENTS[0];
   }
   function spawnEvent(){
-    if(pendingOrb || capInProgress) return;
+    if(eventOrbLive >= EVENT_ORB_MAX || capInProgress) return;
     var ev = pickEvent();
     var orb = document.createElement('button');
     orb.type = 'button';
-    orb.className = 'event-orb' + (ev.alraune ? ' alraune' : '');
+    orb.className = 'event-orb' + (ev.alraune ? ' alraune' : '') + (ev.vine ? ' vine' : '');
     orb.setAttribute('aria-label', '森の兆し：' + ev.name);
     orb.style.left = (8 + Math.random() * 62) + '%';
     orb.style.top = (10 + Math.random() * 58) + '%';
@@ -130,13 +221,14 @@
     orb.addEventListener('click', function(){ applyEvent(ev); });
     frame.appendChild(orb);
     pendingOrb = orb;
+    eventOrbLive++;
     orbExpiresAt = Date.now() + 14000;
     lastEventSpawnAt = Date.now();
     chime();
     say('あれは……森の兆しよ、{PlayerName}。金色に光るアレに触れてごらん。', 'event');
   }
   function removeOrb(){
-    if(pendingOrb){ pendingOrb.remove(); pendingOrb = null; }
+    if(pendingOrb){ pendingOrb.remove(); pendingOrb = null; if(eventOrbLive > 0) eventOrbLive--; }
   }
   function applyEvent(ev){
     removeOrb();
@@ -146,7 +238,17 @@
     var resultTxt = '';
     if(ev.buff){
       var mult = ev.buff.fever ? feverMult() : buffMult(ev.buff.base);
+      /* alpha.148: the spirit.rush kind （精霊活性強化） scales
+         the spirit-rush buff's MULTIPLIER — never its duration
+         (the brief's ruling) */
+      if(ev.id === 'spiritrush') mult *= spKindRushMult();
       var durSec = ev.buff.dur * evTimeMult();
+      /* alpha.160 (§7 strengthening): the 精霊の輪 family
+         extends the spirit rush's DURATION through the
+         saturating shape (cap +50%) — duration only, so the
+         strengthening can never multiply-stack with itself
+         or with a second rush on overlap. */
+      if(ev.id === 'spiritrush') durSec *= 1 + evtBoostSat('rush', 0.5);
       activeBuffs.push({ kind: ev.buff.kind, mult: mult, until: Date.now() + durSec * 1000, label: ev.buffLabel ? ev.buffLabel(mult, Math.ceil(durSec)) : ev.name, labelFn: ev.buffLabel || null, baseMult: mult, alraune: !!ev.alraune });
       resultTxt = ev.name + '！';
       if(ev.alraune) showAlraunePortrait(true);

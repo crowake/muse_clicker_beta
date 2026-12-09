@@ -77,7 +77,7 @@ if ('serviceWorker' in navigator) {
           <h2>果実園<button class="helpbtn" type="button" data-help="help-fruit" aria-label="果実と種のヘルプ">？</button></h2>
           <p class="note">株は成熟してから15分ごとに実を実らせるわ。収穫と植え付けはここでできるの。詳しくはヘルプへ。</p>
           <div class="subtabs" id="fruitSubtabs" aria-label="果実園の切り替え">
-            <button type="button" data-fruittab="plots">区画</button>
+            <button type="button" data-fruittab="plots">区画<span class="newcnt" id="newsCntFruitPlots"></span></button>
             <button type="button" data-fruittab="stock">所持種</button>
             <button type="button" data-fruittab="passive">パッシブ</button>
           </div>
@@ -101,11 +101,11 @@ if ('serviceWorker' in navigator) {
   <nav class="taskbar" id="taskbar" aria-label="メニュー">
     <div class="taskbar-inner">
       <button type="button" class="task-btn" data-panel="shop" id="taskShop" aria-haspopup="true" aria-expanded="false">購入<span class="newcnt" id="newsCntShop"></span></button>
-      <button type="button" class="task-btn" data-panel="bee" id="taskBee" style="display:none;" aria-haspopup="true" aria-expanded="false">蜂</button>
+      <button type="button" class="task-btn" data-panel="bee" id="taskBee" style="display:none;" aria-haspopup="true" aria-expanded="false">蜂<span class="newcnt" id="newsCntBee"></span></button>
       <button type="button" class="task-btn" data-panel="soil" id="taskSoil" style="display:none;" aria-haspopup="true" aria-expanded="false">土壌<span class="newtag" id="soilTabNew" style="display:none;">新規</span></button>
-      <button type="button" class="task-btn" data-panel="fruit" id="taskFruit" style="display:none;" aria-haspopup="true" aria-expanded="false">果実園</button>
-      <button type="button" class="task-btn" data-panel="bird" id="taskBird" style="display:none;" aria-haspopup="true" aria-expanded="false">鳥</button>
-      <button type="button" class="task-btn" data-panel="vine" id="taskVine" style="display:none;" aria-haspopup="true" aria-expanded="false">蔦</button>
+      <button type="button" class="task-btn" data-panel="fruit" id="taskFruit" style="display:none;" aria-haspopup="true" aria-expanded="false">果実園<span class="newcnt" id="newsCntFruit"></span></button>
+      <button type="button" class="task-btn" data-panel="bird" id="taskBird" style="display:none;" aria-haspopup="true" aria-expanded="false">鳥<span class="newcnt" id="newsCntBird"></span></button>
+      <button type="button" class="task-btn" data-panel="vine" id="taskVine" style="display:none;" aria-haspopup="true" aria-expanded="false">蔦<span class="newcnt" id="newsCntVine"></span></button>
       <button type="button" class="task-btn" data-panel="asc" id="taskAsc" aria-haspopup="true" aria-expanded="false">自然転輪<span class="newcnt" id="newsCntAsc"></span></button>
     </div>
   </nav>
@@ -139,6 +139,7 @@ if ('serviceWorker' in navigator) {
         <div class="tap-hint">タップで蔦が伸びるよ</div>
       </div>
       <div class="bubble"><span class="who">ミュー</span><span id="museLine">水晶玉に触れてごらん。あなたの指先で、森が目覚めるわ。</span></div>
+      <div class="guide-chip" id="guideChip" role="button" tabindex="0" style="display:none;" aria-label="次の目標（タップで到達の実績を開く）"><span id="guideChipText"></span></div>
       <div class="fruit-box" id="fruitBox">
         <span><span id="fruitStatus">✿ 果実：…</span><span class="newtag" id="fruitNew" style="display:none;">新規</span></span>
         <span class="fruit-btns">
@@ -173,8 +174,8 @@ if ('serviceWorker' in navigator) {
 
       <div class="tabpage" id="page-shop">
         <div class="subtabs" id="shopSubtabs" aria-label="購入の切り替え">
-          <button type="button" data-shoptab="upg">通常強化</button>
-          <button type="button" data-shoptab="once">恵み</button>
+          <button type="button" data-shoptab="upg">通常強化<span class="newcnt" id="newsCntShopUpg"></span></button>
+          <button type="button" data-shoptab="once">恵み<span class="newcnt" id="newsCntShopOnce"></span></button>
         </div>
         <div class="shop" id="shopUpgrades">
           <h2>森の恵み（通常強化）<button class="helpbtn" type="button" data-help="help-upgrades" aria-label="通常強化のヘルプ">？</button></h2>
@@ -241,8 +242,8 @@ if ('serviceWorker' in navigator) {
         <div class="shop" id="soilCard" style="display:none;">
           <h2>土壌<button class="helpbtn" type="button" data-help="help-soil" aria-label="土壌のヘルプ">？</button><span class="newtag" id="soilNew" style="display:none;">新規</span></h2>
           <div class="subtabs" id="soilSubtabs" aria-label="土壌の切り替え">
-            <button type="button" data-soiltab="soil">土壌</button>
-            <button type="button" data-soiltab="dig">発掘</button>
+            <button type="button" data-soiltab="soil">土壌<span class="newcnt" id="newsCntSoilSoil"></span></button>
+            <button type="button" data-soiltab="dig">発掘<span class="newcnt" id="newsCntSoilDig"></span></button>
             <button type="button" data-soiltab="equip">装備</button>
           </div>
           <div id="soilSecSoil">
@@ -338,17 +339,18 @@ if ('serviceWorker' in navigator) {
       </div>
 
       <div class="tabpage active" id="page-ach">
-        <div class="card">
+        <div class="card" id="achCard" data-foldcard>
           <h2>実績<button class="helpbtn" type="button" data-help="help-ach" aria-label="実績のヘルプ">？</button></h2>
           <div class="ach-summary" id="achSummary"></div>
           <div class="bigbar"><div id="achBigBar" style="width:0%"></div></div>
           <div class="subtabs" id="achSubtabs"></div>
+          <div class="subtabs" id="achStatusTabs" aria-label="実績の達成状態で絞り込む"></div>
           <div class="ach-list" id="achList"></div>
         </div>
       </div>
 
       <div class="tabpage" id="page-wiki">
-        <div class="card">
+        <div class="card" id="wikiCard" data-foldcard>
           <h2>図鑑（全一覧）</h2>
           <p class="note">恵み・実績・ツリーの全定義一覧よ。ネタバレが気になるときは下の切り替えで隠してちょうだい。</p>
           <div class="wiki-tools">
@@ -360,19 +362,13 @@ if ('serviceWorker' in navigator) {
           </div>
           <div id="wikiBody"></div>
         </div>
-        <div class="card">
-          <h2>雫の成長曲線</h2>
-          <p class="note" data-named>通常強化9種をそろえて育てた場合の理論曲線よ（横軸＝累計投資しずくの桁、縦軸＝毎秒生産の桁。節目の恵みの倍化は含むけれど、一度きりの恵み・ツリー・実績・生産指数は含まない「素」の姿）。金の点は今の{PlayerName}の位置（横＝生涯の累計生産の桁、縦＝現在の毎秒生産の桁）で、曲線より上に離れている分が、恵みやツリーや指数の上乗せよ。開くたびに今の値で描き直すわ。</p>
-          <div id="growthChart"></div>
-          <p class="note" id="growthCaption" style="margin-top:10px;"></p>
-        </div>
-        <div class="card">
+        <div class="card" id="priceCard" data-foldcard>
           <h2>恵みの価格の推移</h2>
           <p class="note">恵みを安い順に並べたときの価格の桁（log10）の伸びよ。緑の線が一度きりの恵み（価格順）、金の点が節目の恵み（到達レベルの素価格×10）。どちらも定義からそのまま計算しているから、価格を触れば次に開いたときに曲線も追随するわ。</p>
           <div id="priceChart"></div>
           <p class="note" id="priceCaption" style="margin-top:10px;"></p>
         </div>
-        <div class="card">
+        <div class="card" id="treeCard" data-foldcard>
           <h2>ツリーの累積コスト</h2>
           <p class="note" data-named>根の力のノードを安い順に解放していった場合の、森の核の累積コストよ。全ノード解放までの総量と、今の{PlayerName}の解放済みコスト（解放したノード分の合計）の位置が分かるわ。</p>
           <div id="treeChart"></div>
@@ -387,7 +383,7 @@ if ('serviceWorker' in navigator) {
             <img src="Resource/bloom.gif" alt="開いては閉じる大輪の花">
             <div>
               <div class="asc-big">森の核 <span id="ascCores">0</span></div>
-              <p class="note" style="margin:4px 0 0;">森を還して「森の核」に変える儀式よ。必要量は毎回1億で固定。詳しくはヘルプへ。</p>
+              <p class="note" style="margin:4px 0 0;">森を還して「森の核」に変える儀式よ。必要量は毎回<span id="ascReqVal">1億</span>で固定。詳しくはヘルプへ。</p>
             </div>
           </div>
           <p class="note" id="ascInfo" style="margin-top:12px;"></p>
@@ -632,7 +628,7 @@ if ('serviceWorker' in navigator) {
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">株のライフサイクル</button>
               <div class="help-word-body">
-                <p class="note"><b>株のライフサイクルは2フェーズ。</b>植えた株はまず<b>成熟フェーズ</b>——この間はまだ何も生産しないわ。成熟にかかる時間は<b>植えた時点の土壌の段数</b>で決まるの：成熟時間（分）＝ 30 × 1.5<sup>(35 − 段数) / 10</sup>。35段で30分が錨で、土が深いほど短くなっていくわ（下限はないの）。成熟が済むと<b>生産フェーズ</b>に入って、その株の種の効果が効き始めて、15分ごとに実を実らせるようになるわ。</p>
+                <p class="note"><b>株のライフサイクルは2フェーズ。</b>植えた株はまず<b>成熟フェーズ</b>——この間はまだ何も生産しないわ。成熟にかかる時間は<b>植えた時点の土壌の段数</b>で決まるの：成熟時間（分）＝ 30 × 1.5<sup>(2 − log<sub>10</sub>段数) × 3.5</sup>。100段で30分が錨で、1,000段で約7分、10,000段で約2分と、土が深いほど短くなっていくわ（下限はないの）。成熟が済むと<b>生産フェーズ</b>に入って、その株の種の効果が効き始めて、15分ごとに実を実らせるようになるわ。</p>
               </div>
             </div>
             <div class="help-word">
@@ -650,7 +646,7 @@ if ('serviceWorker' in navigator) {
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">収穫パッシブ</button>
               <div class="help-word-body">
-                <p class="note"><b>収穫パッシブ</b>：株の実を1個手で収穫するごとに、その実の種類のパッシブptが <b>基礎5pt × その時点の果樹園倍率 × 品種改良の副接続</b>（品種レベルで伸びる倍率）で<b>固定</b>で加算されるわ。特化株の実の収穫も、生産中の株が1時間ごとに自動で得る時間供給も、同じ単価で固定よ。それとは別に、園の果実の収穫では<b>追加供給</b>として、ランダムに選ばれた種類（種の抽選と同じく半分は全増加、残りは解放済みの要素から均等）の通常パッシブが、基準の<b>0.8〜1.2倍</b>の穏やかな範囲で付与されるわ。当たり枠ではなく添え物の供給で、ここから特化型の種や特化パッシブが出ることはないわ（特化型の種は従来どおり鳥の作成でのみ得られる）。ptは<b>種類別の生涯累計</b>で、<b>自然転輪でもリセットされない</b>の。すでに積んだptは、後から果樹園倍率が上がっても遡って増えたりはしない——新しい収穫分だけが、新しい果樹園倍率の太さで積み上がるわ。パッシブの効きは<b>別枠の乗算</b>で、その種類の倍率 ＝ <b>10<sup>(k×pt)</sup></b>。係数 k は種類ごとよ：<b>全増加 0.0025／精霊 0.0020／つる 0.0030／花・蜂・鳥・蔦 0.0008</b>。適用範囲はそのカテゴリに関わる要素<b>全部</b>よ：花なら花の供給量・ごほうび・受粉まわり、蜂なら受け入れ容量・仕事の処理速度・オートクリック・蜜の加護まわり、蔦なら巡る速さ・webの蓄積、鳥ならさえずり・種運び・遠方の株まわり、つるならタップ全体、精霊なら自動生産全体。<b>全増加</b>のパッシブは生産全体への別枠乗算になるわ。<b>土だけは例外</b>で、倍率の形はしていないの：効きは時間の側だけで、<b>10<sup>(0.0001×pt)</sup></b> の倍率が土壌の成長速度には掛かり、株の成熟時間には割って効くの（土壌の力そのものは、時間で育った段数だけで決まるわ）。現在のptと倍率は果実園パネルに種類別で表示されているの。</p>
+                <p class="note"><b>収穫パッシブ</b>：株の実を1個手で収穫するごとに、その実の種類のパッシブptが <b>基礎5pt × その時点の果樹園倍率 × 品種改良の副接続</b>（品種レベルで伸びる倍率）で<b>固定</b>で加算されるわ。特化株の実の収穫も、生産中の株が1時間ごとに自動で得る時間供給も、同じ単価で固定よ。それとは別に、園の果実の収穫では<b>追加供給</b>として、ランダムに選ばれた種類（種の抽選と同じく半分は全増加、残りは解放済みの要素から均等）の通常パッシブが、基準の<b>0.8〜1.2倍</b>の穏やかな範囲で付与されるわ。当たり枠ではなく添え物の供給で、ここから特化型の種や特化パッシブが出ることはないわ（特化型の種は従来どおり鳥の作成でのみ得られる）。ptは<b>種類別の生涯累計</b>で、<b>自然転輪でもリセットされない</b>の。すでに積んだptは、後から果樹園倍率が上がっても遡って増えたりはしない——新しい収穫分だけが、新しい果樹園倍率の太さで積み上がるわ。パッシブの効きは<b>別枠の乗算</b>で、その種類の倍率 ＝ <b>10<sup>(k×pt)</sup></b>。係数 k は種類ごとよ：<b>全増加 0.0025／精霊 0.0020／つる 0.0030／花・蜂・鳥・蔦 0.0008</b>。適用範囲はそのカテゴリに関わる要素<b>全部</b>よ：花なら花の供給量・ごほうび・受粉まわり、蜂なら受け入れ容量・仕事の処理速度・オートクリック・蜜の加護まわり、蔦なら巡る速さ・webの蓄積、鳥ならさえずり・種運び・遠方の株まわり、つるならタップ全体、精霊なら自動生産全体。<b>全増加</b>のパッシブは生産全体への別枠乗算になるわ。<b>土だけは例外</b>で、倍率の形はしていないの：効きは時間の側だけで、<b>10<sup>(0.0001×pt)</sup></b> の倍率が土壌の成長速度には掛かり、株の成熟時間には割って効くの（土の力そのものは、段数 × 腐葉土の補正で決まるわ——詳しくは「土壌と発掘」の節を見てちょうだい）。現在のptと倍率は果実園パネルに種類別で表示されているの。</p>
               </div>
             </div>
             <div class="help-word gateL2">
@@ -668,7 +664,7 @@ if ('serviceWorker' in navigator) {
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">種の8つの種類</button>
               <div class="help-word-body">
-                <p class="note"><b>種には8つの種類があるわ。</b>全生産を押し上げる<b>全増加の種</b>と、要素別の7種（つる＝タップ生産／精霊＝自動生産／花＝花のごほうび／蜂＝採蜜量／土＝土壌の成長速度／鳥＝鳥の働き／蔦＝蔦の自前生産）。収穫で取れる種は、半分が全増加の種、残り半分はその時点で解放済みの要素別の種から均等に選ばれるの。まだ解放されていない要素（鳥はe150帯、蔦はe200帯）の種は出ないわ。</p>
+                <p class="note"><b>種には8つの種類があるわ。</b>全生産を押し上げる<b>全増加の種</b>と、要素別の7種（つる＝タップ生産／精霊＝自動生産／花＝花まわり全体／蜂＝蜂の営み全体／土＝土壌の成長と土の力／鳥＝鳥の営み全体／蔦＝巡る蔦の営み全体）。収穫で取れる種は、半分が全増加の種、残り半分はその時点で解放済みの要素別の種から均等に選ばれるの。まだ解放されていない要素（鳥はe150帯、蔦はe200帯）の種は出ないわ。</p>
               </div>
             </div>
             <div class="help-word">
@@ -786,7 +782,7 @@ if ('serviceWorker' in navigator) {
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">土は時間でしか育たない</button>
               <div class="help-word-body">
-                <p class="note"><b>土は時間でしか育たない</b>の。タップでも、生産でも、イベントでも、深さを直接は増やせない。森を開いている間も、閉じて離れている間（オフライン）も、現実の時間の経過そのもので深くなっていくわ（設定でオフラインプロセスをオフにしていると、離れている間の進みは止まるわ）。深さに<b>上限はない</b>けれど、1段ごとの重さは深くなるほど増えていく——浅いうちは数分、深い帯では何時間もかかるようになるの。その代わり、育つ<b>速さ</b>は上げられるわ：果実園の<b>土の種</b>や土のパッシブ、ツリーの土壌の枝（肥沃な大地〜大地の核）、深い帯の恵みが、それぞれ別枠で成長速度に掛かっていくの。深さは<b>自然転輪で 0 に戻る</b>わ。ただしツリーの「土壌の常駐」を取れば解放は恒常化して、いちばん深くまで育てた記録——<b>ピーク</b>——が残るの。ピークに届いていない間は<b>復帰加速</b>が働いて、周回の序盤のうちに土がピークへ引き戻されるわよ。急ぐ手段はないから、これは森と付き合う時間そのものへの報酬よ。</p>
+                <p class="note"><b>土は時間でしか育たない</b>の。タップでも、生産でも、イベントでも、深さを直接は増やせない。森を開いている間も、閉じて離れている間（オフライン）も、現実の時間の経過そのもので深くなっていくわ（設定でオフラインプロセスをオフにしていると、離れている間の進みは止まるわ）。深さに<b>上限はない</b>けれど、1段ごとの重さは深くなるほど増えていく——浅いうちは1段およそ10秒ほどで軽やかに育ち、数千段を超えたあたりから重くなり始め、深い帯では何時間もかかるようになるの。その代わり、育つ<b>速さ</b>は上げられるわ：果実園の<b>土の種</b>や土のパッシブ、ツリーの土壌の枝（肥沃な大地〜大地の核）、深い帯の恵みが、それぞれ別枠で成長速度に掛かっていくの。深さは<b>自然転輪で 0 に戻る</b>わ。ただしツリーの「土壌の常駐」を取れば解放は恒常化して、いちばん深くまで育てた記録——<b>ピーク</b>——が残るの。ピークに届いていない間は<b>復帰加速</b>が働いて、周回の序盤のうちに土がピークへ引き戻されるわよ。急ぐ手段はないから、これは森と付き合う時間そのものへの報酬よ。</p>
               </div>
             </div>
             <div class="help-word">
@@ -904,19 +900,19 @@ if ('serviceWorker' in navigator) {
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">鳥たち一人ひとり</button>
               <div class="help-word-body">
-                <p class="note"><b>鳥たち一人ひとり</b>：仕事を任せられる鳥は、解放時は2羽。生涯で運んだ種の実績で+3羽、根の力の鳥の枝の「群れを呼ぶ声」2ノードで+1羽ずつ増えて、最大7羽よ。鳥は1羽につき1つの仕事だけを任せられるわ。鳥パネルのリストで行をタップすると、その鳥の設定が開くの。仕事は2つ——指定した種を増やす<b>増殖</b>と、基本型の種200個を材料に6時間かけて<b>特化型の種</b>を1個作る<b>特化型の作成</b>。仕事はオフラインでも進むわ（従来のオフライン上限の範囲で）。仕事中の鳥も、さえずりや種運びの働きは止めないの。</p>
+                <p class="note"><b>鳥たち一人ひとり</b>：仕事を任せられる鳥は、解放時は2羽。生涯で運んだ種の実績で+3羽、根の力の鳥の枝の「群れを呼ぶ声」2ノードで+1羽ずつ増えて、最大7羽よ。鳥は1羽につき1つの仕事だけを任せられるわ。鳥パネルのリストで行をタップすると、その鳥の設定が開くの。仕事は2つ——指定した種を増やす<b>増殖</b>と、基本型の種200個を材料に6時間かけて<b>特化型の種</b>を1個作る<b>特化型の作成</b>（作成の時間は、特化の種類「特化作成の速度」のptで割って短くなるわ）。仕事はオフラインでも進むわ（従来のオフライン上限の範囲で）。仕事中の鳥も、さえずりや種運びの働きは止めないの。</p>
               </div>
             </div>
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">増殖</button>
               <div class="help-word-body">
-                <p class="note"><b>増殖</b>：基礎は5分に1回・1個ずつ。対象は基本型でも特化型でも選べるわ（特化型は在庫がある種類だけ）。間隔は実績で4分、恵みで3分まで短くなり、さらに対象種の品種レベルが10上がるごとに−10%、改良実績の「増殖」と鳥の特化パッシブの短縮も別枠で重なるけれど、下限は2分。1回の実りは実績と恵みで2個・3個に増えるわ。実るたび、その種の品種改良にも微かな進み（1個につき+0.02pt）が入るの。</p>
+                <p class="note"><b>増殖</b>：基礎は5分に1回・1個ずつ。対象は基本型でも特化型でも選べるわ（特化型は在庫がある種類だけ）。間隔は実績で4分、恵みで3分まで短くなり、さらに対象種の品種レベルが10上がるごとに−10%、改良実績の「増殖」と特化の種類「増殖間隔」の短縮も別枠で重なるけれど、下限は2分。1回の実りは実績と恵みで2個・3個に増えるわ。実るたび、その種の品種改良にも微かな進み（1個につき+0.02pt）が入るの。</p>
               </div>
             </div>
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">特化型の作成</button>
               <div class="help-word-body">
-                <p class="note"><b>特化型の作成</b>：材料の消費は各回の開始時に1回だけ。指示しておけば自動で繰り返し、材料が足りない間は消費もせずタイマーも進めずに待機して、揃い次第その場で再開するわ（「次で自動終了」を入れると、次の1回の完了で自動運転が止まる）。作成はタップで縮まらない土壌タイプの時間の壁で、作るたび材料にした基本型（ルーツ）に改良の進みが500pt入るの。</p>
+                <p class="note"><b>特化型の作成</b>：材料の消費は各回の開始時に1回だけ。指示しておけば自動で繰り返し、材料が足りない間は消費もせずタイマーも進めずに待機して、揃い次第その場で再開するわ（「次で自動終了」を入れると、次の1回の完了で自動運転が止まる）。作成はタップでは縮まらない時間の壁だけれど、特化の種類「特化作成の速度」のptが貯まるほど、その時間は割って短くなっていくわ。作るたび材料にした基本型（ルーツ）に改良の進みが500pt入るの。</p>
               </div>
             </div>
             <div class="help-word">
@@ -928,7 +924,7 @@ if ('serviceWorker' in navigator) {
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">特化型の種</button>
               <div class="help-word-body">
-                <p class="note"><b>特化型の種</b>は基本8種それぞれにあり、果実園の区画に普通の種と同じように植えられるの。植えた特化株は基本型とは別に数えられ、特化ボーナス（基本の2倍×ルーツの品種レベル連動）でその種類の要素に効くわ——花はごほうびだけ、蜂は採蜜だけ、土は成長速度、蔦は自前分だけ、という具合に適用先が絞られているの。全増加の特化株だけは特別で、生産指数そのものに Δe を足す源泉になるわ。特化株の実を収穫すると、その種類専用の<b>特化パッシブ</b>が貯まっていく（果実園パネルで基本パッシブと並べて見られるわ）。</p>
+                <p class="note"><b>特化型の種</b>は、8つのカテゴリそれぞれに<b>4つの種類（全32種）</b>があり、作るときに種類まで選ぶの。果実園の区画に普通の種と同じように植えられるわ。植えた特化株は基本型とは別に数えられ、特化ボーナス（基本の2倍×ルーツの品種レベル連動）はカテゴリ全体に効くけれど、実を収穫したときに積み上がるptは、その株の<b>種類専用のプール</b>に入るの——基本種がカテゴリ全体に広く薄く効くのに対して、特化の種類は<b>1つの要素だけに深く</b>効くわ。たとえば花なら「開花供給」「受粉した花の効果量」「腐葉土生産効率」「花のご褒美」と、効く先は種類ごとに1つに決まっているの。全増加の特化株だけは種類に分かれず、生産指数そのものに Δe を足す源泉になるわ。種類ごとに<b>パッシブ</b>もあるの：特化株の実を収穫するたび、入ったptの<b>25%</b>が同じ種類のパッシブにも積み上がって、その種類の能力が少し浅い効きで同じ場所に加算され続けるわ——その種類を今育てていない間も、細く効き続ける下支えよ。種類ごとのptと今の効きは、果実園パネルの「特化の種類」で見られるわ。発掘の種類（調査速度など4種）だけは例外で、種の実体がないから、今はまだプールへ供給する仕組みがないの。</p>
               </div>
             </div>
           </div>
@@ -1079,6 +1075,12 @@ if ('serviceWorker' in navigator) {
       <div class="tabpage" id="page-settings">
         <div class="card">
           <h2>設定<button class="helpbtn" type="button" data-help="help-save" aria-label="設定とセーブのヘルプ">？</button></h2>
+          <div class="subtabs" id="settingsSubtabs" aria-label="設定の切り替え">
+            <button type="button" data-settab="play">ゲームプレイ</button>
+            <button type="button" data-settab="view">描画・音</button>
+            <button type="button" data-settab="notify">通知</button>
+          </div>
+          <div id="settingsSecPlay">
           <div class="setrow">
             <div><div class="sname">プレイヤー名</div><div class="sdesc">ミューが呼ぶ名前。挨拶や呼びかけに反映されて、セーブにも残るわ。</div></div>
             <div class="seg">
@@ -1086,6 +1088,22 @@ if ('serviceWorker' in navigator) {
               <button type="button" id="nameApply" class="active">変更する</button>
             </div>
           </div>
+          <div class="setrow">
+            <div><div class="sname">オフラインプロセス</div><div class="sdesc">離れている間の進行を、次に開いたときに精算するかどうか。オフにすると、離れている間は森の時間が止まって、開いた時点から再開するわ。</div></div>
+            <div class="seg">
+              <button type="button" id="offlineOn">オン</button>
+              <button type="button" id="offlineOff">オフ</button>
+            </div>
+          </div>
+          <div class="setrow">
+            <div><div class="sname">まとめて解放の確認</div><div class="sdesc">ツリーのノードを前提込みでまとめて解放するとき、実行前に確認を出すかどうか。オフにすると、確認なしでそのまま解放されるわ。</div></div>
+            <div class="seg">
+              <button type="button" id="chainConfirmOn">オン</button>
+              <button type="button" id="chainConfirmOff">オフ</button>
+            </div>
+          </div>
+          </div>
+          <div id="settingsSecView">
           <div class="setrow">
             <div><div class="sname">数値表記</div><div class="sdesc">大きな数の見せ方を切り替えるわ。</div></div>
             <div class="seg">
@@ -1126,19 +1144,14 @@ if ('serviceWorker' in navigator) {
             </div>
           </div>
           <div class="setrow">
-            <div><div class="sname">オフラインプロセス</div><div class="sdesc">離れている間の進行を、次に開いたときに精算するかどうか。オフにすると、離れている間は森の時間が止まって、開いた時点から再開するわ。</div></div>
+            <div><div class="sname">次の目標ガイド</div><div class="sdesc">ホームの吹き出しの下に、ミューからの次の目標の一言を表示するわ。</div></div>
             <div class="seg">
-              <button type="button" id="offlineOn">オン</button>
-              <button type="button" id="offlineOff">オフ</button>
+              <button type="button" id="guideChipOn">オン</button>
+              <button type="button" id="guideChipOff">オフ</button>
             </div>
           </div>
-          <div class="setrow">
-            <div><div class="sname">まとめて解放の確認</div><div class="sdesc">ツリーのノードを前提込みでまとめて解放するとき、実行前に確認を出すかどうか。オフにすると、確認なしでそのまま解放されるわ。</div></div>
-            <div class="seg">
-              <button type="button" id="chainConfirmOn">オン</button>
-              <button type="button" id="chainConfirmOff">オフ</button>
-            </div>
           </div>
+          <div id="settingsSecNotify">
           <div class="setrow">
             <div><div class="sname">通知設定</div><div class="sdesc">トースト（画面に出る通知）を、種類ごとにオン・オフできるわ。発掘の発見だけ止める、みたいな細かい切り分けは専用の画面でどうぞ。保存の警告はここでは切れないの。</div></div>
             <div class="seg">
@@ -1180,6 +1193,7 @@ if ('serviceWorker' in navigator) {
               <button type="button" id="toastMsPlus" aria-label="表示時間を0.5秒長くする">＋</button>
             </div>
           </div>
+          </div>
         </div>
         <div class="card">
           <h2>セーブデータ<button class="helpbtn" type="button" data-help="help-save" aria-label="セーブのヘルプ">？</button></h2>
@@ -1203,7 +1217,7 @@ if ('serviceWorker' in navigator) {
 <!-- ALPHA-CHEAT:BEGIN -->
 <!-- ALPHA-CHEAT:END -->
 <!-- LINE-BUILDVER:BEGIN -->
-        <p class="build-ver" id="buildVer">森のミューズ クリッカー β v3.6.6-beta.97</p>
+        <p class="build-ver" id="buildVer">森のミューズ クリッカー β v3.6.6-beta.98</p>
 <!-- LINE-BUILDVER:END -->
       </div>
     </section>
@@ -1273,6 +1287,7 @@ if ('serviceWorker' in navigator) {
       <div class="ptree-fog" id="ptreeFog"></div>
       <div id="ptreeNodes"></div>
       <div class="ptree-aura" id="ptreeAura"></div>
+      <div class="ptree-veil" id="ptreeVeil" aria-hidden="true"></div>
     </div>
   </div>
   <div class="tree-detail" id="ptreeDetail">
@@ -1434,6 +1449,7 @@ if ('serviceWorker' in navigator) {
 
 <script src="src/js/00-line-header.js"></script>
 <script src="src/js/01-prelude.js"></script>
+<script src="src/js/01b-i18n.js"></script>
 <script src="src/js/02-numbers.js"></script>
 <script src="src/js/03-defs-upgrades.js"></script>
 <script src="src/js/04-defs-trees.js"></script>

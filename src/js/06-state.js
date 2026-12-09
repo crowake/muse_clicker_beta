@@ -184,7 +184,9 @@
         var e = src[i];
         if(!e || typeof e !== 'object') continue;
         var t = seedTypeKnown(e.t) ? e.t : null;
-        out[i] = { t: t, sp: (t && e.sp) ? 1 : 0, on: !!e.on };
+        var ce = { t: t, sp: (t && e.sp) ? 1 : 0, on: !!e.on };
+        if(ce.sp && typeof e.spk === 'string' && e.spk) ce.spk = e.spk; /* alpha.148: the configured specialized kind */
+        out[i] = ce;
       }
       return out;
     }
@@ -263,7 +265,11 @@
     { fam:'気配を集める', ids:['evt1','evt2','evt3','evt4'] },
     { fam:'花の香りを運ぶ', ids:['evtf1','evtf2','evtf3','evtf4'] },
     { fam:'鳥の歌を集める', ids:['evts1','evts2','evts3','evts4'] },
-    { fam:'露の雫を溜める', ids:['evtd1','evtd2','evtd3','evtd4'] }
+    { fam:'露の雫を溜める', ids:['evtd1','evtd2','evtd3','evtd4'] },
+    { fam:'大地の息吹を集める', ids:['evso1','evso2','evso3','evso4'] },
+    { fam:'花の熱を集める', ids:['evfe1','evfe2','evfe3','evfe4'] },
+    { fam:'精霊の輪を広げる', ids:['evru1','evru2','evru3','evru4'] },
+    { fam:'恵みの器を満たす', ids:['evbo1','evbo2','evbo3','evbo4'] }
   ];
   /* beta.16 thin-and-wide channels: the environment families'
      repeatable bonuses no longer land on their layer's production
@@ -323,7 +329,7 @@
      BigNumber { m, e } now, not a plain double. The log shelves
      (cycleLog / layerLog / envLog) and tapBank keep their shapes —
      they are Phase 3 / out-of-scope respectively. */
-  function defaultVine2(){ return { v:3, growth:{ m:0, e:0 }, quests:{}, frames:{}, skills:{}, pendingSkill:null, bonusSkill:null, milestonesHit:0, envLog:0, layerLog:{ flower:0, bee:0, bird:0, seed:0, soil:0 }, chan:{ flower:{ bloom:0 }, bee:{ grow:0, poll:0, honey:0, hbuff:0 }, bird:{ work:0, breed:0, craft:0, improve:0 }, seed:{ gain:0, passive:0 }, soil:{ steps:0, time:0 } }, collapsed:{}, selfPow:0, questPow:0, retPow:0, rewardPow:0, eventPower:0, evtBoost:{ dew:0, bloom:0, song:0, sign:0 }, oqFlags:{}, parallelBonus:0, tapBank:0, lastSeg:0, evtBuff:null, evtTimer:0, evtNext:0, evtHistory:[], cycleLog:0, cycleTurns:0 }; }
+  function defaultVine2(){ return { v:3, growth:{ m:0, e:0 }, quests:{}, frames:{}, skills:{}, pendingSkill:null, bonusSkill:null, milestonesHit:0, envLog:0, layerLog:{ flower:0, bee:0, bird:0, seed:0, soil:0 }, chan:{ flower:{ bloom:0 }, bee:{ grow:0, poll:0, honey:0, hbuff:0 }, bird:{ work:0, breed:0, craft:0, improve:0 }, seed:{ gain:0, passive:0 }, soil:{ steps:0, time:0 } }, collapsed:{}, selfPow:0, questPow:0, retPow:0, rewardPow:0, eventPower:0, evtBoost:{ dew:0, bloom:0, song:0, sign:0, soil:0, fever:0, rush:0, bonus:0 }, oqFlags:{}, parallelBonus:0, tapBank:0, lastSeg:0, evtBuff:null, evtTimer:0, evtNext:0, evtHistory:[], cycleLog:0, cycleTurns:0 }; }
   function sanitizeVine2(src, segNow){
     var v2 = defaultVine2();
     var segN = Number(segNow) || 0;
@@ -343,7 +349,7 @@
        boosts banked by the event-direction families) reads the
        same way per key: missing or broken keys start from 0. */
     if(src.evtBoost && typeof src.evtBoost === 'object'){
-      ['dew','bloom','song','sign'].forEach(function(k){ var v = Number(src.evtBoost[k]); if(isFinite(v) && v > 0) v2.evtBoost[k] = v; });
+      ['dew','bloom','song','sign','soil','fever','rush','bonus'].forEach(function(k){ var v = Number(src.evtBoost[k]); if(isFinite(v) && v > 0) v2.evtBoost[k] = v; });
     }
     /* beta.14: the per-layer environment accumulation (layerLog)
        and the quest-panel collapse state (collapsed) ride the same
@@ -620,7 +626,7 @@
   /* alpha.90: prog is a BN { m, e } (see digProgBN below), so
      the default carries the BN zero shape, like the bee / bird
      stock defaults. */
-  function defaultDig(){ return { v:1, tier:1, depth:1, prog:{ m:0, e:0 }, items:[], equipped:[], points:0, slotsBonus:0, totalFound:0, totalDug:0, tierFollow:false, autoFilter: defaultDigFilter() }; }
+  function defaultDig(){ return { v:1, tier:1, depth:1, prog:{ m:0, e:0 }, items:[], equipped:[], points:0, slotsBonus:0, totalFound:0, totalDug:0, tierFollow:false, spAssign:'', autoFilter: defaultDigFilter() }; }
   /* beta.55: the equipment filter shape, shared by the three
      filter systems (display / bulk-select / auto-dismantle).
      Only the auto-dismantle rule is stored (on state.dig, via
@@ -778,6 +784,16 @@
        application, so an imported flag without the achievement
        behind it is inert. */
     if(src.tierFollow === true) d.tierFollow = true;
+    /* alpha.161: the dig specialized-kind supply assignment
+       (spAssign). Only one of the four dig kind keys survives;
+       anything else — including every save written before
+       alpha.161, which carries no such field — sanitises to
+       '' (unassigned), and unassigned is exactly the
+       pre-alpha.161 behaviour: no supply flows. */
+    if(typeof src.spAssign === 'string' && typeof spKindDef === 'function'){
+      var askd = spKindDef(src.spAssign);
+      if(askd && askd.type === 'dig') d.spAssign = src.spAssign;
+    }
     d.prog = digProgBN(src.prog);
     ['points','slotsBonus','totalFound','totalDug'].forEach(function(k){ var v = Math.floor(Number(src[k]) || 0); if(v > 0) d[k] = v; });
     if(Array.isArray(src.items)){
@@ -1073,9 +1089,9 @@
      The jobs also ride in a dedicated backup save, reconciled
      at load like the bee and fruit gardens' — see
      reconcileBPhaseBackup. */
-  function defaultBPhase(){ return { jobs: [], jobsTouchedAt: 0, levels: emptySeedStock(), vprog: emptySeedStock(), spStock: emptySeedStock(), spPassive: emptySeedStock(), impTotal: 0 }; }
+  function defaultBPhase(){ return { jobs: [], jobsTouchedAt: 0, levels: emptySeedStock(), vprog: emptySeedStock(), spStock: emptySeedStock(), spPassive: emptySeedStock(), spKinds: {}, spKindStock: {}, spKindPassive: {}, impTotal: 0 }; }
   function sanitizeBPhaseJob(j){
-    var o = { job:'idle', type:'all', start:0, stopAfter:false, sp:false };
+    var o = { job:'idle', type:'all', start:0, stopAfter:false, sp:false, spk:null };
     if(!j || typeof j !== 'object') return o;
     if(j.job === 'breed' || j.job === 'craft') o.job = j.job;
     if(seedTypeKnown(j.type)) o.type = j.type;
@@ -1083,6 +1099,13 @@
     if(isFinite(st) && st > 0) o.start = st;
     o.stopAfter = !!j.stopAfter;
     o.sp = !!j.sp; /* 増殖の対象が特化型かどうか（旧セーブには無いので false が既定） */
+    /* alpha.148: the job's specialized-KIND target (craft always,
+       breed when the target is specialized). Stored as the raw
+       kind key; validity against the job's type is resolved at
+       read time (spJobKindKey in 25-bird-phase), so a stale or
+       foreign key degrades to the type's heir kind, never to a
+       crash. */
+    if(typeof j.spk === 'string' && j.spk) o.spk = j.spk;
     return o;
   }
   function sanitizeBPhase(src){
@@ -1119,6 +1142,41 @@
         var pp = Number(src.spPassive[id]);
         if(isFinite(pp) && pp > 0) p.spPassive[id] = Math.min(pp, 1e12);
       });
+    }
+    /* alpha.148: the per-KIND specialized pools (the 32-kind
+       model of 25-bird-phase): lifetime pt per kind in
+       spKinds, specialized seed stock per kind in spKindStock.
+       Keys are validated against SP_KIND_DEFS when it exists
+       (it is declared in a later file; by the time sanitize
+       runs at load, every file has been evaluated). Unknown
+       keys are dropped, values capped like their per-type
+       predecessors. 'all' has no kinds — its specialized pool
+       stays in spPassive / spStock above, untouched. */
+    if(typeof SP_KIND_DEFS !== 'undefined'){
+      if(src.spKinds && typeof src.spKinds === 'object'){
+        SP_KIND_DEFS.forEach(function(kd){
+          var kv = Number(src.spKinds[kd.key]);
+          if(isFinite(kv) && kv > 0) p.spKinds[kd.key] = Math.min(kv, 1e12);
+        });
+      }
+      if(src.spKindStock && typeof src.spKindStock === 'object'){
+        SP_KIND_DEFS.forEach(function(kd){
+          var ks = Math.floor(Number(src.spKindStock[kd.key]) || 0);
+          if(ks > 0) p.spKindStock[kd.key] = Math.min(ks, 1000000);
+        });
+      }
+      /* alpha.155: the per-kind PASSIVE pools (spKindPassive),
+         sanitized exactly like spKinds. This is purely additive
+         new state — old saves have no field and start at 0 (no
+         retroactive grant, no migration latch: nothing is
+         converted, the pool only ever fills from deposits made
+         after this build). */
+      if(src.spKindPassive && typeof src.spKindPassive === 'object'){
+        SP_KIND_DEFS.forEach(function(kd){
+          var pv = Number(src.spKindPassive[kd.key]);
+          if(isFinite(pv) && pv > 0) p.spKindPassive[kd.key] = Math.min(pv, 1e12);
+        });
+      }
     }
     var it = Number(src.impTotal);
     if(isFinite(it) && it > 0) p.impTotal = Math.min(it, 1e15);
@@ -1211,12 +1269,14 @@
             var r = Number(p.r);
             var np1 = { t: t, m: m, u: u, r: (isFinite(r) && r > 0) ? r : u, f: p.f ? 1 : 0 };
             if(p.sp) np1.sp = 1; /* 特化型の株： the specialized flag survives the round trip */
+            if(p.sp && typeof p.spk === 'string' && p.spk) np1.spk = p.spk; /* alpha.148: the plant's specialized kind rides along */
             np1.tp = plantPaidTicks(p.tp, np1.m, np1.u, migNow);
             f.plants.push(np1);
           }else{
             /* legacy single-phase plant: resume in production */
             var np2 = { t: t, m: Math.min(migNow, u), u: u, r: Math.min(u, migNow + 900000), f: 0 };
             if(p.sp) np2.sp = 1;
+            if(p.sp && typeof p.spk === 'string' && p.spk) np2.spk = p.spk;
             np2.tp = plantPaidTicks(p.tp, np2.m, np2.u, migNow);
             f.plants.push(np2);
           }
@@ -1253,7 +1313,11 @@
     if(Array.isArray(src.lastLayout)){
       src.lastLayout.forEach(function(e){
         if(f.lastLayout.length >= 99) return;
-        if(e && typeof e === 'object' && seedTypeKnown(e.t)) f.lastLayout.push({ t: e.t, sp: e.sp ? 1 : 0 });
+        if(e && typeof e === 'object' && seedTypeKnown(e.t)){
+          var le = { t: e.t, sp: e.sp ? 1 : 0 };
+          if(e.sp && typeof e.spk === 'string' && e.spk) le.spk = e.spk; /* alpha.148: the remembered kind */
+          f.lastLayout.push(le);
+        }
       });
     }
     return f;
@@ -1667,6 +1731,121 @@
     var nPk = Math.floor(soilDepthForCumSec(soilCumSecV1(pk)));
     s.peak = Math.max(nPk, nLv);
   }
+  /* One-time migration for the soil depth ladder's second
+     re-cut (alpha.172): the alpha.144-form rungs
+     (10..100,000) become round rungs (10..9,000), carried
+     BY RANK (SOIL_ACH_CARRY2 in 05-defs-achievements.js),
+     and the alpha.132 form chains through it
+     (SOIL_ACH_CARRY then CARRY2). This pass exists because
+     six of the new rung ids (soil_t20/30/50/75/100/300)
+     coincide with alpha.132-form carry keys: read through
+     the generic migrateAchIds alone, a pre-alpha.172 save's
+     soil_t20 would be claimed by the ACH_BY_ID passthrough
+     as the NEW rank 2 instead of the 132-form rank 7 it
+     actually records. While this latch is unset the save
+     predates alpha.172, so its soil ids can only be old
+     forms, and this pass rewrites them onto the new rungs
+     BEFORE normalizeLoadedData runs migrateAchIds (the
+     call sits immediately ahead of it in 07-save-load.js
+     for exactly that reason). Non-soil achievements pass
+     through untouched. Idempotent via the migSoilAchV3
+     flag (declared in defaultState, per the alpha.143
+     rule). */
+  function migrateSoilAchV3(d){
+    if(!d || d.migSoilAchV3) return;
+    d.migSoilAchV3 = true;
+    var ach = d.ach;
+    if(!ach || typeof ach !== 'object') return;
+    var out = {}, k, t;
+    for(k in ach){
+      if(!ach[k]) continue;
+      if(k.indexOf('soil_t') === 0){
+        if(SOIL_ACH_CARRY2[k]) out[SOIL_ACH_CARRY2[k]] = true;
+        else if(SOIL_ACH_CARRY[k]){
+          t = SOIL_ACH_CARRY2[SOIL_ACH_CARRY[k]] || SOIL_ACH_CARRY[k];
+          out[t] = true;
+        }
+        else out[k] = true;
+      }
+      else out[k] = true;
+    }
+    d.ach = out;
+  }
+  /* One-time migration for the 32-kind specialized model
+     (alpha.148): the specialized system used to keep ONE pt
+     pool and ONE seed stock per seed TYPE, each feeding a
+     single per-type passive. The redesign splits every type
+     into four specialized KINDS (SP_KIND_DEFS in
+     25-bird-phase), each with its own pool and stock. The
+     reading of the old holdings is whole and single-counted:
+       - each element type's banked specialized pt moves, in
+         full, into the type's HEIR kind — the kind that
+         inherits the old passive's seat (tsuru -> tap log,
+         flower -> bloom supply, bee -> honey gathering,
+         bird -> breed interval, tsuta -> self speed), or the
+         kind that takes the abolished axis's place (spirit's
+         offline log -> spirit's power-growth; soil's
+         maturation -> soil's growth speed). The value is
+         preserved, never split and never duplicated; 'all'
+         keeps its own pool (the exponent pair is untouched).
+       - a legacy per-type specialized SEED becomes a seed of
+         the heir kind: it still plants as a specialized plant
+         of the same type (the plant bonus in seedMult is
+         type-level and unchanged), only its fruit and ticks
+         now feed the heir kind.
+       - standing specialized plants, bird jobs with a
+         specialized target, auto-replant configs and the
+         remembered layout gain spk = the heir kind of their
+         type, so nothing in flight changes behaviour.
+     Idempotent via the migSpKindsV1 flag (declared in
+     defaultState, per the alpha.143 rule). */
+  function migrateSpKindsV1(d){
+    if(!d || d.migSpKindsV1) return;
+    d.migSpKindsV1 = true;
+    var heir = (typeof SP_HEIR_KIND !== 'undefined') ? SP_HEIR_KIND : null;
+    if(!heir) return;
+    var bp = d.bphase;
+    if(bp && typeof bp === 'object'){
+      if(!bp.spKinds || typeof bp.spKinds !== 'object') bp.spKinds = {};
+      if(!bp.spKindStock || typeof bp.spKindStock !== 'object') bp.spKindStock = {};
+      if(bp.spPassive && typeof bp.spPassive === 'object'){
+        Object.keys(heir).forEach(function(t){
+          var v = Number(bp.spPassive[t]) || 0;
+          if(v > 0) bp.spKinds[heir[t]] = (Number(bp.spKinds[heir[t]]) || 0) + v;
+          delete bp.spPassive[t];
+        });
+      }
+      if(bp.spStock && typeof bp.spStock === 'object'){
+        Object.keys(heir).forEach(function(t){
+          var n = Math.floor(Number(bp.spStock[t]) || 0);
+          if(n > 0) bp.spKindStock[heir[t]] = (Math.floor(Number(bp.spKindStock[heir[t]]) || 0)) + n;
+          delete bp.spStock[t];
+        });
+      }
+      if(Array.isArray(bp.jobs)){
+        bp.jobs.forEach(function(j){
+          if(j && typeof j === 'object' && !j.spk && heir[j.type]) j.spk = heir[j.type];
+        });
+      }
+    }
+    if(d.fruit && typeof d.fruit === 'object'){
+      if(Array.isArray(d.fruit.plants)){
+        d.fruit.plants.forEach(function(p){
+          if(p && p.sp && !p.spk && heir[p.t]) p.spk = heir[p.t];
+        });
+      }
+      if(Array.isArray(d.fruit.lastLayout)){
+        d.fruit.lastLayout.forEach(function(e){
+          if(e && e.sp && !e.spk && heir[e.t]) e.spk = heir[e.t];
+        });
+      }
+    }
+    if(Array.isArray(d.replantCfg)){
+      d.replantCfg.forEach(function(e){
+        if(e && e.sp && !e.spk && heir[e.t]) e.spk = heir[e.t];
+      });
+    }
+  }
   /* ================= settings schema =================
      The single registry of the player settings: every key, its
      default, its type and its allowed values are declared HERE
@@ -1768,6 +1947,15 @@
        Sanitizes to 'soil' on old saves — the section the pane
        has always opened with. Display only. */
     { key:'soilTab',        def:'soil',   type:'string', values:['soil','dig','equip'], fix:'enum' },
+    /* alpha.158: the settings page's remembered subtab, same
+       mould ('play' = ゲームプレイ / 'view' = 描画・音 /
+       'notify' = 通知). The settings page is a tab page, not
+       a drawer pane, so its bar stays inside the settings
+       card (no PANEL_SUBTABS relocation); the mould — a bar,
+       a persisted key, an apply function owned by the page's
+       own code (34-settings) — is the panes' own. Sanitizes
+       to 'play' on old saves. Display only. */
+    { key:'settingsTab',    def:'play',   type:'string', values:['play','view','notify'], fix:'enum' },
     /* alpha.129: the equipment inventory's remembered cell /
        row sizes for the mail-style UI — one key per view mode,
        in the digView mould ('A' = large / 'B' = standard /
@@ -1806,6 +1994,12 @@
        display-only setting read by the render framework (12a);
        it never touches vine growth, segments or production. */
     { key:'vineDensity',  def:'normal', type:'string', values:['normal','low','none'], fix:'enum' },
+    /* alpha.179: the home next-goal guide chip's on/off — a
+       display-only setting in the flower/vine density mould
+       (settings tab 描画・音）. Read as !== false, so a missing
+       or broken value can never hide a guide the player never
+       turned off. */
+    { key:'guideChip',    def:true,     type:'boolean' },
     { key:'playerName',     def:'あなた', type:'string', fix:'text', inDefaults:false }
   ];
   function defaultSettings(){
@@ -1884,6 +2078,21 @@
          already-converted depth a second time and inflate
          it on every load). */
       migSoilV2: false,
+      /* alpha.148: the 32-kind specialized-model latch —
+         declared here under the same rule. A conversion
+         migration like this one (per-type pools read into
+         per-kind pools) must never re-run: a second pass
+         would find the old pools already emptied, so it is
+         value-safe, but the latch is what guarantees the
+         one-time reading. */
+      migSpKindsV1: false,
+      /* alpha.172: the soil depth ladder re-cut latch —
+         declared here under the same rule. This one guards
+         a READ (how pre-alpha.172 soil achievement ids are
+         interpreted), not a conversion: once a save has
+         been read under the new rungs, its soil_t ids are
+         new-form and must never be re-read as old forms. */
+      migSoilAchV3: false,
       lastAscAt: 0,
       fruit: { nextAt: 0, plants: [], stock: { all:0, tsuru:0, spirit:0, flower:0, bee:0, soil:0, bird:0, tsuta:0 }, plots: 0, kind: null, started: false, lastLayout: [] },
       passive: { all:0, tsuru:0, spirit:0, flower:0, bee:0, soil:0, bird:0, tsuta:0 },

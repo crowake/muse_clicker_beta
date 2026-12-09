@@ -108,9 +108,9 @@
      (alpha.132: the effective-level frame is retired). The
      passive's TIME side still divides this length by its
      factor 10^(0.0001 x pt) as a separate frame — the two are
-     not the same effect applied twice. The soil specialized
-     passive's maturation divisor below is untouched here —
-     the specialized side's re-pointing is 便3's scope. */
+     not the same effect applied twice. (alpha.148: the soil
+     specialized passive's old maturation divisor was retired
+     in the 32-kind redesign — see the note in the body.) */
   function maturationMs(){
     var steps = (typeof soilLevel === 'function') ? soilLevel() : 0;
     var base = 30 * Math.pow(1.5, (2 - Math.log10(Math.max(steps, 1))) * 3.5) * 60 * 1000;
@@ -119,11 +119,12 @@
        channel divides this length too — the same factor that
        speeds soil growth in soilSync */
     if(typeof vine2ChanMult === 'function') tMult *= vine2ChanMult('soil', 'time');
-    /* the 土 SPECIALIZED passive shortens maturation as its own
-       multiplicative frame, separate from both the tap pull and
-       the soil passive's time side above */
-    var spDiv = (typeof spSoilMaturationDiv === 'function') ? spSoilMaturationDiv() : 1;
-    return Math.round(base / ((tMult > 0 ? tMult : 1) * spDiv));
+    /* alpha.148: the old 土 specialized passive's maturation
+       divisor is RETIRED with the per-type model — maturation
+       time survives only as the soil layer's depth reader
+       (the brief's ruling), and the soil kinds' four seats are
+       growth / decomposition / litter / correction-growth. */
+    return Math.round(base / (tMult > 0 ? tMult : 1));
   }
   /* Tap pull on maturation — the SAME rule as the global harvest
      timer above, applied to every株 still maturing: a player's
@@ -158,6 +159,26 @@
      its next cycle is not consumed early — the player
      harvests the waiting fruit first. Maturing株 are handled
      by shortenMaturation above (their r slides with m/u). */
+  /* alpha.160: 実りを急ぐ露 (the reworked vine event) speeds
+     the orchard while it lives. Orchard timers are baked
+     timestamps (m / u / r per株, plus the garden's nextAt), so
+     a rate cannot be re-read the way the birds' durations
+     are — instead the boost PULLS every running timer
+     earlier by (mult - 1) x the elapsed tick, through the
+     very same pull the player's taps use: over the boost's
+     life the timers advance at exactly the boosted speed,
+     and nothing is re-priced when it ends. Called from the
+     main loop beside vine2Tick. */
+  function evtOrchardTick(dt){
+    if(!state.fruit || !(dt > 0)) return;
+    var m = (typeof evtSpeedMult === 'function') ? evtSpeedMult('orchard') : 1;
+    if(!(m > 1)) return;
+    var now = Date.now();
+    var pull = dt * 1000 * (m - 1);
+    if(state.fruit.nextAt > now) state.fruit.nextAt = Math.max(now, state.fruit.nextAt - pull);
+    shortenMaturation(pull, now);
+    shortenRipening(pull, now);
+  }
   function shortenRipening(ms, now){
     if(!(ms > 0) || !state.fruit || !state.fruit.plants) return;
     state.fruit.plants.forEach(function(p){
@@ -210,20 +231,20 @@
     { id:'spirit', name:'精霊の種', fruitName:'精霊の実', short:'精霊', target:'自動生産', bonus:1.5,
       desc:'自動生産の系統全体が 1株で ×2.5、加算で重なる',
       svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="37" r="20" fill="#5b8fd6"/><path d="M32 17c5-5 12-6 15-4-1 5-6 9-12 9z" fill="#3f9e4d"/><path d="M24 30l1.2 2.6 2.8.4-2 2 .5 2.8L24 36.4l-2.5 1.4.5-2.8-2-2 2.8-.4z" fill="#eaf3ff"/><path d="M41 40l.9 1.9 2.1.3-1.5 1.5.3 2.1-1.8-1-1.8 1 .3-2.1-1.5-1.5 2.1-.3z" fill="#eaf3ff"/><ellipse cx="24" cy="30" rx="4" ry="6" fill="#ffffff" opacity=".3"/></svg>' },
-    { id:'flower', name:'花の種', fruitName:'花の実', short:'花', target:'花のごほうび', bonus:2.0,
-      desc:'花のごほうび（報酬側）が 1株で ×3.0、加算で重なる',
+    { id:'flower', name:'花の種', fruitName:'花の実', short:'花', target:'花まわり全体', bonus:2.0,
+      desc:'花まわり全体（ごほうびと開花の供給）へ 1株で ×3.0 ぶんが薄く広がり、加算で重なる',
       svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 58C20 48 12 38 12 28c0-8 6-13 13-13 3 0 5 1 7 3 2-2 4-3 7-3 7 0 13 5 13 13 0 10-8 20-20 30z" fill="#e58bb1"/><g fill="#f7c6dd"><ellipse cx="20" cy="14" rx="4.4" ry="6.4" transform="rotate(-28 20 14)"/><ellipse cx="32" cy="10" rx="4.4" ry="6.4"/><ellipse cx="44" cy="14" rx="4.4" ry="6.4" transform="rotate(28 44 14)"/></g><circle cx="32" cy="15" r="3.4" fill="#c9a227"/><ellipse cx="23" cy="30" rx="4" ry="6" fill="#ffffff" opacity=".35"/></svg>' },
-    { id:'bee', name:'蜂の種', fruitName:'蜂の実', short:'蜂', target:'採蜜量', bonus:1.0,
-      desc:'採蜜で得る蜂蜜が 1株で ×2.0、加算で重なる（蜜の加護の伸びが速くなる）',
+    { id:'bee', name:'蜂の種', fruitName:'蜂の実', short:'蜂', target:'蜂の営み全体', bonus:1.0,
+      desc:'蜂の営み全体（採蜜・受粉・増殖・蜜の加護）へ 1株で ×2.0 ぶんが薄く広がり、加算で重なる',
       svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 12c11 10 18 19 18 28a18 16 0 1 1-36 0c0-9 7-18 18-28z" fill="#e8a33d"/><path d="M17 36a34 30 0 0 0 30 0M19 46a30 26 0 0 0 26 0" stroke="#8a5a13" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M33 11c1-4 4-7 8-8 1 4-2 8-6 9z" fill="#3f9e4d"/><ellipse cx="24" cy="30" rx="3.6" ry="5.4" fill="#ffffff" opacity=".35"/></svg>' },
-    { id:'soil', name:'土の種', fruitName:'土の実', short:'土', target:'土壌の成長速度', bonus:0.5,
-      desc:'土壌の成長速度が 1株で +50%、加算で重なる',
+    { id:'soil', name:'土の種', fruitName:'土の実', short:'土', target:'土壌の成長と土の力', bonus:0.5,
+      desc:'土壌の成長速度が 1株で +50%（加算で重なる）。その力は土の力（段数×補正）にも乗る',
       svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 20c3 0 5 2 6 6 1 3 1 5 3 8 3 5 6 8 6 13 0 8-7 13-15 13S17 53 17 45c0-5 3-8 6-13 2-3 2-5 3-8 1-4 3-6 6-6z" fill="#8a6d3b"/><path d="M32 20c0-6 0-9 0-13" stroke="#5d4520" stroke-width="3.5" stroke-linecap="round"/><path d="M32 12C28 6 22 5 18 7c1 5 6 8 11 7z" fill="#57b87e"/><path d="M32 10c3-5 9-6 13-4-1 5-6 8-11 7z" fill="#3f9e4d"/><g fill="#6d5327"><circle cx="26" cy="40" r="1.8"/><circle cx="38" cy="48" r="1.8"/><circle cx="30" cy="52" r="1.5"/></g></svg>' },
-    { id:'bird', name:'鳥の種', fruitName:'鳥の実', short:'鳥', target:'鳥の働き', bonus:1.5,
-      desc:'鳥の働き（さえずりの蓄積と種運び）が 1株で ×2.5、加算で重なる',
+    { id:'bird', name:'鳥の種', fruitName:'鳥の実', short:'鳥', target:'鳥の営み全体', bonus:1.5,
+      desc:'鳥の営み全体（働き・増殖・作成・改良）へ 1株で ×2.5 ぶんが薄く広がり、加算で重なる',
       svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="36" r="21" fill="#7ec3e8"/><path d="M32 15c6-5 13-5 16-3-1 5-7 9-13 8z" fill="#3f9e4d"/><path d="M18 38c6-8 16-11 24-8-2 3-5 5-8 6 3 0 6 1 8 3-8 4-18 3-24-1z" fill="#ffffff" opacity=".75"/><circle cx="40" cy="30" r="2" fill="#1d4e6b"/><ellipse cx="23" cy="27" rx="4" ry="6" fill="#ffffff" opacity=".35"/></svg>' },
-    { id:'tsuta', name:'蔦の種', fruitName:'蔦の実', short:'蔦', target:'蔦の自前生産', bonus:1.5,
-      desc:'巡る蔦の自前の生産が 1株で ×2.5、加算で重なる',
+    { id:'tsuta', name:'蔦の種', fruitName:'蔦の実', short:'蔦', target:'巡る蔦の営み全体', bonus:1.5,
+      desc:'巡る蔦の営み全体（自前の生産・成長・クエスト・報酬）へ 1株で ×2.5 ぶんが薄く広がり、加算で重なる',
       svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M34 12c0-3 2-6 5-7" stroke="#4a2a7a" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M39 5c6-2 11 0 13 2-2 4-7 6-13 5z" fill="#3f9e4d"/><path d="M14 14c-3 4-2 9 2 11 3 1 6-1 6-4" fill="none" stroke="#4a2a7a" stroke-width="3" stroke-linecap="round"/><g fill="#6a3fb5"><circle cx="22" cy="24" r="7"/><circle cx="36" cy="22" r="7"/><circle cx="48" cy="26" r="6.5"/><circle cx="28" cy="35" r="7"/><circle cx="42" cy="35" r="7"/><circle cx="35" cy="46" r="7"/><circle cx="34" cy="56" r="6"/></g><g fill="#ffffff" opacity=".35"><circle cx="19" cy="21" r="2.2"/><circle cx="33" cy="19" r="2.2"/><circle cx="25" cy="32" r="2.2"/><circle cx="32" cy="43" r="2.2"/></g></svg>' }
   ];
   var SEED_BY_ID = {};
@@ -317,15 +338,67 @@
        この加算方式に一本化した（鳥フェーズ本実装）。 */
     if(c > 0) m = 1 + effBonusOf(id) * G * c;
     /* 特化株：基本型とは別の専用株数で数え、特化 bonus を同じ
-       加算の枠に足す。適用先の絞りは、この seedMult をどの
-       チャネルが読むかで決まる——花は花のごほうび（flowerBonus
-       のみ。開花量には seedMult を読ませない）、蜂は採蜜
-       （beeWork の蜂蜜側のみが seedMult('bee') を読む）、土は
-       成長速度（soilSync のみ）、蔦は自前分（vineBoostLog の
-       自前項のみに効く）、鳥は
-       さえずり・運搬（birdWork の実効のみ）——いずれも骨格
-       時点で読み手がその範囲に限られていたことを利用する。 */
+       加算の枠に足す。適用先は、この seedMult をどのチャネルが
+       読むかで決まる。読み手の範囲は alpha.147 で再設計された
+       （下記 seedChanMult の節）：かつて5種（花・蜂・土・鳥・蔦）
+       は骨格時点の都合で単一の小チャネルに全量が集中していたが、
+       いまはカテゴリの全チャネルへ総量保存の按分で広がっている。 */
     var sc = spSeedCountOf(id, now);
     if(sc > 0) m += spBonusOf(id) * G * sc;
     return m;
+  }
+  /* ---- alpha.147: basic-seed widening (wide and shallow) -----
+     Design axiom (2026-12-06): a BASIC seed leans on EVERY
+     element of its category, thinly; a SPECIALIZED kind leans
+     on one element, hard. Five types used to read into a single
+     narrow channel each — flower into the flower reward only,
+     bee into honey gathering only, soil into growth speed only,
+     bird into the work rate only, tsuta into the vine's own
+     term only — an accident of which readers existed when the
+     skeleton was built, not a design. The widening spreads each
+     seed across its category's channels under TOTAL-PRESERVING
+     DILUTION: every channel reads seedMult(id)^w with the
+     weights w of a category summing to 1, so the channels' log
+     shares sum to exactly log10(seedMult) — the same total the
+     single narrow reader used to carry alone (the orchard
+     baseline's guardrail: full-plant channel totals stay in
+     the log 0.68-1.20 band the concentrated form produced).
+     Stacking the full factor on every widened channel instead
+     was simulation-tested and fails everywhere (the bee
+     pollination channel, coefficient 2.0, breaks first).
+     Coefficients: the simulation's centre candidate set
+     (seed-soil-simulation1-2026-12-06) — equal shares within
+     each category, and for soil the power side carries the
+     seed's whole production-log weight (wSoil = 1.0 there):
+     the soil seed's time side (soilAccelMult) is a clock
+     factor, not a production-log channel, and keeps the full
+     factor it has always had; the PRODUCTION-log budget is
+     what is preserved, and it now lands on soilBoostLog.
+     Readers stay generic channel readers of seedMult, so the
+     specialized-side rework （便3) can rebuild what seedMult
+     itself carries without touching any of these sites. */
+  var SEED_CHAN_W = {
+    flower: { bonus:0.5, bloom:0.5 },
+    bee:    { gather:0.25, poll:0.25, grow:0.25, bless:0.25 },
+    soil:   { power:1.0 },
+    bird:   { work:0.25, breed:0.25, craft:0.25, improve:0.25 },
+    tsuta:  { self:0.25, growth:0.25, quest:0.25, reward:0.25 }
+  };
+  function seedChanW(id, ch){
+    var t = SEED_CHAN_W[id];
+    return (t && typeof t[ch] === 'number') ? t[ch] : 1;
+  }
+  /* The channel's multiplicative share of a seed factor:
+     seedMult(id) raised to the channel's weight. */
+  function seedChanMult(id, ch){
+    var m = seedMult(id);
+    if(m === 1) return 1;
+    var w = seedChanW(id, ch);
+    return w === 1 ? m : Math.pow(m, w);
+  }
+  /* The channel's log share of a seed factor: the weight's
+     slice of log10(seedMult), for readers that compose in
+     log space. */
+  function seedChanLog(id, ch){
+    return Math.log10(seedMult(id)) * seedChanW(id, ch);
   }

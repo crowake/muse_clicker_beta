@@ -139,14 +139,28 @@
     return m;
   }
   function soilBlessAccelMult(){ return onceAggregates().soilAccel; }
+  /* alpha.174: the layer-weight blessings' product — how much
+     each grown layer WEIGHS in soilBoostLog, as opposed to how
+     fast layers grow (soilAccelMult above). Per-run like the
+     depth itself: 1 while no blessing of the family is held. */
+  function soilLayerWeightMult(){ return onceAggregates().soilLayerW; }
   function soilReturnMult(){
     var peak = soilPeak(), lv = soilLevel();
     if(!(peak > 0) || lv >= peak) return 1;
     return 1 + (SOIL_RETURN_MAX - 1) * (peak - lv) / peak;
   }
   function soilAccelMult(){
+    /* alpha.148: the soil.growth kind joins as its own
+       decaying-form factor (1 + 0.3 log10(1 + pt/50)) — the
+       soil TIME side is the kind's seat; the power side keeps
+       the 便2 channel split untouched */
+    /* alpha.160: 大地の息吹 (the reworked vine event) joins
+       as one more factor while it lives — the layer-growth
+       half of the soil's two speeds (the decomposition half
+       rides humusDecompMult below) */
     return seedMult('soil') * soilPassiveTimeMult() * vine2ChanMult('soil', 'time')
-      * soilTreeAccelMult() * soilBlessAccelMult() * soilReturnMult();
+      * soilTreeAccelMult() * soilBlessAccelMult() * soilReturnMult() * spKindSoilGrowthMult()
+      * ((typeof evtSpeedMult === 'function') ? evtSpeedMult('soil') : 1);
   }
   /* Advance the soil by ACCELERATED (effective) seconds: whole
      layers fold into level — each costing its own T(n) — and
@@ -271,7 +285,7 @@
   function humusMultFromTotal(total){ return humusMultFromH(humusThickness(total)); }
   function humusMult(){ return state.humus ? humusMultFromTotal(state.humus.total) : 1; }
   function humusThicknessNow(){ return state.humus ? humusThickness(state.humus.total) : 0; }
-  /* ---- supply dials (all PLACEHOLDER) ----
+  /* ---- supply dials (PLACEHOLDER unless a dial says otherwise) ----
      HUMUS_PER_FLOWER: litter per flower the bees use up —
      the conversion that puts the bee band's consumption
      pace (tens of flowers a second at the unlock band,
@@ -284,7 +298,7 @@
      decomposition is a pool process now, not a per-layer
      capacity, so it never stalls at depth 0. HUMUS_YIELD
      and the soillog yield dial are unchanged in role. */
-  var HUMUS_PER_FLOWER = 0.003;     /* litter per used-up flower (PLACEHOLDER) */
+  var HUMUS_PER_FLOWER = 0.01;      /* litter per used-up flower (alpha.178: calibrated up from the alpha.137 placeholder 0.003, ake's decision 2026-12-09 — the supply side's standing rate, x3.3) */
   var HUMUS_DECOMP_RATE = 0.00231;  /* litter pool share decomposed per second (PLACEHOLDER: ln2/300) */
   var HUMUS_YIELD = 1;              /* humus per unit of litter decomposed, before yield multipliers (PLACEHOLDER) */
   var HUMUS_SOILLOG_YIELD_PER = 0.05; /* dig soillog: +5% yield per soillog point (Lv x 0.12 summed) — PLACEHOLDER */
@@ -354,7 +368,19 @@
     return HUMUS_CORR_I + HUMUS_CORR_I * (HUMUS_CORR_TAIL_MUL - 1) * (1 - Math.exp(-(h - 5) / HUMUS_CORR_TAIL_TAU));
   }
   function humusCorrectionFromTotal(total){ return humusCorrectionFromH(humusStrengthH(total)); }
-  function humusCorrection(){ return state.humus ? humusCorrectionFromTotal(state.humus.total) : 1; }
+  /* alpha.148: the soil.corr kind （腐葉土補正の成長効率） —
+     the power-growth template read on the humus side: the
+     banked humus total is scaled by the template's factor
+     BEFORE the correction mapping, on the live read only.
+     humusCorrectionFromTotal stays the pure mapping (the
+     achievement ladders and the inversion readers use it),
+     so the kind lifts production without moving the recorded
+     totals or the ladders' thresholds. */
+  function humusCorrection(){
+    if(!state.humus) return 1;
+    var acc = spKindPowAcc('soil.corr');
+    return acc > 0 ? humusCorrectionFromTotal(state.humus.total * pow10Sat(acc)) : humusCorrectionFromTotal(state.humus.total);
+  }
   /* Invert the correction on the amount: the total whose
      correction is c (bisection on the monotone mapping) —
      the humus block's next-milestone bar reads its targets
@@ -376,9 +402,34 @@
      turns the YIELD dial (the conversion of litter into
      humus), so existing soillog equipment keeps a soil-side
      effect, on the quality axis. */
-  function humusLitterMult(){ return (state.tree && state.tree.so_litter) ? 2 : 1; }
-  function humusDecompMult(){ return (state.tree && state.tree.so_decomp) ? 2 : 1; }
-  function humusYieldMult(){ return 1 + digPropLogSum('soillog') * HUMUS_SOILLOG_YIELD_PER; }
+  /* alpha.148: the soil.litter / soil.decomp kinds add into
+     the SAME dials as the tree nodes (so_litter / so_decomp) —
+     the incrementing side shares the dial additively instead
+     of opening a second multiplicative frame */
+  function humusLitterMult(){ return ((state.tree && state.tree.so_litter) ? 2 : 1) + spKindLitterAdd(); }
+  function humusDecompMult(){
+    var m = ((state.tree && state.tree.so_decomp) ? 2 : 1) + spKindDecompAdd();
+    /* alpha.160: 大地の息吹 multiplies the decomposition rate
+       while it lives — the humus-production half of the
+       soil's two speeds. It multiplies the DIAL (not add into
+       it): a timed event is its own frame, like the return
+       multiplier on the layer side. */
+    if(typeof evtSpeedMult === 'function') m *= evtSpeedMult('soil');
+    return m;
+  }
+  /* alpha.148: the flower.humus kind （腐葉土生産効率） joins
+     the equipment's soillog term on the ONE yield dial — the
+     kind's log adds beside the property sum before the PER
+     rate, so equipment and kind never double-count apart.
+     alpha.178: the yield blessings (the humusYield product
+     in onceAggregates) multiply the whole dial from outside
+     — the per-run frame around the lifetime-side sum, the
+     same shape as the event frame on the decomp dial above:
+     a long run that keeps buying them composts richer,
+     while the base HUMUS_YIELD constant itself stays 1
+     (ake's decision 2026-12-09: the yield rises through
+     blessings, not through the constant). */
+  function humusYieldMult(){ return (1 + (digPropLogSum('soillog') + spKindHumusLog()) * HUMUS_SOILLOG_YIELD_PER) * onceAggregates().humusYield; }
   /* Display helper: humus amounts live in study units and run
      from single digits to the billions on thick saves. */
   function humusFmt(x){
@@ -542,9 +593,26 @@
      peak records (the depth itself is their metric). The
      dig soillog property adds no log here either: it turns
      the humus yield dial (see humusYieldMult), so its
-     production arrives through the humus it helps make. */
+     production arrives through the humus it helps make.
+     alpha.147 (basic-seed widening): the 土 basic seed's
+     production-log weight lands here in full — seedChanLog
+     with the 'power' weight (1.0, the simulation centre
+     candidate's wSoil). The seed's other side, the growth
+     SPEED in soilAccelMult, is a clock factor rather than a
+     production-log channel and keeps the full seedMult it
+     has always read; what this split preserves is the seed's
+     production-log total, which used to reach production
+     only diffusely through faster depth growth and now also
+     stands here directly, inside the log 2-6 support band
+     the new soil form was calibrated to.
+     alpha.174: the layer-weight blessings fold into the same
+     product — depth x weight x correction. The weight is a
+     per-run quantity (the ONCE family resets at ascension,
+     like the depth it weighs), so it never mixes into the
+     lifetime-side correction it multiplies; at weight 1 the
+     product is the alpha.144 form unchanged. */
   function soilBoostLog(){
-    return Math.log10(Math.max(1, soilLevel() * humusCorrection())) + vine2LayerLog('soil');
+    return Math.log10(Math.max(1, soilLevel() * soilLayerWeightMult() * humusCorrection())) + vine2LayerLog('soil') + seedChanLog('soil', 'power');
   }
   /* Deep soil feeds the harvest ahead: bonus seeds per
      harvest. Reads the grown depth against the formula
@@ -602,6 +670,14 @@
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
       if(v !== 'soil') b.style.display = unl ? '' : 'none';
     });
+    /* alpha.171: this function owns the buttons' shown state,
+       so it also owns telling the strip about it — while the
+       pane is open, re-sync so the dig unlock landing (or the
+       first render after the pane opens) raises / folds the
+       strip without a reopen. The alpha.158 news clearing
+       keys off soilTabNow() — the subtab actually shown —
+       and is untouched by whether the strip is visible. */
+    if(paneOpen('soil') && typeof syncSubtaskbar === 'function') syncSubtaskbar('soil');
   }
   (function initSoilSubtabs(){
     var bar = $('soilSubtabs');
@@ -634,13 +710,27 @@
     $('stSoil').textContent = lv + ' 段';
     if(!force && !paneOpen('soil')) return;
     var nt = $('soilNew');
-    /* beta.51 (spec §7): this block only runs while the soil
-       pane is open (or forced) — so reaching it with the pane
-       open is exactly "the player has seen the soil pane", and
-       the dig marker is marked seen here. The card's newtag
-       lights for the dig opening over the same span as the tab
-       badge (digUnseen), alongside the soil news tag as before. */
-    if(paneOpen('soil')) digSeenSet();
+    /* beta.51 (spec §7) / alpha.158 （あけ決定 2026-12-05):
+       the subtab rule — a subtab's news clears when THAT
+       subtab is shown, not when the pane opens. The dig
+       marker is the case the rule was decided for: until
+       alpha.158 the pane opening settled it (the old line
+       below this comment); now only the 発掘 subtab being
+       shown marks it seen, and the soil / dig news keys
+       clear on their own subtabs the same way. This block
+       only runs while the soil pane is open (or forced).
+       The card's newtag lights for the dig opening over the
+       same span as the tab badge (digUnseen), alongside the
+       soil news tag as before. */
+    if(paneOpen('soil')){
+      var stab = soilTabNow();
+      if(stab === 'dig'){
+        clearNewsSubtab('soil:dig');
+        if(digUnseen()){ digSeenSet(); renderNewsBadges(); }
+      }else if(stab === 'soil'){
+        clearNewsSubtab('soil:soil');
+      }
+    }
     if(nt) nt.style.display = ((state.news && state.news['soil']) || digUnseen()) ? '' : 'none';
     var sumEl = $('soilSummary');
     if(sumEl){
@@ -687,7 +777,15 @@
          multiplier (the leading figure additionally folds
          in the vine2 soil layer). */
       var corNow = humusCorrection();
-      setTxtIf(boostEl, '土の力：全生産 ×' + fmtMultCoreBN(bnFromLog10(soilBoostLog())) + '（' + lv + ' 段 × 腐葉土の補正 ' + corNow.toFixed(2) + ' ＝ ×' + humusFmt(lv * corNow) + '）' + (sb > 0 ? '・果実園の収穫で種 +' + sb + '（土の実り）' : '・土が ' + SOIL_SEED_BONUS_BASE + ' 段に届くと、果実園の収穫で種が増え始めるわ') + (soilPt > 0 ? '・土パッシブ ' + fmtPt(soilPt) + 'pt：成長速度 ×' + fmtPassiveMult('soil') : '') + (aTotal > 1 ? '・土壌の加速 ×' + (aTotal >= 100 ? Math.round(aTotal) : aTotal.toFixed(2)) + (aParts.length ? '（' + aParts.join('・') + '）' : '') : '') + ((state.tree && state.tree.so_home) ? '・常駐化済み（転輪で深さは戻るけれど、ピークは残って復帰を助けるわ）' : '・常駐化していない間は、自然転輪で土は森に還るわ'));
+      /* alpha.174: while a layer-weight blessing is held, the
+         parenthetical names the weight as its own factor
+         （段数 × 段の効き × 補正）; at weight 1 the line keeps
+         the alpha.144 form byte for byte. */
+      var wNow = soilLayerWeightMult();
+      var coreNow = (wNow > 1)
+        ? '（' + lv + ' 段 × 段の効き ' + wNow.toFixed(2) + ' × 腐葉土の補正 ' + corNow.toFixed(2) + ' ＝ ×' + humusFmt(lv * wNow * corNow) + '）'
+        : '（' + lv + ' 段 × 腐葉土の補正 ' + corNow.toFixed(2) + ' ＝ ×' + humusFmt(lv * corNow) + '）';
+      setTxtIf(boostEl, '土の力：全生産 ×' + fmtMultCoreBN(bnFromLog10(soilBoostLog())) + coreNow + (sb > 0 ? '・果実園の収穫で種 +' + sb + '（土の実り）' : '・土が ' + SOIL_SEED_BONUS_BASE + ' 段に届くと、果実園の収穫で種が増え始めるわ') + (soilPt > 0 ? '・土パッシブ ' + fmtPt(soilPt) + 'pt：成長速度 ×' + fmtPassiveMult('soil') : '') + (aTotal > 1 ? '・土壌の加速 ×' + (aTotal >= 100 ? Math.round(aTotal) : aTotal.toFixed(2)) + (aParts.length ? '（' + aParts.join('・') + '）' : '') : '') + ((state.tree && state.tree.so_home) ? '・常駐化済み（転輪で深さは戻るけれど、ピークは残って復帰を助けるわ）' : '・常駐化していない間は、自然転輪で土は森に還るわ'));
     }
     /* alpha.135: the humus block under the boost line. */
     renderHumusBlock();

@@ -533,6 +533,15 @@
        merge or a stale nested shape. The job-split weights
        ride separately in d.beeCfg (sanitizeBeeCfg migrates them
        out of their legacy in-garden homes) */
+    /* alpha.172: the soil depth ladder's re-cut read must run
+       BEFORE migrateAchIds — while its latch is unset, the
+       save's soil_t ids are pre-alpha.172 forms, and the
+       generic passthrough would claim the six ids that
+       coincide with new rungs (soil_t20/30/50/75/100/300)
+       at the wrong rank. migrateSoilAchV3 rewrites them
+       onto the new rungs by rank; migrateAchIds then sees
+       only current ids. */
+    migrateSoilAchV3(d);
     /* achievement IDs: convert any legacy index IDs to the stable
        string IDs (one-time, lossless — see LEGACY_ACH_MAP) */
     d.ach = migrateAchIds(d.ach);
@@ -563,6 +572,7 @@
     migrateHumusV2(d);
     migrateFlockV1(d);
     migrateSoilV2(d);
+    migrateSpKindsV1(d);
     migratePrimalDiscovery(d);
     migratePrimalUnification(d, data);
     sanitizeCapGranted(d);

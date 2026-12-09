@@ -141,6 +141,50 @@
     }
     return e;
   }
+  /* alpha.160: the two desperation milestone skills are REPLACED
+     (user decision 2026-12-07). sk_bloom / sk_star used to be flat
+     all-production multipliers (x1e6 / x1e12 = +6 / +12 log — more
+     than the rest of the skill roster combined), which made the
+     milestones themselves a main production source. Each is now a
+     log-scale amplifier of a family of ordinary upgrades: its log
+     add is SKILL_AMP_COEF x the sum of log10(1 + level) over its
+     target upgrades — permanent upgrades reading state.lv, per-run
+     blessings reading owned as level 1 (their part therefore
+     resets with the run and rebuilds as they are rebought). The
+     add grows only logarithmically with the targets' levels, so
+     it can never dominate production, and it lands below the old
+     totals at every yardstick, per skill and combined — P14:
+     bloom ~2.48 vs 6, star ~2.87 vs 12; even the exploded
+     tsugumi-prod save: bloom ~4.85 vs 6, star ~5.36 vs 12.
+     Targets, per the decision: sk_bloom amplifies the
+     vine / spirit permanent upgrades （つるの力・森の精霊）;
+     sk_star amplifies the pot family （露の収穫壺・蜂蜜の壺） and
+     the stardust family （星屑の精霊・星屑の肥料・星屑の連動・
+     星屑の心臓・指数の星屑）. Non-target upgrades never enter
+     either sum. */
+  var SKILL_AMP_COEF = 0.4;
+  var SK_BLOOM_TARGETS = ['power', 'spirit'];
+  var SK_STAR_TARGETS_LV = ['dewpot', 'starspirit'];
+  var SK_STAR_TARGETS_ONCE = ['honey', 'stardust', 'tapstar', 'starheart2', 'expstar'];
+  function skillAmpLog(kind){
+    var sum = 0, i, id;
+    if(kind === 'bloom'){
+      for(i = 0; i < SK_BLOOM_TARGETS.length; i++){
+        id = SK_BLOOM_TARGETS[i];
+        sum += Math.log10(1 + (state.lv[id] || 0));
+      }
+    } else {
+      for(i = 0; i < SK_STAR_TARGETS_LV.length; i++){
+        id = SK_STAR_TARGETS_LV[i];
+        sum += Math.log10(1 + (state.lv[id] || 0));
+      }
+      for(i = 0; i < SK_STAR_TARGETS_ONCE.length; i++){
+        id = SK_STAR_TARGETS_ONCE[i];
+        if(state.once && state.once[id]) sum += Math.log10(2);
+      }
+    }
+    return SKILL_AMP_COEF * sum;
+  }
   /* Second-layer production lift, in log10 space: the mystery tree
      multiplies production by literal powers of ten, which is how the
      forest keeps growing after the old ceiling. */
@@ -200,8 +244,10 @@
       if(vv2.evtBuff && vv2.evtBuff.kind === 'prod' && vv2.evtBuff.until > Date.now()) L += Math.log10(vv2.evtBuff.mult);
       if(vv2.skills){
         if(vv2.skills.sk_sun) L += 3;
-        if(vv2.skills.sk_bloom) L += 6;
-        if(vv2.skills.sk_star) L += 12;
+        /* alpha.160: sk_bloom / sk_star are log-scale upgrade
+           amplifiers now, not flat multipliers — see skillAmpLog. */
+        if(vv2.skills.sk_bloom) L += skillAmpLog('bloom');
+        if(vv2.skills.sk_star) L += skillAmpLog('star');
         if(vv2.skills.sk_sprout) L += Math.log10(1.5);
         if(vv2.skills.sk_tide) L += Math.log10(2);
         if(vv2.skills.sk_world) L += Math.log10(3);
@@ -273,6 +319,34 @@
      is staged by critT alone — never by the charge — so her panic
      follows the one timer, like every other式 in the design. */
   var critT = 0;
+  /* alpha.156: the charge now has a CAP (Ake, 2026-12-07: the
+     primal timer gets a ceiling for now — no redesign of the
+     timer itself). The accumulation in the main loop
+     (dC/dt = 0.30 + 0.10*C, i.e. C(t) = 3*(e^{0.1t} - 1)) is
+     exponential in time-in-zone and was unbounded: while the
+     ceiling's re-arm gate holds a thick save's cap event back
+     (up to CAP_REARM_S = 300s of live time), the charge compounds
+     to ~3e13 of production log, and any measurement of a
+     zone-active save lands wherever the wall clock happened to
+     stop — the runaway behind the tsugumi golden scatter.
+     The cap is sized so the timer's total production influence
+     converges at about e500: the zone is entered at CRIT_LOG
+     (e250) and the charge adds directly onto the production
+     log, so a charge of 250 tops the zone's production out at
+     roughly e(250 + 250) = e500. On the game's own
+     production-to-cores yardstick (pendingMystery at the time
+     the cap was set: 1 core at the old ceiling, +1 per full 10
+     orders beyond it), e500 read as ~20 primal cores per run —
+     the most the timer may ever be worth; the same flight's
+     income rescale (stage 3, in 17-ceiling.js) re-reads the
+     same e500 as 112 cores on the new curve, still a bounded,
+     convergence-sized figure. Normal play never reaches
+     the cap: the charge crosses the ceiling's +58.26 log at
+     ~30.2s, well before it would reach 250 at ~44.3s, so the
+     road to the ceiling keeps its exact old timing; the cap
+     binds only in the degenerate windows (re-arm holds,
+     measurement drives) it exists to close. */
+  var CRIT_CHARGE_MAX = 250;
   /* Panic stage thresholds on critT (seconds, provisional): stage 2
      once the anomaly has had time to spread (10 min in), stage 3 at
      the ~30 min mark where the cascade's last layer (soil) jumps. */
@@ -330,14 +404,14 @@
   /* Blessing / milestone aggregates, cached like the achievement
      ones above (v3.6.2): one pass over ONCE computes every
      channel's multiplier product plus the tap-linkage total, the
-     exponent total, the bloom product and the soil total, each
+     exponent total, the bloom product and the soil products, each
      accumulated in definition order so the floating-point results
      match the old per-call walks exactly. */
-  var onceAggCache = { ref:null, ver:-1, mult:null, tapPct:0, exp:0, bloom:1, soilAccel:1 };
+  var onceAggCache = { ref:null, ver:-1, mult:null, tapPct:0, exp:0, bloom:1, soilAccel:1, soilLayerW:1, humusYield:1 };
   function onceAggregates(){
     if(onceAggCache.ref === state && onceAggCache.ver === onceVersion) return onceAggCache;
     var mult = { all:1, click:1, auto:1, flower:1 };
-    var tapPct = 0, exp = 0, bloom = 1, soilAccel = 1;
+    var tapPct = 0, exp = 0, bloom = 1, soilAccel = 1, soilLayerW = 1, humusYield = 1;
     ONCE.forEach(function(def){
       if(!state.once[def.id]) return;
       var f = def.mult || {};
@@ -352,8 +426,19 @@
          (soilAccel product) — the soilUp cap total they used to
          sum into has no reader left */
       if(def.soilAccel) soilAccel *= def.soilAccel;
+      /* alpha.174: the layer-weight blessings multiply the
+         soil DEPTH's weight (soilLayerW product) — the power
+         side of the soil, where soilAccel is its clock side.
+         Same product shape, its own slot. */
+      if(def.soilLayerW) soilLayerW *= def.soilLayerW;
+      /* alpha.178: the yield blessings multiply the humus
+         yield dial (humusYield product) — the supply side of
+         the humus chain, where soilAccel is the soil clock's
+         side. Same product shape, its own slot; read by
+         humusYieldMult in 23-soil.js. */
+      if(def.humusYield) humusYield *= def.humusYield;
     });
-    onceAggCache = { ref: state, ver: onceVersion, mult: mult, tapPct: tapPct, exp: exp, bloom: bloom, soilAccel: soilAccel };
+    onceAggCache = { ref: state, ver: onceVersion, mult: mult, tapPct: tapPct, exp: exp, bloom: bloom, soilAccel: soilAccel, soilLayerW: soilLayerW, humusYield: humusYield };
     return onceAggCache;
   }
   var msAggCache = { ref:null, ver:-1, map:null };
@@ -433,4 +518,7 @@
     if(state.tree.link4) p += 0.03;
     return p;
   }
-  function tapPct(){ return onceTapPct() + treeTapPct(); }
+  /* alpha.148: the tsuru.link kind adds its percentage points
+     onto this same fraction — one dial, additive, the points
+     themselves on the log-decay grain (spKindTapLinkFrac) */
+  function tapPct(){ return onceTapPct() + treeTapPct() + spKindTapLinkFrac(); }

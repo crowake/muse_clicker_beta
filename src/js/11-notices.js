@@ -341,22 +341,33 @@
   /* 新しいキー系統はここに1行足す。所属タブ（shop/asc）・消去ポイント
      （clear）・旧セーブ既読化の seed を1行に揃えることで、消去先のない
      キーは定義時点で生まれない。タブの集合と消去ポイントの解決は
-     この表から生成する。 */
+     この表から生成する。
+     alpha.158: a row may instead carry sub ('pane:tab') — its
+     keys live under one subtab of a PANEL_SUBTABS pane and
+     clear when THAT subtab is shown, not when the pane opens
+     （あけ決定 2026-12-05：サブタブ配下の通知はそのサブタブを
+     開いた時に消え、第1段のメインタブは配下の合計を出す）。
+     The pane's own code calls clearNewsSubtab from its apply
+     path; the taskbar button shows the pane's sum. Rows whose
+     content moved into drawer panes with the subtab flights
+     (bee / soil / bird / vine / fruit) no longer count into
+     the shop tab's badge — each pane's button carries its
+     own sum now. */
   var NEWS_REGISTRY = [
-    { p: 'once:', shop: true, seed: function(){ var ks = []; ONCE.forEach(function(def){ if(state.once[def.id] || onceIsVisible(def)) ks.push('once:' + def.id); }); return ks; } },
-    { p: 'ms:', shop: true, seed: function(){ var ks = []; MILESTONES.forEach(function(def){ if(state.ms[def.id] || state.lv[def.upg] >= def.need) ks.push('ms:' + def.id); }); return ks; } },
-    { p: 'upg:', shop: true, seed: function(){ var ks = []; UPGRADES.forEach(function(def){ if(def.late && state.tree.root) ks.push('upg:' + def.id); }); return ks; } },
-    { p: 'bulk', shop: true, seed: function(){ return bulkUnlocked() ? ['bulk'] : []; } },
-    { p: 'oncebulk', shop: true, seed: function(){ return state.ach.asc_t5 ? ['oncebulk'] : []; } },
-    { p: 'hivebulk', shop: true, seed: function(){ return state.ach.hive_t1000 ? ['hivebulk'] : []; } },
-    { p: 'digfollow', shop: true, seed: function(){ return state.ach.dig_t100 ? ['digfollow'] : []; } },
-    { p: 'capbreak:', shop: true, seed: function(){ var ks = []; if(state.ach.reach_t17) ks.push('capbreak:1'); if(state.ach.reach_t50) ks.push('capbreak:2'); if(state.ach.reach_t125) ks.push('capbreak:3'); return ks; } },
-    { p: 'bee', shop: true, clear: ['panel:bee', 'card:bee'], seed: function(){ var ks = []; if(state.bee && state.bee.fields) BEE_FIELDS.forEach(function(f){ if(state.bee.fields[f.id]) ks.push('bee:' + f.id); }); return ks; } },
-    { p: 'soil', shop: true, clear: ['panel:soil', 'card:soil'], seed: function(){ return soilUnlocked() ? ['soil'] : []; } },
-    { p: 'bird', shop: true, clear: ['panel:bird', 'card:bird'], seed: function(){ var ks = []; if(birdUnlocked()) ks.push('bird'); if(state.bird && bnCmp(state.bird.carried || BN_ZERO, bnFromNumber(1)) >= 0) ks.push('bird:grove'); return ks; } },
-    { p: 'vine', shop: true, clear: ['panel:vine', 'card:vine'], seed: function(){ return vineUnlocked() ? ['vine'] : []; } },
-    { p: 'fruit', shop: true, clear: ['panel:fruit', 'fruitbox'], seed: function(){ return fruitUnlocked() ? ['fruit'] : []; } },
-    { p: 'plot:', clear: ['panel:fruit', 'fruitbox'], seed: function(){ var ks = []; if(state.ach.reach_t125) ks.push('plot:reach_t125'); if(state.ach.reach_t175) ks.push('plot:reach_t175'); if(state.ach.reach_t225) ks.push('plot:reach_t225'); return ks; } },
+    { p: 'once:', shop: true, sub: 'shop:once', seed: function(){ var ks = []; ONCE.forEach(function(def){ if(state.once[def.id] || onceIsVisible(def)) ks.push('once:' + def.id); }); return ks; } },
+    { p: 'ms:', shop: true, sub: 'shop:once', seed: function(){ var ks = []; MILESTONES.forEach(function(def){ if(state.ms[def.id] || state.lv[def.upg] >= def.need) ks.push('ms:' + def.id); }); return ks; } },
+    { p: 'upg:', shop: true, sub: 'shop:upg', seed: function(){ var ks = []; UPGRADES.forEach(function(def){ if(def.late && state.tree.root) ks.push('upg:' + def.id); }); return ks; } },
+    { p: 'bulk', shop: true, sub: 'shop:upg', seed: function(){ return bulkUnlocked() ? ['bulk'] : []; } },
+    { p: 'oncebulk', shop: true, sub: 'shop:once', seed: function(){ return state.ach.asc_t5 ? ['oncebulk'] : []; } },
+    { p: 'hivebulk', clear: ['panel:bee'], seed: function(){ return state.ach.hive_t1000 ? ['hivebulk'] : []; } },
+    { p: 'digfollow', sub: 'soil:dig', seed: function(){ return state.ach.dig_t100 ? ['digfollow'] : []; } },
+    { p: 'capbreak:', shop: true, sub: 'shop:once', seed: function(){ var ks = []; if(state.ach.reach_t17) ks.push('capbreak:1'); if(state.ach.reach_t50) ks.push('capbreak:2'); if(state.ach.reach_t125) ks.push('capbreak:3'); return ks; } },
+    { p: 'bee', clear: ['panel:bee', 'card:bee'], seed: function(){ var ks = []; if(state.bee && state.bee.fields) BEE_FIELDS.forEach(function(f){ if(state.bee.fields[f.id]) ks.push('bee:' + f.id); }); return ks; } },
+    { p: 'soil', sub: 'soil:soil', seed: function(){ return soilUnlocked() ? ['soil'] : []; } },
+    { p: 'bird', clear: ['panel:bird', 'card:bird'], seed: function(){ var ks = []; if(birdUnlocked()) ks.push('bird'); if(state.bird && bnCmp(state.bird.carried || BN_ZERO, bnFromNumber(1)) >= 0) ks.push('bird:grove'); return ks; } },
+    { p: 'vine', clear: ['panel:vine', 'card:vine'], seed: function(){ return vineUnlocked() ? ['vine'] : []; } },
+    { p: 'fruit', clear: ['panel:fruit', 'fruitbox'], seed: function(){ return fruitUnlocked() ? ['fruit'] : []; } },
+    { p: 'plot:', sub: 'fruit:plots', seed: function(){ var ks = []; if(state.ach.reach_t125) ks.push('plot:reach_t125'); if(state.ach.reach_t175) ks.push('plot:reach_t175'); if(state.ach.reach_t225) ks.push('plot:reach_t225'); return ks; } },
     { p: 'tree:', asc: true, clear: ['tree'], seed: function(){ var ks = []; ['fr_garden', 'so_home', 'bd_home', 'vn_home'].forEach(function(id){ if(TREE[id] && nodeRevealed(TREE[id])) ks.push('tree:' + id); }); return ks; } },
     { p: 'ceil:', asc: true, seed: function(){ var ks = []; if(capRevealed()) CEILTREE.forEach(function(n){ if(n.reveal(state)) ks.push('ceil:' + n.id); }); return ks; } },
     { p: 'mys:', asc: true, seed: function(){ return capRevealed() ? ['mys:card'] : []; } },
@@ -370,6 +381,19 @@
     return out;
   }
   function clearNewsAt(point){ clearNews(newsPrefixesFor(point)); }
+  /* alpha.158: the subtab clearing route — prefixes whose
+     registry row names this subtab ('pane:tab'). The pane's
+     apply path calls clearNewsSubtab for the subtab it has
+     just shown, so a subtab's news survives the pane opening
+     on a different subtab and clears exactly when its own
+     subtab is opened. */
+  function newsPrefixesForSubtab(sub){
+    var out = [];
+    NEWS_REGISTRY.forEach(function(r){ if(r.sub === sub) out.push(r.p); });
+    return out;
+  }
+  function newsCountForSubtab(sub){ return newsCountBy(newsPrefixesForSubtab(sub)); }
+  function clearNewsSubtab(sub){ return clearNews(newsPrefixesForSubtab(sub)); }
   function newsCountBy(prefixes){
     ensureNews();
     var n = 0;
@@ -392,6 +416,27 @@
     ensureNews();
     setNewsCnt('newsCntShop', newsCountBy(SHOP_NEWS_PREFIXES));
     setNewsCnt('newsCntAsc', newsCountBy(ASC_NEWS_PREFIXES));
+    /* alpha.158: per-subtab markers and per-pane sums. The
+       shop count above is now exactly the sum of its two
+       subtabs (the only rows still flagged shop); each
+       subtab button carries its own count; and the bee /
+       fruit / bird / vine task buttons carry their pane's
+       sum (their rows used to inflate the shop count). The
+       soil pane's sum stays the soilTabNew tag (driven in
+       renderDig, where the dig marker lives); the dig
+       subtab's count folds the device-local dig marker in
+       as one item, like the tag does. */
+    setNewsCnt('newsCntShopUpg', newsCountForSubtab('shop:upg'));
+    setNewsCnt('newsCntShopOnce', newsCountForSubtab('shop:once'));
+    setNewsCnt('newsCntSoilSoil', newsCountForSubtab('soil:soil'));
+    var digCnt = newsCountForSubtab('soil:dig');
+    if(typeof digUnseen === 'function' && digUnseen()) digCnt += 1;
+    setNewsCnt('newsCntSoilDig', digCnt);
+    setNewsCnt('newsCntFruitPlots', newsCountForSubtab('fruit:plots'));
+    setNewsCnt('newsCntBee', newsCountBy(['bee', 'hivebulk']));
+    setNewsCnt('newsCntBird', newsCountBy(['bird']));
+    setNewsCnt('newsCntVine', newsCountBy(['vine']));
+    setNewsCnt('newsCntFruit', newsCountBy(['fruit', 'plot:']));
     var total = 0;
     for(var k in state.news) total++;
     setNewsCnt('newsCntStats', total);

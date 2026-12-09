@@ -8,8 +8,11 @@
     var page = $('page-' + name);
     if(page) page.classList.add('active');
     /* Opening a tab means the player has seen its items: that
-       category's 新規 badges clear (the log entry stays). */
-    if(name === 'shop') clearNews(SHOP_NEWS_PREFIXES);
+       category's 新規 badges clear (the log entry stays).
+       alpha.158: the shop page no longer exists as a tab page
+       (it is a drawer pane); its news clears per subtab from
+       applyShopTab, like the pane opening below. */
+    if(name === 'shop') applyShopTab();
     if(name === 'asc') clearNews(ASC_NEWS_PREFIXES);
     if(name === 'ach') renderAchievements();
     if(name === 'wiki') renderWiki();
@@ -147,9 +150,30 @@
      that one) while such a pane is open; any other pane — and
      a closed drawer — folds it back behind the taskbar. The
      drawer also carries .has-subtabs meanwhile, so its body
-     keeps clear of the strip (see 02-shell). */
+     keeps clear of the strip (see 02-shell).
+     alpha.171 （あけ提案・承認 2026-12-08): the strip is a
+     switcher, and a switcher with fewer than two choices is
+     furniture, not a control — the strip now rises only while
+     the open pane's bar has at least two buttons actually on
+     offer. The count reads the buttons' shown state, not the
+     registered total: soil and vine hide their locked-side
+     buttons （発掘／装備 until dig unlocks, 繰り返し／一回限り
+     until the side lists open), so until then those panes
+     present exactly one subtab and get no strip — the soil
+     pane's lone 土壌 strip was the reported case. A pane with
+     a single shown subtab simply opens onto it, exactly as
+     before; the apply paths that flip button visibility
+     re-run this sync while their pane is open, so an unlock
+     landing mid-visit raises the strip on the spot. */
+  function subtabShownCount(bar){
+    if(!bar) return 0;
+    var n = 0;
+    bar.querySelectorAll('button').forEach(function(b){ if(b.style.display !== 'none') n++; });
+    return n;
+  }
   function syncSubtaskbar(key){
     var def = key ? PANEL_SUBTABS[key] : null;
+    if(def && subtabShownCount($(def.bar)) < 2) def = null;
     Object.keys(PANEL_SUBTABS).forEach(function(k){
       var bar = $(PANEL_SUBTABS[k].bar);
       if(bar) bar.style.display = (def && PANEL_SUBTABS[k] === def) ? '' : 'none';
@@ -183,11 +207,15 @@
     if(typeof toastDrawerBegin === 'function') toastDrawerBegin();
     /* opening a panel means the player has seen its items: that
        category's 新規 badges clear (the log entry stays), the
-       same rule the old tabs applied */
-    if(key === 'shop') clearNews(SHOP_NEWS_PREFIXES);
+       same rule the old tabs applied.
+       alpha.158 （あけ決定 2026-12-05): panes with subtabs no
+       longer settle everything at the opening — applyShopTab /
+       renderSoil settle only the subtab actually shown, and
+       the rest waits for its own subtab to be opened. */
+    if(key === 'shop') applyShopTab();
     if(key === 'asc'){ clearNews(ASC_NEWS_PREFIXES); renderTree(); }
     if(key === 'bee') clearNewsAt('panel:bee');
-    if(key === 'soil'){ clearNewsAt('panel:soil'); renderSoil(true); }
+    if(key === 'soil'){ renderSoil(true); }
     if(key === 'fruit'){ clearNewsAt('panel:fruit'); renderFruit(true); }
     if(key === 'bird'){ clearNewsAt('panel:bird'); renderBird(true); }
     if(key === 'vine'){ clearNewsAt('panel:vine'); renderVine(true); }
@@ -408,6 +436,32 @@
      matching section's popup. */
   var achListEl = $('achList');
   if(achListEl) achListEl.addEventListener('click', function(){ openHelpPopup('help-ach'); });
+
+  /* alpha.157: home-screen card folding. The achievements card
+     and the wiki page's cards carry data-foldcard; a small
+     toggle in the card's h2 collapses the card body. The state
+     lives in this closure only — never in the save, never in
+     localStorage — and every card starts open, so a reload
+     always lands on the full home screen. */
+  var cardClosed = {};
+  document.querySelectorAll('[data-foldcard]').forEach(function(card){
+    var h2 = card.querySelector('h2');
+    if(!h2) return;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'foldbtn';
+    btn.textContent = '▼';
+    btn.setAttribute('aria-expanded', 'true');
+    btn.setAttribute('aria-label', 'カードを折り畳む');
+    btn.addEventListener('click', function(){
+      var closed = !cardClosed[card.id];
+      cardClosed[card.id] = closed;
+      card.classList.toggle('card-closed', closed);
+      btn.textContent = closed ? '▶' : '▼';
+      btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
+    });
+    h2.appendChild(btn);
+  });
 
   /* ---- Help search: the wiki's pattern — one input, the sections
      filtered by whether their text contains the keyword, and an

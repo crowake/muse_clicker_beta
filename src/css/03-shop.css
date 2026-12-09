@@ -22,6 +22,11 @@
   @media (prefers-color-scheme: dark){ .newtag{color:#f0a49a;border-color:#f0a49a;} }
   .tabs button .newcnt{display:none;background:#b03a2e;color:#fff;border-radius:999px;padding:0 7px;margin-left:5px;font-size:11px;}
   .tabs button .newcnt.on{display:inline-block;}
+  /* alpha.158: the same count pill inside a subtab button (the
+     PANEL_SUBTABS bars and the settings page's own bar) */
+  .subtabs button .newcnt{display:none;background:#b03a2e;color:#fff;border-radius:999px;padding:0 7px;margin-left:5px;font-size:11px;line-height:1.7;}
+  .subtabs button .newcnt.on{display:inline-block;}
+  .subtabs button.active .newcnt{background:#fff;color:#b03a2e;}
   .tnode.isnew .tglyph{box-shadow:0 0 0 3px var(--gold-bright),0 0 14px 2px rgba(201,162,39,.65);}
   .news-log{margin:8px 0 0;padding:0;list-style:none;font-size:13.5px;line-height:1.9;color:var(--ink-soft);}
   .news-log li b{color:var(--emerald-deep);font-weight:700;}

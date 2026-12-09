@@ -184,7 +184,6 @@
       <button type="button" id="csvOnce" disabled>恵み</button>
       <button type="button" id="csvAch" disabled>実績</button>
       <button type="button" id="csvTree" disabled>ツリー</button>
-      <button type="button" id="csvGrowth" disabled>成長曲線</button>
       <button type="button" id="csvPrice" disabled>価格推移</button>
       <button type="button" id="csvTreeCum" disabled>累積コスト</button>
     </div>
@@ -309,7 +308,7 @@ var DEFS_KEY='muse-clicker-line-beta-defs-v1';
    GAME_VERSION と同じビルドで配布される前提の期待値で、スナップショット側の
    バージョンと食い違う場合は、古い定義でCSVを作る事故を防ぐためCSVを無効にする。
    本体のバージョンを上げたら、ここも同じ値に合わせること。 */
-var EXPECTED_VERSION='3.6.6-beta.97';
+var EXPECTED_VERSION='3.6.6-beta.98';
 var CSV_LOAD_INFO={ state:'loading', counts:null, detail:'', savedAt:null, snapVersion:null };
 var CSV_GATES=[
   {key:'upgrades', label:'通常強化', min:9},
@@ -449,7 +448,6 @@ function applySnapshot(snap){
 
 /* ---------- CSV書き出し本体（本体の図鑑にあった生成処理の移設：
    整形・計算式・ファイル名は移設前と同一。本体セーブへは書き込まない） ---------- */
-var CSV_WIKI_LEVELS=[1,2,3,5,7,10,15,20,25,30,40,50,75,100,150,200,300,400,500,750,1000];
 var CSV_BONUS_LABEL={ all:'全生産', click:'タップ', auto:'自動生産', flower:'花' };
 var CSV_JA_UNITS=['','万','億','兆','京','垓','秭','穣','溝','澗','正','載','極','恒河沙','阿僧祇','那由他','不可思議','無量大数'];
 function csvSciOfLog(L){
@@ -510,36 +508,6 @@ function csvAchBonusText(a){
   else if(a.bonus && a.bonus.pct) parts.push((CSV_BONUS_LABEL[a.bonus.type]||a.bonus.type)+' +'+a.bonus.pct+'%');
   if(a.reward) parts.push(a.reward);
   return parts.join(' ・ ');
-}
-function csvWikiMsMultAt(upgId, L){
-  var m=1;
-  CSV_DEFS.msTable.forEach(function(t){
-    if(t.upg!==upgId) return;
-    t.steps.forEach(function(s){ if(L>=s[0]) m*=2; });
-  });
-  return m;
-}
-function csvWikiGrowthPoints(){
-  var D=CSV_DEFS;
-  return CSV_WIKI_LEVELS.map(function(L){
-    var logs=[];
-    D.upgrades.forEach(function(u){
-      var n=Math.min(L, u.max||Infinity);
-      if(n<=0) return;
-      logs.push(Math.log10(u.base)+n*Math.log10(u.growth)-Math.log10(u.growth-1)+Math.log10(1-Math.pow(u.growth, -n)));
-    });
-    var mx=Math.max.apply(null, logs), sum=0;
-    logs.forEach(function(x){ sum+=Math.pow(10, x-mx); });
-    var lv=function(id){ return Math.min(L, D.upgById[id].max||Infinity); };
-    var base=lv('spirit')*csvWikiMsMultAt('spirit', lv('spirit'))+lv('starspirit')*8*csvWikiMsMultAt('starspirit', lv('starspirit'));
-    var psLog=-Infinity;
-    if(base>0){
-      var pct=1+lv('roots')*0.25*csvWikiMsMultAt('roots', lv('roots'))+lv('mycelium')*0.12*csvWikiMsMultAt('mycelium', lv('mycelium'));
-      var all=(1+lv('crystal')*0.20*csvWikiMsMultAt('crystal', lv('crystal')))*(1+lv('sunres')*0.15*csvWikiMsMultAt('sunres', lv('sunres')));
-      psLog=Math.log10(base)+Math.log10(pct)+Math.log10(all);
-    }
-    return { L:L, costLog:mx+Math.log10(sum), psLog:psLog };
-  }).filter(function(p){ return isFinite(p.psLog); });
 }
 function csvState(){
   var st=workState||S;
@@ -625,14 +593,7 @@ function csvTreeCum(){
   });
   return rows;
 }
-function csvGrowth(){
-  var rows=[['全強化レベル（そろい）', '累計投資しずく log10', '累計投資しずく（指数表記）', '毎秒生産 log10', '毎秒生産（指数表記）']];
-  csvWikiGrowthPoints().forEach(function(p){
-    rows.push([p.L, p.costLog.toFixed(2), csvSciOfLog(p.costLog), p.psLog.toFixed(3), csvSciOfLog(p.psLog)]);
-  });
-  return rows;
-}
-var CSV_BTN_IDS=['csvOnce','csvAch','csvTree','csvGrowth','csvPrice','csvTreeCum'];
+var CSV_BTN_IDS=['csvOnce','csvAch','csvTree','csvPrice','csvTreeCum'];
 function csvCountsLine(counts){
   if(!counts) counts={};
   return CSV_GATES.map(function(g){
@@ -696,7 +657,6 @@ function refreshCsvUI(){
 $('csvOnce').addEventListener('click', function(){ if(CSV_DEFS) downloadCsv('megumi.csv', csvBlessings()); });
 $('csvAch').addEventListener('click', function(){ if(CSV_DEFS) downloadCsv('jisseki.csv', csvAchievements()); });
 $('csvTree').addEventListener('click', function(){ if(CSV_DEFS) downloadCsv('tree.csv', csvTrees()); });
-$('csvGrowth').addEventListener('click', function(){ if(CSV_DEFS) downloadCsv('growth-curve.csv', csvGrowth()); });
 $('csvPrice').addEventListener('click', function(){ if(CSV_DEFS) downloadCsv('price-curve.csv', csvPrice()); });
 $('csvTreeCum').addEventListener('click', function(){ if(CSV_DEFS) downloadCsv('tree-cumulative.csv', csvTreeCum()); });
 

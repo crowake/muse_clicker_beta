@@ -117,7 +117,11 @@
          seeds returned, plantings cleared, nextAt re-armed,
          kind = null, clearedAt = now, started = false. */
       var keepPlants = gardenReplantUnlocked() && !!(state.fruit.plants && state.fruit.plants.length);
-      if(!keepPlants && state.fruit.plants) state.fruit.plants.forEach(function(p){ if(p && p.sp) addSpStock(p.t, 1); });
+      /* alpha.148: a specialized株 hands back its own KIND's
+         seed ('all'株 to the legacy stock, as before) */
+      if(!keepPlants && state.fruit.plants) state.fruit.plants.forEach(function(p){
+        if(p && p.sp){ var ak = spKindKeyOf(p.t, p.spk); if(ak) addSpKindStock(ak, 1); else addSpStock(p.t, 1); }
+      });
       if(!(state.tree && state.tree.fr_yield1)) state.fruit.stock = emptySeedStock();
       /* 植え継ぎの記憶 (beta.30): just before the plantings are
          cleared, remember the layout of the株 still alive at the
@@ -129,7 +133,11 @@
          forced ascension comes through this same path, so it is
          covered too. */
       var aliveLayout = (state.fruit.plants || []).filter(function(p){ return p && p.u > Date.now(); });
-      if(aliveLayout.length) state.fruit.lastLayout = aliveLayout.map(function(p){ return { t: p.t, sp: p.sp ? 1 : 0 }; });
+      if(aliveLayout.length) state.fruit.lastLayout = aliveLayout.map(function(p){
+        var e = { t: p.t, sp: p.sp ? 1 : 0 };
+        if(p.sp){ var lk = spKindKeyOf(p.t, p.spk); if(lk) e.spk = lk; }
+        return e;
+      });
       if(keepPlants){
         state.fruit.clearedAt = 0;
       }else{
@@ -263,7 +271,23 @@
     if(!state.limitBroken) return 0;
     var L = bnLog10(state.run.dew);
     if(L === -Infinity || L < CAP_LOG) return 0;
-    return 1 + Math.floor((L - CAP_LOG) / 10) + mysteryBonusFlat();
+    /* alpha.156: the income side of the primal repricing pair.
+       The old form paid 1 core per full 10 orders past the
+       ceiling — linear in the over-ceiling distance. Against
+       the new depth-band prices (x~3 per depth, one-shot total
+       ~190k cores) a linear income could never inflate, and
+       core-income inflation IS the primal phase's gate (no
+       separate unlock gates by design). The new form adds a
+       quadratic term in the same units — x = tens of orders
+       past the ceiling, gain = 1 + floor(x + x^2/4) + flat —
+       echoing the forest-core formula's squared grammar.
+       Values (before the flat bonus): L=400 -> 31, L=500 ->
+       112, L=700 -> 423, L=1000 -> 1266, L=2000 -> 7325.
+       At the ceiling itself it still pays exactly 1, so the
+       cap grant and the first over-ceiling ascension agree.
+       Placeholder curve, tuned with the prices as a pair. */
+    var x = (L - CAP_LOG) / 10;
+    return 1 + Math.floor(x + x * x / 4) + mysteryBonusFlat();
   }
   function doCap(){
     if(capInProgress || state.limitBroken) return;
