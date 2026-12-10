@@ -1154,6 +1154,101 @@
      stored values inside the set, so this is just the read. */
   function digGridSize(){ var v = state.settings && state.settings.digGridSize; return (v === 'A' || v === 'C') ? v : 'B'; }
   function digListSize(){ var v = state.settings && state.settings.digListSize; return (v === 'A' || v === 'C') ? v : 'B'; }
+  /* alpha.209: the inventory's multi-key sort. The player's
+     configuration lives in settings.digSort as a JSON string:
+     an array, in priority order, of { k, d } entries — k one
+     of DIG_SORT_KEYS, d = 1 for the key's natural direction
+     （保護を先 / 高い順 / 多い順 / 定義順 / 古い順） or -1 for
+     its reverse; the 'effect' key also carries p, the chosen
+     property id. '' (unset) reads as an empty list, which is
+     exactly the pane's historical behaviour: plain acquisition
+     order. Parsing is defensive — anything unrecognized is
+     dropped, duplicate keys collapse to their first entry,
+     and a wholly broken value behaves as unset. */
+  var DIG_SORT_KEYS = ['lock', 'rarity', 'level', 'effect', 'cat', 'acq'];
+  var DIG_SORT_KEY_NAMES = { lock:'保護', rarity:'レアリティ', level:'レベル', effect:'特定の効果量', cat:'種類', acq:'入手順' };
+  var DIG_SORT_DIR_LABELS = {
+    lock:   ['保護を先', '保護を後'],
+    rarity: ['高い順', '低い順'],
+    level:  ['高い順', '低い順'],
+    effect: ['多い順', '少ない順'],
+    cat:    ['定義順', '定義の逆順'],
+    acq:    ['古い順', '新しい順']
+  };
+  var DIG_SORT_PROP_NAMES = { plog:'全生産の対数', pmult:'全生産', beelog:'蜂の対数', birdlog:'鳥の対数', soillog:'腐葉土の変換効率', vinelog:'蔦の対数', diglog:'発掘対数', growth:'蔦の成長', quest:'クエスト速度', offcap:'オフライン上限', evtfreq:'イベント頻度' };
+  function digSortConfig(){
+    var raw = state.settings && state.settings.digSort;
+    if(!raw || typeof raw !== 'string') return [];
+    var arr;
+    try { arr = JSON.parse(raw); } catch(e){ return []; }
+    if(!arr || typeof arr !== 'object' || typeof arr.length !== 'number') return [];
+    var out = [], seen = {};
+    for(var i = 0; i < arr.length; i++){
+      var e = arr[i];
+      if(!e || typeof e !== 'object') continue;
+      if(DIG_SORT_KEYS.indexOf(e.k) < 0 || seen[e.k]) continue;
+      seen[e.k] = true;
+      var ent = { k: e.k, d: e.d === -1 ? -1 : 1 };
+      if(e.k === 'effect') ent.p = DIG_PROP_IDS.indexOf(e.p) >= 0 ? e.p : 'plog';
+      out.push(ent);
+    }
+    return out;
+  }
+  function digSaveSortConfig(cfg){
+    setSetting('digSort', cfg.length ? JSON.stringify(cfg) : '');
+    saveGame(true);
+    digSig = '';
+  }
+  /* the 種類 key's definition order: the category table's own
+     order (the amber materials, then the fossil materials) */
+  var digCatOrderCache = null;
+  function digCatOrder(){
+    if(digCatOrderCache) return digCatOrderCache;
+    var ord = {}, n = 0;
+    for(var g in DIG_CAT_DEFS){ var grp = DIG_CAT_DEFS[g]; for(var c in grp){ ord[c] = n++; } }
+    digCatOrderCache = ord;
+    return ord;
+  }
+  /* one item's total for one property, in that property's own
+     unit: every occurrence of the property on the item adds
+     its per-level value, so duplicates sum */
+  function digItemPropTotal(it, propId){
+    var t = 0, ps = it.props || [];
+    for(var i = 0; i < ps.length; i++) if(ps[i] === propId) t += digPropValue(propId, it.level);
+    return t;
+  }
+  /* a key's value for an item, scaled so that HIGHER sorts
+     EARLIER in the key's natural direction (d = 1) */
+  function digSortKeyValue(ent, it, acqIdx){
+    var o;
+    switch(ent.k){
+      case 'lock':   return it.lock ? 1 : 0;
+      case 'rarity': return it.rarity || 0;
+      case 'level':  return it.level || 0;
+      case 'effect': return digItemPropTotal(it, ent.p);
+      case 'cat':    o = digCatOrder(); return -(o[it.cat] != null ? o[it.cat] : 999);
+      case 'acq':    return -acqIdx;
+    }
+    return 0;
+  }
+  /* order a COPY of the (already display-filtered) inventory
+     list by the configured keys; d.items is never touched.
+     Ties fall through the keys in priority order and finally
+     to plain acquisition order, so the result is stable. */
+  function digApplySort(inv){
+    var cfg = digSortConfig();
+    if(!cfg.length) return inv;
+    var dec = inv.map(function(it, i){ return { it: it, i: i }; });
+    dec.sort(function(a, b){
+      for(var j = 0; j < cfg.length; j++){
+        var ent = cfg[j];
+        var diff = digSortKeyValue(ent, b.it, b.i) - digSortKeyValue(ent, a.it, a.i);
+        if(diff) return ent.d === 1 ? diff : -diff;
+      }
+      return a.i - b.i;
+    });
+    return dec.map(function(x){ return x.it; });
+  }
   function digSelectable(it){
     if(!it) return false;
     return dig().equipped.indexOf(it.uid) < 0 && !it.lock;
@@ -1453,6 +1548,78 @@
     renderDigFilterEditor();
     openModal('digFilterModal');
   }
+  /* alpha.209: the sort editor. Unlike the staged filter
+     editor, every tap applies at once (the same write path
+     the view toggle uses: setSetting + save), and the editor
+     re-renders itself so the rows always show the live
+     configuration. The modal's static frame lives in
+     index.html next to the filter modal. */
+  function digOpenSort(){
+    renderDigSortEditor();
+    openModal('digSortModal');
+  }
+  function renderDigSortEditor(){
+    var body = $('digSortBody');
+    if(!body) return;
+    var cfg = digSortConfig();
+    var h = '';
+    if(!cfg.length){
+      h += '<p class="note" style="margin:0 0 8px;">今は並び替えなし（入手順）よ。下のボタンでキーを足すと、優先する順に並べ替えられるわ。</p>';
+    }else{
+      h += '<p class="note" style="margin:0 0 8px;">上にあるキーほど優先よ。同点なら次のキー、それでも同点なら入手順で並ぶわ。</p>';
+      cfg.forEach(function(ent, i){
+        var labels = DIG_SORT_DIR_LABELS[ent.k];
+        h += '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">'
+          + '<span style="font-weight:700;min-width:2em;">' + (i + 1) + '.</span>'
+          + '<span style="font-weight:700;">' + DIG_SORT_KEY_NAMES[ent.k] + '</span>'
+          + '<button type="button" data-digsort="dir" data-digsortidx="' + i + '" style="' + DIG_BTN + '">' + (ent.d === 1 ? labels[0] : labels[1]) + '</button>';
+        if(ent.k === 'effect'){
+          h += '<select id="digSortPropSel" class="dig-sizesel" aria-label="効果量の性能">'
+            + DIG_PROP_IDS.map(function(p){
+              return '<option value="' + p + '"' + (ent.p === p ? ' selected' : '') + '>' + DIG_SORT_PROP_NAMES[p] + '</option>';
+            }).join('') + '</select>';
+        }
+        h += '<span style="margin-left:auto;display:flex;gap:4px;">'
+          + '<button type="button" data-digsort="up" data-digsortidx="' + i + '" style="' + DIG_BTN + '"' + (i === 0 ? ' disabled' : '') + ' aria-label="上へ">↑</button>'
+          + '<button type="button" data-digsort="down" data-digsortidx="' + i + '" style="' + DIG_BTN + '"' + (i === cfg.length - 1 ? ' disabled' : '') + ' aria-label="下へ">↓</button>'
+          + '<button type="button" data-digsort="del" data-digsortidx="' + i + '" style="' + DIG_BTN + '">外す</button>'
+          + '</span></div>';
+      });
+    }
+    var unused = DIG_SORT_KEYS.filter(function(k){ return !cfg.some(function(e){ return e.k === k; }); });
+    if(unused.length){
+      h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">'
+        + '<span style="font-weight:700;font-size:12.5px;align-self:center;">キーを追加：</span>'
+        + unused.map(function(k){
+          return '<button type="button" data-digsort="add" data-digsortkey="' + k + '" style="' + DIG_BTN + '">＋ ' + DIG_SORT_KEY_NAMES[k] + '</button>';
+        }).join('') + '</div>';
+    }
+    body.innerHTML = h;
+  }
+  /* one editor gesture: mutate a fresh copy of the config,
+     save it through the settings write path, and re-render
+     both the editor and (via the cleared signature) the
+     inventory behind it */
+  function digSortEdit(action, idx, key){
+    var cfg = digSortConfig();
+    if(action === 'add'){
+      if(DIG_SORT_KEYS.indexOf(key) < 0 || cfg.some(function(e){ return e.k === key; })) return;
+      var ent = { k: key, d: 1 };
+      if(key === 'effect') ent.p = 'plog';
+      cfg.push(ent);
+    }else{
+      var ent2 = cfg[idx];
+      if(!ent2) return;
+      if(action === 'dir') ent2.d = ent2.d === 1 ? -1 : 1;
+      else if(action === 'del') cfg.splice(idx, 1);
+      else if(action === 'up' && idx > 0){ cfg.splice(idx, 1); cfg.splice(idx - 1, 0, ent2); }
+      else if(action === 'down' && idx < cfg.length - 1){ cfg.splice(idx, 1); cfg.splice(idx + 1, 0, ent2); }
+      else return;
+    }
+    digSaveSortConfig(cfg);
+    renderDigSortEditor();
+    renderDig(true);
+  }
   function digStageFilter(){
     if(!digFilterStage) return null;
     return digFilterStage.tab === 'auto' ? digFilterStage.fa : digFilterStage.fv;
@@ -1616,7 +1783,7 @@
       equipSlotMax(), digTierMax(), digRarityCap(),
       (d.equipped || []).join(','),
       digItemsFingerprint(d),
-      digViewMode(), digGridSize(), digListSize(), JSON.stringify(digViewFilter), digSelectMode ? 'sel' : '',
+      digViewMode(), digGridSize(), digListSize(), JSON.stringify(digViewFilter), (state.settings && state.settings.digSort) || '', digSelectMode ? 'sel' : '',
       Object.keys(digSelection).filter(function(u){ return digSelection[u]; }).sort().join(','),
       JSON.stringify(d.autoFilter || null),
       digShowLimit,
@@ -1789,6 +1956,7 @@
         + '</span>'
         + '<select id="digSizeSel" class="dig-sizesel" aria-label="表示サイズ">' + sizeOpts + '</select>'
         + '<button type="button" data-digact="filter" data-digtarget="view" class="dig-funnelbtn">' + DIG_ICON_FUNNEL + 'フィルター' + (vActive ? '<span class="dig-funnel-dot" title="表示フィルター設定中">●</span>' : '') + '</button>'
+        + '<button type="button" data-digact="sort" class="dig-funnelbtn" style="flex:0 1 auto;">並び替え' + (digSortConfig().length ? '<span class="dig-funnel-dot" title="並び替え設定中">●</span>' : '') + '</button>'
         + '</div>'
         + '<button type="button" data-digact="selmode" class="dig-bulkbtn">一括分解</button>'
         + '<div class="dig-autorow"><span class="dig-autotxt">自動分解：' + digAutoSummary() + '</span>'
@@ -1815,6 +1983,9 @@
     var invAll = (d.items || []).filter(function(it){ return d.equipped.indexOf(it.uid) < 0; });
     var inv = invAll;
     if(digFilterActiveCount(digViewFilter) > 0) inv = invAll.filter(function(it){ return digFilterPicks(digViewFilter, it); });
+    /* alpha.209: the multi-key sort orders the filtered copy
+       (never d.items itself); unset it returns the list as-is */
+    inv = digApplySort(inv);
     if(invAll.length){
       /* beta.60: one rebuild paints at most digShowLimit cells
          (see the constant's comment). The heading always tells
@@ -1946,6 +2117,11 @@
     openDetail: digOpenDetail,
     detailUid: function(){ return digDetailUid; },
     openFilter: digOpenFilter,
+    /* alpha.209: the multi-key sort surface, for the harness */
+    openSort: digOpenSort,
+    sortConfig: digSortConfig,
+    setSortConfig: function(cfg){ digSaveSortConfig(Array.isArray(cfg) ? cfg : []); },
+    applySort: digApplySort,
     filterStage: function(){ return digFilterStage; },
     applyFilter: digApplyFilter,
     /* beta.56: auto-dismantle / cap surface for the harness */
@@ -2037,6 +2213,7 @@
     else if(act === 'view'){ var v = b.getAttribute('data-digview'); if(v === 'grid' || v === 'list'){ setSetting('digView', v); saveGame(true); } }
     else if(act === 'more'){ digShowLimit += DIG_SHOW_STEP; }
     else if(act === 'filter'){ digOpenFilter(b.getAttribute('data-digtarget') || 'view'); }
+    else if(act === 'sort'){ digOpenSort(); }
     else if(act === 'selmode'){ digSelectMode = true; digSelection = {}; }
     else if(act === 'selexit'){ digSelectMode = false; digSelection = {}; }
     else if(act === 'selall'){ var added = digBulkSelectVisible(); toast(added ? '<b>' + added + ' 件</b> をまとめて選んだわ' : '表示中の物は、もう全部選ばれているわ', 'ntDigOp'); }
@@ -2132,6 +2309,29 @@
     if(fapply) fapply.addEventListener('click', digApplyFilter);
     var fcancel = $('digFilterCancel');
     if(fcancel) fcancel.addEventListener('click', function(){ digFilterStage = null; closeModal('digFilterModal'); });
+    /* alpha.209: the sort editor's wiring — immediate-apply,
+       so each gesture saves and re-renders on the spot */
+    var sclose = $('digSortClose');
+    if(sclose) sclose.addEventListener('click', function(){ closeModal('digSortModal'); });
+    var sreset = $('digSortReset');
+    if(sreset) sreset.addEventListener('click', function(){ digSaveSortConfig([]); renderDigSortEditor(); renderDig(true); });
+    var sbody = $('digSortBody');
+    if(sbody){
+      sbody.addEventListener('click', function(ev){
+        var b = ev.target && ev.target.closest ? ev.target.closest('[data-digsort]') : null;
+        if(!b || b.disabled) return;
+        digSortEdit(b.getAttribute('data-digsort'), Number(b.getAttribute('data-digsortidx')), b.getAttribute('data-digsortkey'));
+      });
+      sbody.addEventListener('change', function(ev){
+        if(!ev.target || ev.target.id !== 'digSortPropSel') return;
+        var cfg = digSortConfig();
+        for(var i = 0; i < cfg.length; i++){
+          if(cfg[i].k === 'effect'){ cfg[i].p = DIG_PROP_IDS.indexOf(ev.target.value) >= 0 ? ev.target.value : 'plog'; break; }
+        }
+        digSaveSortConfig(cfg);
+        renderDig(true);
+      });
+    }
     var fclear = $('digFilterClear');
     if(fclear) fclear.addEventListener('click', function(){
       if(!digFilterStage) return;

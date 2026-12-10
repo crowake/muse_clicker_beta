@@ -2015,6 +2015,14 @@
        Display only. */
     { key:'digGridSize',    def:'B',      type:'string', values:['A','B','C'], fix:'enum' },
     { key:'digListSize',    def:'B',      type:'string', values:['A','B','C'], fix:'enum' },
+    /* alpha.209: the equipment inventory's multi-key sort
+       configuration, remembered in the same settings mould as
+       the view sizes above. Stored as a JSON string ('' = unset
+       = the plain acquisition order the pane has always used);
+       the dig module parses and validates it defensively on
+       every read, so a broken value can only ever fall back to
+       the unset behaviour. Display only. */
+    { key:'digSort',        def:'',       type:'string', fix:'text' },
     { key:'breedPay',       def:'base',   type:'string', values:['base','sp','mix'], fix:'enum' },
     { key:'toastLines',     def:0,        type:'number', values:[0,1,2,3,4], fix:'choice' },
     { key:'toastPos',       def:'bottom', type:'string', values:['bottom','top','center'], fix:'enum' },
