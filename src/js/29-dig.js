@@ -638,7 +638,14 @@
      fmt / a BN rate, finite at any magnitude. */
   function digStrandText(){
     var s = vine2Strands();
-    return bnCmp(s, bnFromNumber(1e15)) <= 0 ? String(bnFloorNumCapped(s, 1e15)) : fmt(s);
+    /* alpha.203: the floored readback is a raw m x 10^e double
+       product, and String() printed its float dust verbatim
+       (47366.99999999999999 / 47367.000000000001) whenever the
+       product was inexact — about a ninth of all counts. The
+       strand count is an exact integer (vine2Strands is
+       floored), so Math.round restores it digit for digit;
+       strings that were already exact are byte-identical. */
+    return bnCmp(s, bnFromNumber(1e15)) <= 0 ? String(Math.round(bnFloorNumCapped(s, 1e15))) : fmt(s);
   }
   function digRateText(){
     var s = vine2Strands();

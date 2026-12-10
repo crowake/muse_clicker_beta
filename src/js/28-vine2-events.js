@@ -650,8 +650,19 @@
     return fmt(b);
   }
   function v2IntBN(b){
-    b = toBN(b);
-    if(bnCmp(b, bnFromNumber(10000)) < 0) return v2Int(bnNumCapped(b, 1e15));
+    /* alpha.203: the value is floored FIRST and the floored
+       integer is what prints. The old body read the BN back as
+       a double unfloored: the m x 10^e readback carries float
+       dust (112.99999999999999), so an exactly integer count
+       could floor one short (113 strands printing as 112) and
+       a fractional share （約 N 本） was floored off its dusty
+       readback instead of its true value. Below 10000 the
+       floored BN's readback sits within a hair of the exact
+       integer, so Math.round restores it digit for digit; at
+       and past it the floored BN goes through fmt as before.
+       Strings that were already correct are byte-identical. */
+    b = bnFloor(toBN(b));
+    if(bnCmp(b, bnFromNumber(10000)) < 0) return String(Math.round(bnNumCapped(b, 1e15)));
     return fmt(b);
   }
   /* alpha.91: min(progress, requirement) as a BN, for the

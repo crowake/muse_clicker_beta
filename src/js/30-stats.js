@@ -414,7 +414,12 @@
          1e15-capped readbacks froze the row at 1000兆 forever. */
       var v2TotBN = vine2Total(), v2StrBN = vine2Strands(), v2GrBN = vine2().growth || BN_ZERO;
       var v2TotTxt = bnCmp(v2TotBN, bnFromNumber(1e15)) <= 0 ? String(Math.floor(bnNumCapped(v2TotBN, 1e15) * 10) / 10) : fmt(v2TotBN);
-      var v2StrTxt = bnCmp(v2StrBN, bnFromNumber(1e15)) <= 0 ? String(bnFloorNumCapped(v2StrBN, 1e15)) : fmt(v2StrBN);
+      /* alpha.203: Math.round on the floored readback — the raw
+         m x 10^e product's float dust (…99999999999999 /
+         …00000000000001) printed verbatim before; the strand
+         count is an exact integer, so the round restores it
+         digit for digit (the digStrandText fix, same pattern). */
+      var v2StrTxt = bnCmp(v2StrBN, bnFromNumber(1e15)) <= 0 ? String(Math.round(bnFloorNumCapped(v2StrBN, 1e15))) : fmt(v2StrBN);
       var v2GrTxt = bnCmp(v2GrBN, bnFromNumber(1e15)) <= 0 ? String(bnFloorNumCapped(bnMulNum(v2GrBN, 10), 1e15) / 10) : fmt(v2GrBN);
       row('蔦の巡り（この周回）', fmt(bnFloor(state.vine.web || BN_ZERO)) + '（全生産 ×' + statMultBN(bnFromLog10(vwLog)) + '）');
       row('生涯で巡らせた蔦', fmt(bnFloor(state.vine.woven || BN_ZERO)) + '（常駐ブースト 全生産 ×' + statMultBN(bnFromLog10(bnCmp(state.vine.woven || BN_ZERO, BN_ZERO) > 0 ? VINE_WOVEN_LOG * bnLog10p1(state.vine.woven || BN_ZERO) : 0)) + '）');
