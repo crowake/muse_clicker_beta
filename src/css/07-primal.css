@@ -194,6 +194,14 @@
   .setrow .seg{display:flex;gap:6px;}
   .setrow .seg button,.btn{font-family:inherit;font-size:13px;font-weight:700;padding:8px 14px;border-radius:999px;border:1px solid var(--card-line);background:transparent;color:var(--ink-soft);cursor:pointer;}
   .setrow .seg button.active{background:var(--emerald);color:#fff;border-color:var(--emerald);}
+  /* alpha.206: the queen's field rows carry the current effect
+     and the next cost as chips under the description prose (the
+     .qstats line in renderQueen), so the numbers read at a
+     glance; the cost chip wears the game's gold, as counts do. */
+  .qstats{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;}
+  .qchip{display:inline-flex;gap:6px;align-items:baseline;border:1px solid var(--card-line);background:var(--card);border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;}
+  .qchip .qlab{font-size:11px;color:var(--ink-soft);}
+  .qchip.qcost{color:var(--gold);}
   .btn.primary{background:var(--emerald);color:#fff;border-color:var(--emerald);}
   .btn.danger{color:#b03a2e;border-color:#b03a2e;}
   textarea.savebox{width:100%;min-height:92px;font-family:ui-monospace,monospace;font-size:11px;border:1px solid var(--card-line);border-radius:10px;padding:10px;background:var(--bg);color:var(--ink);resize:vertical;word-break:break-all;}

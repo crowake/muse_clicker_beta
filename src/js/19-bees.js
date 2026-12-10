@@ -979,8 +979,15 @@
           var L = jellyLevel(f.id);
           var cost = jellyCostBN(f.id);
           var afford = bnCmp(b.jelly || BN_ZERO, cost) >= 0;
+          /* alpha.206: the two numbers a player scans for — the
+             current effect and the next pour's cost — ride as
+             chips under the prose instead of hiding inside the
+             sentence, so neither has to be read out of the text.
+             The prose keeps only what the field IS. */
           html += '<div class="setrow"><div><div class="sname">' + f.name + ' ' + L + ' 段</div>' +
-            '<div class="sdesc">' + (f.job !== null ? '分蜂の分野（' + f.desc + '）。' : '女王の分野。') + f.jdesc + '。今は <b>' + jellyEffectText(f) + '</b>。次は王乳 ' + fmt(cost) + ' 個。</div></div>' +
+            '<div class="sdesc">' + (f.job !== null ? '分蜂の分野（' + f.desc + '）。' : '女王の分野。') + f.jdesc + '。</div>' +
+            '<div class="qstats"><span class="qchip"><span class="qlab">今</span>' + jellyEffectText(f) + '</span>' +
+            '<span class="qchip qcost"><span class="qlab">次</span>王乳 ' + fmt(cost) + ' 個</span></div></div>' +
             '<div class="seg"><button type="button" data-jelly="' + f.id + '"' + ((open && afford) ? '' : ' disabled') + '>注ぐ</button></div></div>';
         });
         list.innerHTML = html;
