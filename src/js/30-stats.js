@@ -678,7 +678,11 @@
       var node = TREE[sys.home];
       if(node && nodeRevealed(node)){
         var def = guideOnceDef(sys.once);
-        return t('guide.gateOpen', { sys: sys.label, blessing: def ? def.name : '', price: guideELog(def ? def.costLog : 0) });
+        /* alpha.194: the price Muse names is the shop's real
+           price — onceCost carries the gift discounts, so the
+           guide never quotes a list price the player may
+           already be able to beat. */
+        return t('guide.gateOpen', { sys: sys.label, blessing: def ? def.name : '', price: guideELog(def ? bnLog10(onceCost(def)) : 0) });
       }
       return t('guide.gateHidden', { gate: guideELog(guideGateLog(sys)), sys: sys.label });
     }
