@@ -1048,6 +1048,26 @@
     var n = Number(st.maxRunLog);
     return isFinite(n) ? n : 0;
   }
+  /* alpha.185: the play clocks start at the player's first
+     dew-making tap — everything begins there. Until then a
+     save accrues no play time at all: neither playSeconds /
+     realPlaySeconds in the main loop nor the offlineSeconds
+     the settlement adds, so all three clocks on the stats
+     pane read 0 while the forest sits untouched. The trigger
+     is stats.manualClicks: doClick (31-click.js) is its only
+     writer and only real input reaches doClick, so opening
+     the settings or moving between panes never starts the
+     clocks. A save that already carries counted time under
+     the old from-boot rule (either clock above 0 — including
+     pre-alpha.107 saves whose manualClicks landed on zero
+     with no retroactive credit) reads as started, so its
+     clocks keep running exactly as before: nothing freezes,
+     rewinds or double-counts. */
+  function playClockStarted(st){
+    if(!st || typeof st !== 'object') return false;
+    if(bnCmp(st.manualClicks || BN_ZERO, BN_ZERO) > 0) return true;
+    return (Number(st.playSeconds) || 0) > 0 || (Number(st.realPlaySeconds) || 0) > 0;
+  }
   function sanitizeVine(src){
     var v0 = defaultVine();
     if(!src || typeof src !== 'object') return v0;

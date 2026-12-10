@@ -117,6 +117,7 @@
     rfResetSprites();
     rfStampBudget = 0;
     bloomGroves = null; /* alpha.94: the next forest re-seeds its groves */
+    groveTurnCount = 0; groveWalkClock = 0; /* alpha.186: the grove clocks restart with the forest */
   }
   function addLeaf(x, y){
     /* beta.74: a leaf sprite in the stamp's own art (the sprite
@@ -143,12 +144,74 @@
      Painting only (P5): bloomAt's counters and supply never see
      the moved position. */
   var bloomGroves = null;
+  /* alpha.186: the alpha.94 form above still biased the field
+     (あけ kept seeing it): 84% of blooms land in the groves, a
+     heart's wander life averaged ~500 blooms — four times a
+     flower's standing life (~122 blooms: 48 live sprites plus
+     the baked fade's ~74-bloom equilibrium, 12a) — so the
+     standing crop was one generation of hearts and a run's
+     lucky or unlucky draw ruled it start to finish. The
+     scatter prototypes (2026-12-10, v2/v3) settled on a hybrid
+     of two clocks, and that is what runs now:
+       - a TURNOVER on the bloom clock (in addFlower): every
+         GROVE_TURN_EVERY landed blooms the OLDEST heart is
+         redrawn elsewhere, so a heart lives ~36 blooms at six
+         hearts and the standing crop always mixes several
+         generations of hearts;
+       - a COUNT WALK on the game-time clock (tickBloomGroves
+         below): every GROVE_WALK_INTERVAL game seconds the
+         heart count steps +-1 at even odds, reflecting inside
+         [0, GROVE_COUNT_MAX]. While the count stands at zero
+         there are no groves at all and blooms land uniformly
+         at random over the whole frame.
+     Measured as a pair (prototype v3, hybrid): the standing
+     crop's cell-density CV drops ~1.2 -> ~0.69 while the grove
+     count itself visibly wanders. Still painting only (P5):
+     hearts and their clocks are never saved — a reset re-seeds
+     six hearts and zeroed clocks. */
+  var GROVE_TURN_EVERY = 6;    /* landed blooms per turnover */
+  var GROVE_WALK_INTERVAL = 15; /* game seconds per count step */
+  var GROVE_COUNT_MAX = 10;
+  var groveBornSeq = 0;   /* birth order stamp: the turnover redraws the smallest */
+  var groveTurnCount = 0; /* landed blooms since the last turnover */
+  var groveWalkClock = 0; /* game seconds accumulated toward the next count step */
   function newBloomGrove(){
-    return { x: 45 + Math.random() * (W - 90), y: 45 + Math.random() * (H - 90), r: 55 + Math.random() * 40 };
+    return { x: 45 + Math.random() * (W - 90), y: 45 + Math.random() * (H - 90), r: 55 + Math.random() * 40, born: ++groveBornSeq };
   }
   function seedBloomGroves(){
     bloomGroves = [];
     for(var i = 0; i < 6; i++) bloomGroves.push(newBloomGrove());
+  }
+  function redrawOldestGrove(){
+    if(!bloomGroves || !bloomGroves.length) return;
+    var oi = 0;
+    for(var i = 1; i < bloomGroves.length; i++) if(bloomGroves[i].born < bloomGroves[oi].born) oi = i;
+    bloomGroves[oi] = newBloomGrove();
+  }
+  function stepGroveCount(){
+    if(!bloomGroves) seedBloomGroves();
+    var n = bloomGroves.length, up;
+    if(n <= 0) up = true;               /* at zero the only way is up */
+    else if(n >= GROVE_COUNT_MAX) up = false;
+    else up = Math.random() < 0.5;
+    if(up) bloomGroves.push(newBloomGrove());
+    else bloomGroves.splice(Math.floor(Math.random() * n), 1);
+  }
+  /* The count walk's clock lives here on the tick, NOT in
+     addFlower: the flower-density setting must not stop it
+     (at 'none' addFlower returns before any landing), and
+     game-accumulated time — not a wall-clock anchor — means a
+     backgrounded tab or a settled resume gap never drops a
+     burst of due steps on return (prototype v3, section 7).
+     Offline settlement never calls this: it grows no visual
+     blooms, and the field regrows online. */
+  function tickBloomGroves(dt){
+    if(!(dt > 0)) return;
+    groveWalkClock += dt;
+    while(groveWalkClock >= GROVE_WALK_INTERVAL){
+      groveWalkClock -= GROVE_WALK_INTERVAL;
+      stepGroveCount();
+    }
   }
   function bloomGauss(){ return (Math.random() + Math.random() + Math.random()) / 1.5 - 1; }
   function bloomGrovePoint(){
@@ -176,9 +239,21 @@
        at all — the vine ground stays. */
     if(typeof flowerDensity === 'function' && flowerDensity() === 'none') return;
     if(!bloomGroves) seedBloomGroves();
-    if(Math.random() < 0.012) bloomGroves[Math.floor(Math.random() * bloomGroves.length)] = newBloomGrove();
+    /* alpha.186: the turnover — every GROVE_TURN_EVERY landed
+       blooms the oldest heart is redrawn. This replaces the
+       alpha.94 1.2% wander line that used to sit here (a
+       wander life of ~500 blooms is what froze the bias in;
+       see the alpha.186 note at the grove state above). */
+    if(++groveTurnCount >= GROVE_TURN_EVERY){ groveTurnCount = 0; redrawOldestGrove(); }
     var px = x, py = y;
-    if(Math.random() < 0.84){ var p = bloomGrovePoint(); px = p.x; py = p.y; }
+    if(!bloomGroves.length){
+      /* alpha.186: the count walk can take the groves to zero;
+         with no hearts standing, the bloom lands uniformly at
+         random over the whole frame instead of gathering. */
+      px = 12 + Math.random() * (W - 24);
+      py = 12 + Math.random() * (H - 24);
+    }
+    else if(Math.random() < 0.84){ var p = bloomGrovePoint(); px = p.x; py = p.y; }
     var r = (big ? 13 : 9) + Math.random()*3;
     rfSpawnFlower(px, py, r * 1.6 * (0.72 + Math.random() * 0.75));
   }

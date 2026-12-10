@@ -33,6 +33,13 @@
        regardless. */
     if(dt >= RESUME_SETTLE_MIN_S && !COST_DRYRUN){ settleResumeGap(gapStart); return; }
     if(dt > 5) dt = 5; /* short stall (tab asleep, a long frame): a flat 5s, as before — long gaps are settled above, or on reload */
+    /* alpha.185: both play clocks below wait for the first
+       dew-making tap (playClockStarted, 06-state.js) — time
+       spent sitting in front of an untouched save is not
+       play time. Read once per tick, before either addition:
+       the tap that starts the clocks lands between ticks, so
+       the first counted tick is the one after it. */
+    var clockOn = playClockStarted(state.stats);
     /* alpha.102: the real-time play clock takes the tick's dt
        HERE — after the asleep clamp, before the time-acceleration
        scaling below — so it counts wall-clock seconds at the
@@ -41,7 +48,7 @@
        clock the 'time' achievement reads, unchanged. The frozen
        ticks above returned already, so the ceiling
        presentation's stopped span lands in neither clock. */
-    state.stats.realPlaySeconds = (state.stats.realPlaySeconds || 0) + dt;
+    if(clockOn) state.stats.realPlaySeconds = (state.stats.realPlaySeconds || 0) + dt;
     /* alpha.110: the ceiling re-arm clock (state.run.capArmT,
        accumulated in the ceiling block below) reads this same
        pre-scaling dt. The CD is a safety valve, so it must run
@@ -61,7 +68,7 @@
       betaAdvanceAnchors(dt * (__betaTimeSpeed - 1) * 1000);
       dt *= __betaTimeSpeed;
     }
-    state.stats.playSeconds += dt;
+    if(clockOn) state.stats.playSeconds += dt;
     var dps = perSecond();
     if(bnCmp(dps, BN_ZERO) > 0){
       gainDew(bnMulNum(dps, dt));
@@ -77,6 +84,7 @@
     if(birdUnlocked()){ birdGrow(dt); birdWork(dt); bphaseWork(now); }
     if(vineUnlocked()) vineGrow(dt);
     vine2Tick(dt);
+    tickBloomGroves(dt); /* alpha.186: the bloom-grove count walk runs on game time (12-classic-layer.js) */
     evtOrchardTick(dt); /* alpha.160: 実りを急ぐ露's orchard pull (20-fruit-seeds.js) */
     /* ---- progress zones, critical runaway, the ceiling ---- */
     if(!state.limitBroken && !capInProgress){

@@ -259,8 +259,16 @@
            clock). The frozen path (freezeOffline) settles
            nothing and adds nothing, and a cost dry run settles
            a discarded clone, so its addition dies with the
-           clone. */
-        state.stats.offlineSeconds = (state.stats.offlineSeconds || 0) + elapsed;
+           clone.
+           alpha.185: the addition itself waits for the first
+           dew-making tap (playClockStarted, 06-state.js) — a
+           never-tapped save's absences add nothing, so its
+           total play time also reads 0 until the first tap.
+           The settlement below is untouched: it runs exactly
+           as before, only the clock stands still. This one
+           gate covers the resume-gap path too, which reaches
+           this function through settleResumeGap. */
+        if(playClockStarted(state.stats)) state.stats.offlineSeconds = (state.stats.offlineSeconds || 0) + elapsed;
         /* soil deepens with the absence itself: the time wall runs
            on elapsed real time whether or not the spirits produced
            anything meanwhile (and it is not subject to the
@@ -291,10 +299,25 @@
            summary joins the report below. */
         var vineQuestRes = null;
         if(elapsed > 0) vineQuestRes = vine2OfflineGrow(Math.min(elapsed, offlineCapSec()));
-        /* a report is owed when the absence was long enough for dew
-           OR the soil crossed a step (possible under 60s when the
-           step was nearly done) */
+        /* the settlement below runs when the absence was long
+           enough for dew OR anything at all moved meanwhile (the
+           soil crossing a step is possible under 60s when the step
+           was nearly done). Whether the settlement also produces
+           a REPORT is a separate question, answered by reportOwed
+           inside (alpha.187). */
         if(elapsed >= 60 || soilGained > 0 || humusGained > 0 || (bootPlantReturn && bootPlantReturn.plants > 0) || passiveTickTotal(bootPassiveTickGain) > 0){
+          /* alpha.187: settling and reporting are separated. The
+             block settles on any of the conditions above — a soil
+             step crossed during a ten-second absence is real
+             progress and is never thrown away — but a report is
+             owed only for an absence of 60s or more. A short
+             absence settles silently: its gains fold into the
+             forest with no modal and nothing stored in
+             state.offlineReport. (A pending report from an
+             earlier long absence is untouched by this: it merges
+             and re-shows on its own terms below, exactly as
+             before.) */
+          var reportOwed = elapsed >= 60;
           var segBefore = state.segments || 0;
           /* alpha.83: run.flowers is a BN — the before-value is
              kept as a BN copy and the report delta below is the
@@ -442,7 +465,7 @@
             var nowMs = Date.now();
             state.bird.groves.forEach(function(g){ if(g.u <= nowMs) grovesMatured++; });
           }
-          if(bnCmp(gained, BN_ZERO) > 0 || soilGained > 0 || segGained > 0 || beeGained > 0 || beeHoney > 0 || beePollinated > 0 || (vineQuestRes && vineQuestRes.quests > 0) || (bootPlantReturn && bootPlantReturn.plants > 0) || passiveTickTotal(bootPassiveTickGain) > 0){
+          if(reportOwed && (bnCmp(gained, BN_ZERO) > 0 || soilGained > 0 || segGained > 0 || beeGained > 0 || beeHoney > 0 || beePollinated > 0 || (vineQuestRes && vineQuestRes.quests > 0) || (bootPlantReturn && bootPlantReturn.plants > 0) || passiveTickTotal(bootPassiveTickGain) > 0)){
             fresh = {
               at: Date.now(),
               elapsed: elapsed,

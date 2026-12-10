@@ -243,6 +243,41 @@
     if(!p.spKindStock || typeof p.spKindStock !== 'object') p.spKindStock = {};
     p.spKindStock[key] = spKindStockCount(key) + n;
   }
+  /* Is a specialized kind currently planted anywhere? Garden
+     plots only — the birds' distant groves never grow
+     specialized seeds (see spSeedCountOf in 20-fruit-seeds),
+     so there is no grove side to consult. Presence in
+     state.fruit.plants IS the occupancy: a株 leaves the array
+     only by harvest, by its life ending, or by thinning, so a
+     kind whose last seed is in the ground reads as planted for
+     its whole life, maturation phase included. */
+  function spKindPlanted(key){
+    if(!state.fruit || !state.fruit.plants) return false;
+    for(var i = 0; i < state.fruit.plants.length; i++){
+      var p = state.fruit.plants[i];
+      if(p.sp && spKindKeyOf(p.t, p.spk) === key) return true;
+    }
+    return false;
+  }
+  /* alpha.188: WHICH kind a completed craft yields is drawn,
+     not chosen — the player picks the type (the material), the
+     kind is the craft's own instability. The draw prefers the
+     type's kinds that are missing in the fullest sense: stock
+     0 AND not currently planted (a kind growing its last seed
+     is not missing — it comes back at harvest, and doubling it
+     from the craft would collide with that return). While any
+     missing kind remains, only missing kinds can come out, so
+     a category completes in as many crafts as it has kinds;
+     once none is missing, the draw is uniform over the type's
+     kinds. Each completion re-reads the stock, so a batch of
+     completions settled together fills the gaps one by one. */
+  function craftYieldKindKey(type){
+    var kinds = spKindsOfType(type);
+    if(!kinds.length) return null;
+    var missing = kinds.filter(function(kd){ return spKindStockCount(kd.key) <= 0 && !spKindPlanted(kd.key); });
+    var pool = missing.length ? missing : kinds;
+    return pool[Math.floor(Math.random() * pool.length)].key;
+  }
   function spStockCount(id){
     if(id !== 'all'){
       var s = 0;
@@ -847,8 +882,8 @@
     if(!j || j.job === 'idle') return '待機中';
     var d = seedDef(j.type);
     if(j.job === 'breed') return '増殖：' + (j.sp ? spKindSeedName(spJobKindKey(j)) : d.name) + '（' + fmtTime(breedIntervalSec(j.type)) + 'ごとに ' + breedYieldCount() + ' 個）';
-    if(!(j.start > 0)) return '特化型の作成：' + d.name + ' → ' + spKindSeedName(spJobKindKey(j)) + '（材料待ち）';
-    return '特化型の作成：' + d.name + ' → ' + spKindSeedName(spJobKindKey(j)) + (j.stopAfter ? '（次の1回で自動終了）' : '（自動で繰り返す）');
+    if(!(j.start > 0)) return '特化型の作成：' + d.name + '（種類は完成時にランダム・材料待ち）';
+    return '特化型の作成：' + d.name + '（種類は完成時にランダム）' + (j.stopAfter ? '（次の1回で自動終了）' : '（自動で繰り返す）');
   }
   /* Start one craft cycle: THE single place craft material is
      ever consumed. Returns false (and consumes nothing, starts
@@ -918,7 +953,7 @@
         var guard = 0;
         while(now - j.start >= dur && guard < 512){
           guard++;
-          addSpKindStock(spJobKindKey(j), 1);
+          addSpKindStock(craftYieldKindKey(j.type), 1);
           addVProgress(j.type, BPHASE.CRAFT_VPROGRESS * craftEffMult() * improveEffMult(), true);
           var nextStart = j.start + dur;
           if(j.stopAfter){ j.job = 'idle'; j.start = 0; j.stopAfter = false; lastBirdListSig = null; break; }
@@ -1544,12 +1579,14 @@
         }));
       }
       /* alpha.148: the specialized KIND segment — which of the
-         type's four kinds the job makes (craft) or breeds
-         (breed with a specialized target). 'all' has no kinds
-         and never shows it. */
-      if((d.job === 'craft' || (d.job === 'breed' && d.sp)) && spKindsOfType(d.type).length){
+         type's four kinds the job breeds (breed with a
+         specialized target). 'all' has no kinds and never
+         shows it. alpha.188: craft no longer shows it — the
+         player chooses only the type there, and the kind a
+         craft yields is drawn at completion (craftYieldKindKey). */
+      if((d.job === 'breed' && d.sp) && spKindsOfType(d.type).length){
         var kindOpts = spKindsOfType(d.type).map(function(kd){ return { value: kd.key, label: kd.name }; });
-        body.appendChild(mkSeg(d.job === 'craft' ? '作る特化の種類' : '増やす特化の種類', kindOpts, spKindKeyOf(d.type, d.spk), function(v){ d.spk = v; renderBirdModal(); }));
+        body.appendChild(mkSeg('増やす特化の種類', kindOpts, spKindKeyOf(d.type, d.spk), function(v){ d.spk = v; renderBirdModal(); }));
       }
       /* beta.45: the selected type's current stocks, inside the
          modal itself. The panel's variety list behind the modal
@@ -1562,7 +1599,7 @@
       stockLine.className = 'note';
       stockLine.style.marginBottom = '6px';
       stockLine.textContent = '選択中の種：' + seedDef(d.type).name + ' 基本型 ×' + fmt(seedStockCount(d.type)) + '・特化型 ×' + fmt(spStockCount(d.type))
-        + ((d.job === 'craft' || (d.job === 'breed' && d.sp)) && spKindsOfType(d.type).length ? '（' + spKindDef(spKindKeyOf(d.type, d.spk)).name + ' ×' + fmt(spKindStockCount(spKindKeyOf(d.type, d.spk))) + '）' : '');
+        + ((d.job === 'breed' && d.sp) && spKindsOfType(d.type).length ? '（' + spKindDef(spKindKeyOf(d.type, d.spk)).name + ' ×' + fmt(spKindStockCount(spKindKeyOf(d.type, d.spk))) + '）' : '');
       body.appendChild(stockLine);
       var info = document.createElement('p');
       info.className = 'note';
@@ -1570,7 +1607,7 @@
       if(d.job === 'breed'){
         info.textContent = '増殖は ' + fmtTime(breedIntervalSec(d.type)) + ' に1回、' + breedYieldCount() + ' 個ずつ増える仕事よ（間隔は実績や恵み、品種レベルと特化の種類（増殖間隔）で縮むわ）。実るたび、その種の品種改良にも微かな進み（1個につき +' + BPHASE.BREED_MICRO_PT + 'pt）が入るの。特化型を対象にすると、その種類の特化型の在庫へ増えていくわ。';
       }else{
-        info.textContent = '特化型の作成は ' + fmtTime(BPHASE.CRAFT_SECONDS / spKindCraftSpeedDiv()) + ' かかる土壌タイプの仕事——タップでは縮まらないわ（時間は「特化作成の速度」の種類で縮むの）。材料は ' + seedDef(d.type).name + ' ' + BPHASE.CRAFT_COST + ' 個／回で、消費は各回の開始時に1回だけ。作るたび、材料にした種類（ルーツ）の品種改良に ' + Math.round(BPHASE.CRAFT_VPROGRESS * craftEffMult() * improveEffMult()) + 'pt の進みが入るの。指示しておけば自動で繰り返すけれど、材料が足りない間は待機して、揃い次第その場で再開するわ。';
+        info.textContent = '特化型の作成は ' + fmtTime(BPHASE.CRAFT_SECONDS / spKindCraftSpeedDiv()) + ' かかる土壌タイプの仕事——タップでは縮まらないわ（時間は「特化作成の速度」の種類で縮むの）。材料は ' + seedDef(d.type).name + ' ' + BPHASE.CRAFT_COST + ' 個／回で、消費は各回の開始時に1回だけ。作るたび、材料にした種類（ルーツ）の品種改良に ' + Math.round(BPHASE.CRAFT_VPROGRESS * craftEffMult() * improveEffMult()) + 'pt の進みが入るの。指示しておけば自動で繰り返すけれど、材料が足りない間は待機して、揃い次第その場で再開するわ。完成する種類は選べなくて、在庫がなくて今どこにも植わっていない種類からランダムに決まるの（そういう種類が残っていなかったら、4種の中からランダムよ）。';
       }
       body.appendChild(info);
     }
