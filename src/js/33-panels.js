@@ -69,6 +69,11 @@
      of their own, no mechanism changes. */
   var PANEL_SUBTABS = {
     shop: { bar: 'shopSubtabs', setting: 'shopTab' },
+    /* alpha.196: the bee pane joins — the last pane that had no
+       subtabs. Its bar presents a single button until the
+       queen is born, so the strip stays folded until then and
+       rises at her birth (the alpha.171 rule) */
+    bee: { bar: 'beeSubtabs', setting: 'beeTab' },
     vine: { bar: 'vine2Subtabs', setting: 'vine2Tab' },
     fruit: { bar: 'fruitSubtabs', setting: 'fruitTab' },
     bird: { bar: 'birdSubtabs', setting: 'birdTab' },

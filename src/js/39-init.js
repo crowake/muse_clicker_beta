@@ -120,6 +120,9 @@
        the warning + the settings diagnostics line when it does. */
     checkSaveSize();
     refreshStorageEstimate();
+    /* alpha.196: a forest that already reached e180 in an older
+       build meets its queen on this first boot */
+    checkQueenBirth();
     checkAchievements();
     /* beta.69: re-open a forced-ascension presentation that was
        left open when the page went away. The ascension itself

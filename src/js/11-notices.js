@@ -363,6 +363,12 @@
     { p: 'digfollow', sub: 'soil:dig', seed: function(){ return state.ach.dig_t100 ? ['digfollow'] : []; } },
     { p: 'capbreak:', shop: true, sub: 'shop:once', seed: function(){ var ks = []; if(state.ach.reach_t17) ks.push('capbreak:1'); if(state.ach.reach_t50) ks.push('capbreak:2'); if(state.ach.reach_t125) ks.push('capbreak:3'); return ks; } },
     { p: 'bee', clear: ['panel:bee', 'card:bee'], seed: function(){ var ks = []; if(state.bee && state.bee.fields) BEE_FIELDS.forEach(function(f){ if(state.bee.fields[f.id]) ks.push('bee:' + f.id); }); return ks; } },
+    /* alpha.196: the queen's news lives under the 女王 subtab
+       and clears only when that subtab is shown (the alpha.158
+       rule). The key deliberately does NOT start with 'bee', so
+       the main side's panel:bee / card:bee clearing can never
+       swallow it */
+    { p: 'queen', sub: 'bee:queen', seed: function(){ return (state.bee && state.bee.queen) ? ['queen'] : []; } },
     { p: 'soil', sub: 'soil:soil', seed: function(){ return soilUnlocked() ? ['soil'] : []; } },
     { p: 'bird', clear: ['panel:bird', 'card:bird'], seed: function(){ var ks = []; if(birdUnlocked()) ks.push('bird'); if(state.bird && bnCmp(state.bird.carried || BN_ZERO, bnFromNumber(1)) >= 0) ks.push('bird:grove'); return ks; } },
     { p: 'vine', clear: ['panel:vine', 'card:vine'], seed: function(){ return vineUnlocked() ? ['vine'] : []; } },
@@ -433,7 +439,8 @@
     if(typeof digUnseen === 'function' && digUnseen()) digCnt += 1;
     setNewsCnt('newsCntSoilDig', digCnt);
     setNewsCnt('newsCntFruitPlots', newsCountForSubtab('fruit:plots'));
-    setNewsCnt('newsCntBee', newsCountBy(['bee', 'hivebulk']));
+    setNewsCnt('newsCntBee', newsCountBy(['bee', 'hivebulk', 'queen']));
+    setNewsCnt('newsCntBeeQueen', newsCountForSubtab('bee:queen'));
     setNewsCnt('newsCntBird', newsCountBy(['bird']));
     setNewsCnt('newsCntVine', newsCountBy(['vine']));
     setNewsCnt('newsCntFruit', newsCountBy(['fruit', 'plot:']));

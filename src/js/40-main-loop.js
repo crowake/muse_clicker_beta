@@ -77,6 +77,10 @@
     /* ---- bees: natural growth, deterministic work on bloomed
        flowers, and the auto-click job ---- */
     if(beeUnlocked()){ beeGrow(dt); beeWork(dt); beeAutoTap(dt); checkSwarm(); }
+    /* alpha.196: the queen's birth watch — a one-way latch on
+       the deepest run's reach (e180), independent of the bee
+       garden's own unlock state */
+    checkQueenBirth();
     /* ---- soil (time itself), birds (gather / chirp / carry),
        vines (the web spreads over the other layers) ---- */
     soilSync();

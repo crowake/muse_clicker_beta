@@ -167,7 +167,10 @@
        start, exactly as online. */
     /* alpha.77: same saturating accumulation as the online
        beeAutoTap (19-bees.js) — see the note there. */
-    b.autoAcc = dblAddSat(b.autoAcc, n * 0.1 * beeFieldMult('auto') * passiveMult('bee') * spKindAutoMult() * dt);
+    /* alpha.196: same auto-channel readers as the online
+       beeAutoTap — the 安らぎの羽音-eased local variants and
+       the 共鳴の羽音 jelly boost (identity at zero investment) */
+    b.autoAcc = dblAddSat(b.autoAcc, n * 0.1 * beeFieldMult('auto') * beePassiveMultAuto() * spKindAutoMultCalm() * jellyAutoBoostMult() * dt);
     var taps = Math.floor(b.autoAcc);
     beeAutoTapOfflineTaps = Math.max(0, taps);
     if(taps <= 0) return BN_ZERO;

@@ -46,8 +46,13 @@
        outside this reset target, so they are kept structurally. */
     if(state.bee){
       var bOff = state.bee.offered || BN_ZERO, bFld = state.bee.fields || {}, bSw = state.bee.swarms || 0, bLife = state.bee.lifePollinated || BN_ZERO;
+      /* alpha.196: the queen, her jelly stock, the conversion
+         baseline and the field investment levels are permanent
+         side too — the queen is not a per-run creature */
+      var bQueen = !!state.bee.queen, bJelly = state.bee.jelly || BN_ZERO, bJellyBase = state.bee.jellyBase || BN_ZERO, bJellyLv = state.bee.jellyLv || {};
       state.bee = defaultBee();
       state.bee.offered = bOff; state.bee.fields = bFld; state.bee.swarms = bSw; state.bee.lifePollinated = bLife;
+      state.bee.queen = bQueen; state.bee.jelly = bJelly; state.bee.jellyBase = bJellyBase; state.bee.jellyLv = bJellyLv;
     }
     /* soil (alpha.132): the depth is the RUN's progress and
        returns to 0 at every ascension. With 土壌の常駐 the layer

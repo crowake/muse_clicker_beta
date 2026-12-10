@@ -337,7 +337,9 @@
        contract), and past the old double ceiling the pool
        simply keeps growing as a BN instead of saturating. */
     if(beeUnlocked()){
-      var bloomBase = bloomMult() * onceBloomMult() * vine2ChanMult('flower', 'bloom');
+      /* alpha.196: 花の使者's jelly investment multiplies the
+         same base (x1 exactly until she is fed) */
+      var bloomBase = bloomMult() * onceBloomMult() * vine2ChanMult('flower', 'bloom') * jellyBloomMult();
       /* alpha.147: the 花 basic seed's bloom-supply share joins
          here as its log slice (its reward share is in
          flowerBonus) — the seed used to read into the reward
@@ -399,7 +401,7 @@
     state.run.flowers = bnAdd(state.run.flowers || BN_ZERO, bn);
     state.stats.totalFlowers = bnAdd(state.stats.totalFlowers || BN_ZERO, bn);
     if(beeUnlocked()){
-      var bloomBase = bloomMult() * onceBloomMult() * vine2ChanMult('flower', 'bloom');
+      var bloomBase = bloomMult() * onceBloomMult() * vine2ChanMult('flower', 'bloom') * jellyBloomMult();
       state.bee.unpollinated = bnAdd(state.bee.unpollinated, bnMulNum(bnMulLog(bnFromNumber(bloomBase), passiveLog('flower') + spKindBloomLog() + spKindDeriveLog('spirit.bloom') + seedChanLog('flower', 'bloom')), blooms));
     }
     gainDew(bnMulNum(flowerBonus(), blooms));

@@ -37,13 +37,184 @@
      of that total, so pollination history widens the flower
      stream itself instead of adding direct firepower. */
   var BEE_FIELDS = [
-    { id:'field_gather1', name:'蜜の職人',   job:'gather',    mult:1.5, desc:'採蜜の実り ×1.5' },
-    { id:'field_poll1',    name:'花の使者',   job:'pollinate', mult:1.5, desc:'受粉の実り ×1.5' },
-    { id:'field_rear1',    name:'共鳴の羽音', job:'auto',      mult:1.5, desc:'オートクリックの速さ ×1.5' },
-    { id:'field_gather2', name:'蜜の大職人', job:'gather',    mult:2, desc:'採蜜の実り ×2' },
-    { id:'field_poll2',    name:'花の大使者', job:'pollinate', mult:2, desc:'受粉の実り ×2' },
-    { id:'field_rear2',    name:'大共鳴の羽音', job:'auto',      mult:2, desc:'オートクリックの速さ ×2' }
+    { id:'field_gather1', name:'蜜の職人',   job:'gather',    mult:1.5, desc:'採蜜の実り ×1.5', jdesc:'王乳：蜂蜜の生産が増える' },
+    { id:'field_poll1',    name:'花の使者',   job:'pollinate', mult:1.5, desc:'受粉の実り ×1.5', jdesc:'王乳：花の生産が増える' },
+    { id:'field_rear1',    name:'共鳴の羽音', job:'auto',      mult:1.5, desc:'オートクリックの速さ ×1.5', jdesc:'王乳：オートクリックが強くなる' },
+    /* alpha.196: the three 大-tier fields are renamed for what
+       their 王乳 (royal jelly) investment actually does — the
+       ids (and so every save) are untouched: 蜜の大職人 ->
+       王乳の母 (she makes the jelly), 花の大使者 -> 花嵐の使者
+       (pollination SPEED), 大共鳴の羽音 -> 安らぎの羽音 (she
+       eases the auto channel's decays, ever so slightly) */
+    { id:'field_gather2', name:'王乳の母',   job:'gather',    mult:2, desc:'採蜜の実り ×2', jdesc:'王乳：王乳の生産量が増える' },
+    { id:'field_poll2',    name:'花嵐の使者', job:'pollinate', mult:2, desc:'受粉の実り ×2', jdesc:'王乳：受粉の速度が上がる' },
+    { id:'field_rear2',    name:'安らぎの羽音', job:'auto',      mult:2, desc:'オートクリックの速さ ×2', jdesc:'王乳：オートクリックの減衰が僅かずつ緩む' }
   ];
+  /* alpha.196: the queen's own four fields. They are NOT swarm
+     fields — checkSwarm and beeFieldCount never see them — they
+     open all at once when the queen is born, and carry no field
+     multiplier (mult 1, job null): their whole substance is the
+     王乳 investment effect. */
+  var QUEEN_FIELDS = [
+    { id:'field_lay',  name:'産卵の調べ',   job:null, mult:1, desc:'', jdesc:'王乳：蜂の増殖が速くなる' },
+    { id:'field_guard', name:'蜜の守り',    job:null, mult:1, desc:'', jdesc:'王乳：蜜の加護が底上げされる' },
+    { id:'field_spin', name:'時紡ぎの羽音', job:null, mult:1, desc:'', jdesc:'王乳：蜂タイマーの除数の上限が僅かに緩む' },
+    { id:'field_nest', name:'巣守の羽音',   job:null, mult:1, desc:'', jdesc:'王乳：巣ごとの蜂の容量が増える' }
+  ];
+  var ALL_JELLY_FIELDS = BEE_FIELDS.concat(QUEEN_FIELDS);
+  function jellyFieldDef(id){
+    for(var i = 0; i < ALL_JELLY_FIELDS.length; i++) if(ALL_JELLY_FIELDS[i].id === id) return ALL_JELLY_FIELDS[i];
+    return null;
+  }
+  function jellyFieldOpen(f){
+    if(!f || !state.bee) return false;
+    if(f.job === null) return !!state.bee.queen;
+    return !!(state.bee.fields && state.bee.fields[f.id]);
+  }
+  /* ================= the queen and her 王乳 (alpha.196) ======
+     The queen is born once, when the deepest single run's reach
+     (maxRunLogOf — the yardstick the variety gate used to read)
+     first touches e180; the landmark the variety improvement
+     vacated is hers now. She is permanent: ascension never
+     takes her, her jelly, or the levels poured into the fields.
+     Royal jelly is a byproduct of offering, counted ONLY from
+     her birth: at the birth, jellyBase is stamped with the
+     offered total of that moment, and one jelly is granted per
+     100,000 offered beyond it — no pre-birth offering ever
+     counts, so she is not born sitting on a stockpile. The
+     offering itself is untouched (the jelly rides along for
+     free). Pouring jelly into a field costs 2^L for level L ->
+     L+1 (no level cap, per the house rule) and every effect is
+     a saturating form with a stated ceiling, so depth is a
+     hobby and a record, never a runaway. Every reader below
+     returns the exact identity (x1 / +0) while the queen is
+     unborn or the level is 0 — a forest without her computes
+     bit-identically to before she existed. */
+  var QUEEN_BIRTH_LOG = 180;
+  var JELLY_OFFERED_PER = 100000;
+  var QUEEN_GROW_MULT = 2; /* 仮置き: the queen's own laying rate on beeGrow */
+  function jellyLevel(id){
+    var b = state.bee;
+    if(!b || !b.jellyLv) return 0;
+    var v = Math.floor(Number(b.jellyLv[id]) || 0);
+    return v > 0 ? v : 0;
+  }
+  /* the shared saturating form: 上限への接近 L / (L + K) */
+  function jellySat(id, K){
+    var L = jellyLevel(id);
+    return L > 0 ? L / (L + K) : 0;
+  }
+  function jellyPerUnit(){ return 1 + jellyLevel('field_gather2'); }
+  function jellySync(){
+    var b = state.bee;
+    if(!b || !b.queen) return;
+    var off = b.offered || BN_ZERO, base = b.jellyBase || BN_ZERO;
+    if(bnCmp(off, base) <= 0) return;
+    var units = bnFloor(bnMulNum(bnSub(off, base), 1 / JELLY_OFFERED_PER));
+    if(bnCmp(units, BN_ZERO) <= 0) return;
+    b.jellyBase = bnAdd(base, bnMulNum(units, JELLY_OFFERED_PER));
+    b.jelly = bnAdd(b.jelly || BN_ZERO, bnMulNum(units, jellyPerUnit()));
+  }
+  function checkQueenBirth(){
+    var b = state.bee;
+    if(!b || b.queen) return;
+    if(maxRunLogOf(state.stats) < QUEEN_BIRTH_LOG) return;
+    b.queen = true;
+    /* the counting starts here: everything offered before this
+       moment is the baseline, never jelly */
+    b.jellyBase = b.offered || BN_ZERO;
+    notifyNew('queen', '女王蜂の誕生');
+    toast('<b>女王蜂が誕生したわ</b> 蜂の園に「女王」の頁が開けたの', 'ntSwarm');
+    say('聞いて、{PlayerName}。群れの奥で、女王蜂が生まれたわ。捧げ物の一部が、これからは王乳に変わるの。蜂の園の「女王」の頁で、分野へ注いでちょうだい。', 'swarm');
+    fanfare();
+    if(typeof paneOpen === 'function' && paneOpen('bee') && typeof syncSubtaskbar === 'function') syncSubtaskbar('bee');
+    refresh();
+    saveGame(true);
+  }
+  function jellyCostBN(id){ return bnFromLog10(jellyLevel(id) * Math.log10(2)); }
+  function buyJellyLevel(id){
+    var b = state.bee;
+    if(!b || !b.queen) return;
+    var f = jellyFieldDef(id);
+    if(!f || !jellyFieldOpen(f)) return;
+    var cost = jellyCostBN(id);
+    if(bnCmp(b.jelly || BN_ZERO, cost) < 0) return;
+    b.jelly = bnSub(b.jelly || BN_ZERO, cost);
+    if(!b.jellyLv) b.jellyLv = {};
+    b.jellyLv[id] = jellyLevel(id) + 1;
+    toast('「' + f.name + '」に王乳を注いだわ <b>' + b.jellyLv[id] + ' 段</b>（' + jellyEffectText(f) + '）', 'ntBeeOp');
+    chime();
+    refresh();
+    saveGame(true);
+  }
+  /* --- the ten fields' jelly effects （すべて仮置き） --- */
+  function jellyGatherMult(){ return 1 + 1.0 * jellySat('field_gather1', 8); }   /* 蜂蜜生産：上限 x2 */
+  function jellyBloomMult(){ return 1 + 1.0 * jellySat('field_poll1', 8); }      /* 花生産：上限 x2 */
+  function jellyAutoBoostMult(){ return 1 + 2.0 * jellySat('field_rear1', 8); }  /* オート強化：上限 x3 */
+  function jellyPollSpeedMult(){ return 1 + 1.5 * jellySat('field_poll2', 8); }  /* 受粉速度：上限 x2.5 */
+  function jellyLayMult(){ return 1 + 2.0 * jellySat('field_lay', 8); }         /* 産卵：上限 x3 */
+  function jellyBlessMult(){ return 1 + 0.5 * jellySat('field_guard', 8); }      /* 蜜の守り：上限 x1.5 */
+  function jellyHiveCapMult(){ return 1 + 1.0 * jellySat('field_nest', 8); }    /* 巣容量：上限 x2 */
+  function queenGrowMult(){ return (state.bee && state.bee.queen) ? QUEEN_GROW_MULT : 1; }
+  /* --- 安らぎの羽音 (§4.1): easing the auto channel's decays --
+     The relief parameter is one bundle, r(L) = L / (L + 40) —
+     four-plus times slower than every other field's waist, the
+     numeric shape of 「本当に微かずつ」. It reads ONLY the auto
+     channel's own readers (the beeAutoTap rate online and
+     offline, and beeTimerDivisor's effN): the shared
+     passiveMult('bee') and spKindAutoMult() are never touched,
+     so gathering, pollination and the hive capacity keep the
+     un-eased values, and beeGrow is out of scope entirely (it
+     never read the auto allocation). At r = 0 both readers
+     below delegate to the shared originals, bit-identically. */
+  function jellyCalmR(){
+    var L = jellyLevel('field_rear2');
+    return L > 0 ? L / (L + 40) : 0;
+  }
+  function softCapLogTailRelaxed(x, knee, tail){
+    if(!(x > 0)) return 0;
+    if(x <= knee) return x;
+    return knee + tail * Math.log(1 + (x - knee) / tail);
+  }
+  function beePassiveMultAuto(){
+    var r = jellyCalmR();
+    if(!(r > 0)) return passiveMult('bee');
+    return pow10Sat(softCapLogTailRelaxed(passiveLogRaw('bee'), PASSIVE_LOG_KNEE * (1 + 0.5 * r), PASSIVE_LOG_TAIL * (1 + 0.5 * r)));
+  }
+  function spKindAutoMultCalm(){
+    var r = jellyCalmR();
+    if(!(r > 0)) return spKindAutoMult();
+    var coef = SPK.MULT_COEF * (1 + 0.5 * r);
+    var cap = SPK.PASSIVE_TERM_CAP * (1 + 0.25 * r);
+    var main = spKindMultExAt(spKindPt('tsuru.auto'), coef, SPK.MULT_N);
+    var praw = SPK.PASSIVE_DEPTH * spKindMultExAt(spKindPassivePt('tsuru.auto'), coef, SPK.MULT_N);
+    var pterm = 0;
+    if(praw > 0) pterm = isFinite(praw) ? praw / (1 + praw / cap) : cap;
+    return 1 + main + pterm;
+  }
+  /* the timer divisor's ceiling: base 3, eased by 時紡ぎの羽音
+     (up to 3.5) and 安らぎの羽音 (up to +0.3) — combined, the
+     two never pass 3.8 */
+  function beeTimerCeiling(){
+    return 3 + 0.5 * jellySat('field_spin', 16) + 0.3 * jellyCalmR();
+  }
+  function jellyEffectText(f){
+    var L = jellyLevel(f.id);
+    function m2(v){ return '×' + (Math.round(v * 100) / 100); }
+    switch(f.id){
+      case 'field_gather1': return '蜂蜜の生産 ' + m2(jellyGatherMult());
+      case 'field_poll1': return '花の生産 ' + m2(jellyBloomMult());
+      case 'field_rear1': return 'オートクリック ' + m2(jellyAutoBoostMult());
+      case 'field_gather2': return '王乳の生産 捧げ ' + fmt(JELLY_OFFERED_PER) + ' ごとに +' + jellyPerUnit() + ' 個';
+      case 'field_poll2': return '受粉の速度 ' + m2(jellyPollSpeedMult());
+      case 'field_rear2': return 'オートの減衰緩和 ' + Math.round(jellyCalmR() * 1000) / 10 + '%（膝 ' + Math.round(PASSIVE_LOG_KNEE * (1 + 0.5 * jellyCalmR())) + '／除数の天井 ' + (Math.round(beeTimerCeiling() * 100) / 100) + '）';
+      case 'field_lay': return '蜂の増殖 ' + m2(queenGrowMult() * jellyLayMult()) + '（女王の産卵込み）';
+      case 'field_guard': return '蜜の加護 ' + m2(jellyBlessMult());
+      case 'field_spin': return '除数の天井 ' + (Math.round(beeTimerCeiling() * 100) / 100);
+      case 'field_nest': return '巣ごとの容量 ' + m2(jellyHiveCapMult());
+    }
+    return '';
+  }
   function beeUnlocked(){
     return !!((state.tree && state.tree.be_home) || (state.primal && state.primal.m_bee) || (state.once && state.once.bees));
   }
@@ -89,7 +260,7 @@
      cap, which bounds the bee count it feeds) and display;
      nothing clamps a BN pool against it, so the finite range
      stays bit-identical to alpha.78 by construction. */
-  function beeCap(){ return dblSat((state.bee ? (state.bee.hives || 1) : 1) * 120 * passiveMult('bee')); }
+  function beeCap(){ return dblSat((state.bee ? (state.bee.hives || 1) : 1) * 120 * jellyHiveCapMult() * passiveMult('bee')); }
   /* Flowers decide how many bees the forest can hold: the flower
      capacity grows with the flowers bloomed this run, and the
      effective capacity is the smaller of the hive capacity and the
@@ -119,7 +290,10 @@
        toward is untouched (capacities are not a repeatable tap).
        alpha.147: the 蜂 basic seed's growth share joins the same
        rate (its total-preserving split is in 20-fruit-seeds) */
-    var grow = ((b.bees || 0) * 0.02 + 0.2) * (room / cap) * dt * vine2ChanMult('bee', 'grow') * beeTreeGrowMult() * seedChanMult('bee', 'grow') * spKindGrowMult();
+    /* alpha.196: the queen's own laying (queenGrowMult) and the
+       産卵の調べ jelly investment multiply the same rate — the
+       capacity it eases toward is untouched, as ever */
+    var grow = ((b.bees || 0) * 0.02 + 0.2) * (room / cap) * dt * vine2ChanMult('bee', 'grow') * beeTreeGrowMult() * seedChanMult('bee', 'grow') * spKindGrowMult() * queenGrowMult() * jellyLayMult();
     if(grow > 0) b.bees = Math.min(cap, b.bees + grow);
   }
   /* The job split is specified in weights (state.beeCfg.allocW) —
@@ -212,14 +386,22 @@
     if(!b) return 1;
     var n = beeAllocCounts().auto;
     if(n <= 0) return 1;
-    var effN = n * beeFieldMult('auto') * passiveMult('bee') * spKindAutoMult();
+    /* alpha.196: effN reads the auto channel through the
+       安らぎの羽音-eased local variants (beePassiveMultAuto /
+       spKindAutoMultCalm — at relief 0 they ARE the shared
+       readers), and the saturation ceiling itself is eased by
+       時紡ぎの羽音 and 安らぎの羽音 (beeTimerCeiling, base 3,
+       combined maximum 3.8). With no jelly invested the formula
+       below is the old 1 + 2N/(N+K) with ceiling exactly 3. */
+    var effN = n * beeFieldMult('auto') * beePassiveMultAuto() * spKindAutoMultCalm();
     if(!(effN > 0)) return 1;
     /* alpha.77: past the double ceiling effN is Infinity and
        the ratio below is Infinity / Infinity = NaN, which
        silently killed every bee timer. The divisor's own
-       limit as effN grows is exactly 3 — return it. */
-    if(!isFinite(effN)) return 3;
-    return 1 + 2 * effN / (effN + BEE_TIMER_DISCOUNT_K);
+       limit as effN grows is exactly the ceiling — return it. */
+    var ceil = beeTimerCeiling();
+    if(!isFinite(effN)) return ceil;
+    return 1 + (ceil - 1) * effN / (effN + BEE_TIMER_DISCOUNT_K);
   }
   function beeTimerDurationMs(baseMs){
     return Math.round(baseMs / beeTimerDivisor());
@@ -252,7 +434,10 @@
        finite double, so bnMulNum below keeps working at any
        magnitude. alpha.83: the counters themselves are BNs
        now and take taps through bnAdd (see below). */
-    b.autoAcc = dblAddSat(b.autoAcc, n * 0.1 * beeFieldMult('auto') * passiveMult('bee') * spKindAutoMult() * dt);
+    /* alpha.196: the rate reads the auto channel through the
+       安らぎの羽音-eased local variants and the 共鳴の羽音 jelly
+       boost — at zero investment this is the old rate exactly */
+    b.autoAcc = dblAddSat(b.autoAcc, n * 0.1 * beeFieldMult('auto') * beePassiveMultAuto() * spKindAutoMultCalm() * jellyAutoBoostMult() * dt);
     var taps = Math.floor(b.autoAcc);
     if(taps <= 0) return;
     b.autoAcc -= taps;
@@ -347,7 +532,10 @@
        scale by it, so visits per second rise on both sides.
        The auto-click job is a different seat and is untouched. */
     var beeWorkBoost = (typeof evtSpeedMult === 'function') ? evtSpeedMult('bloombee') : 1;
-    var demG = (a.gather || 0) * dt * beeWorkBoost, demP = (a.pollinate || 0) * dt * beeTreePollMult() * spKindPollSpeedMult() * beeWorkBoost;
+    /* alpha.196: 花嵐の使者's jelly investment multiplies the
+       pollinate demand beside the tree lane and the kind — the
+       gather demand is untouched by it */
+    var demG = (a.gather || 0) * dt * beeWorkBoost, demP = (a.pollinate || 0) * dt * beeTreePollMult() * spKindPollSpeedMult() * jellyPollSpeedMult() * beeWorkBoost;
     var dem = demG + demP;
     if(dem > 0 && bnCmp(b.unpollinated || BN_ZERO, BN_ZERO) > 0){
       /* the demand scale factor, read off the pool's log so the
@@ -385,7 +573,7 @@
          retired with the double ceiling itself. All three are
          read back through log10(1 + x) (beeBoostLog, bloomMult,
          honeyBuffMult) or spent in bounded amounts. */
-      b.honey = bnAdd(b.honey, beeYieldBN(vG, [beeFieldMult('gather'), seedChanMult('bee', 'gather'), passiveMult('bee'), spKindGatherMult(), vine2ChanMult('bee', 'honey')]));
+      b.honey = bnAdd(b.honey, beeYieldBN(vG, [beeFieldMult('gather'), seedChanMult('bee', 'gather'), passiveMult('bee'), spKindGatherMult(), vine2ChanMult('bee', 'honey'), jellyGatherMult()]));
       var gainP = beeYieldBN(vP, [beeFieldMult('pollinate'), seedChanMult('bee', 'poll'), passiveMult('bee'), vine2ChanMult('bee', 'poll')]);
       b.pollinated = bnAdd(b.pollinated, gainP);
       /* every pollinated flower also lands in the lifetime total,
@@ -480,7 +668,10 @@
        duration. alpha.79: offered is a BN now and its log is
        read through bnLog10p1; the dblSat exit stays, since the
        buff multiplier itself is a bounded double by design. */
-    return dblSat(pow10Sat(0.78 * bnLog10p1(off)) * vine2ChanMult('bee', 'hbuff') * seedChanMult('bee', 'bless') * spKindBlessMult());
+    /* alpha.196: 蜜の守り's jelly investment multiplies the
+       same product (its offline half-strength twin below takes
+       the square root, keeping the relation exact) */
+    return dblSat(pow10Sat(0.78 * bnLog10p1(off)) * vine2ChanMult('bee', 'hbuff') * seedChanMult('bee', 'bless') * spKindBlessMult() * jellyBlessMult());
   }
   /* β時間加速 (BetaCheat, β only — never port to production):
      the cheat's speed multiplier as a property of the game's
@@ -553,7 +744,7 @@
        square root, keeping the half-strength relation exact */
     /* alpha.77: saturates like honeyBuffMult (see there).
        alpha.79: the offered log reads through bnLog10p1. */
-    return dblSat(pow10Sat(0.39 * bnLog10p1(off)) * Math.sqrt(vine2ChanMult('bee', 'hbuff')) * Math.sqrt(seedChanMult('bee', 'bless')) * Math.sqrt(spKindBlessMult()));
+    return dblSat(pow10Sat(0.39 * bnLog10p1(off)) * Math.sqrt(vine2ChanMult('bee', 'hbuff')) * Math.sqrt(seedChanMult('bee', 'bless')) * Math.sqrt(spKindBlessMult()) * Math.sqrt(jellyBlessMult()));
   }
   function findHoneyBuff(){
     for(var i = 0; i < activeBuffs.length; i++){ if(activeBuffs[i].honey) return activeBuffs[i]; }
@@ -606,6 +797,11 @@
     if(bnCmp(H, BN_ZERO) <= 0) return;
     b.honey = bnSub(b.honey, H);
     b.offered = bnAdd(b.offered, H);
+    /* alpha.196: the queen turns part of what is offered into
+       王乳 — a pure byproduct (jellySync self-guards on her
+       birth and on the birth-stamped baseline); the offering's
+       own effects below are exactly as before */
+    jellySync();
     var fullOffering = bnCmp(H, bnFromNumber(100)) >= 0;
     var mult = honeyBuffMult();
     collapseHoneyBuffs();
@@ -695,6 +891,108 @@
     });
     var card = $('beeCard');
     if(card) card.addEventListener('click', function(){ clearNewsAt('card:bee'); });
+    /* alpha.196: the queen tab's field list is rebuilt by
+       render, so its invest buttons are wired by delegation,
+       once, here */
+    var ql = $('queenFieldList');
+    if(ql) ql.addEventListener('click', function(ev){
+      var btn = ev.target && ev.target.closest ? ev.target.closest('button[data-jelly]') : null;
+      if(btn) buyJellyLevel(btn.getAttribute('data-jelly'));
+    });
+  }
+  /* alpha.196: the bee pane's subtabs （蜂／女王）, declared in
+     PANEL_SUBTABS (33-panels) and persisted as the settings key
+     beeTab — the birdTab pattern. The queen's button does not
+     exist until her birth, so before it the bar presents one
+     button and the strip stays folded (alpha.171's rule: a
+     switcher with fewer than two choices is furniture). The
+     selection only flips which box is shown; both sides keep
+     rendering underneath, exactly as the bird pane's do. */
+  function beeTabNow(){
+    if(!(state.bee && state.bee.queen)) return 'main';
+    return (state.settings && state.settings.beeTab === 'queen') ? 'queen' : 'main';
+  }
+  var beeQueenBtnShown = null;
+  function applyBeeTab(){
+    var t = beeTabNow();
+    var main = $('beeMainBox'), queen = $('beeQueenBox'), bar = $('beeSubtabs');
+    if(main) main.style.display = (t === 'main') ? '' : 'none';
+    if(queen) queen.style.display = (t === 'queen') ? '' : 'none';
+    if(bar){
+      var qb = bar.querySelector('button[data-beetab="queen"]');
+      var qShown = !!(state.bee && state.bee.queen);
+      if(qb) qb.style.display = qShown ? '' : 'none';
+      bar.querySelectorAll('button[data-beetab]').forEach(function(b){
+        var on = b.getAttribute('data-beetab') === t;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      /* the queen button's appearance at her birth is the one
+         moment the strip's shown-count changes: re-run the
+         panel sync while the pane is open so the strip rises
+         on the spot */
+      if(beeQueenBtnShown !== qShown){
+        beeQueenBtnShown = qShown;
+        if(typeof paneOpen === 'function' && paneOpen('bee') && typeof syncSubtaskbar === 'function') syncSubtaskbar('bee');
+      }
+    }
+    if(t === 'queen' && typeof clearNewsSubtab === 'function') clearNewsSubtab('bee:queen');
+  }
+  (function initBeeSubtabs(){
+    var bar = $('beeSubtabs');
+    if(!bar) return;
+    bar.querySelectorAll('button[data-beetab]').forEach(function(b){
+      b.addEventListener('click', function(){
+        setSetting('beeTab', b.getAttribute('data-beetab') === 'queen' ? 'queen' : 'main');
+        applyBeeTab();
+        saveGame(true);
+      });
+    });
+  })();
+  function renderQueen(){
+    var box = $('beeQueenBox');
+    if(!box) return;
+    var b = state.bee;
+    if(!b || !b.queen) return;
+    jellySync();
+    var st = $('queenStatus');
+    if(st) st.textContent = '女王蜂は群れの奥で、貢がれる産卵の中心として座っているわ。女王の産卵で、蜂の増殖は ' + (Math.round(queenGrowMult() * jellyLayMult() * 100) / 100) + ' 倍の速さよ。';
+    var ji = $('queenJellyInfo');
+    if(ji){
+      var pending = bnSub(b.offered || BN_ZERO, b.jellyBase || BN_ZERO);
+      var toNext = bnSub(bnFromNumber(JELLY_OFFERED_PER), pending);
+      if(bnCmp(toNext, BN_ZERO) < 0) toNext = BN_ZERO;
+      ji.textContent = '王乳 ' + fmt(bnFloor(b.jelly || BN_ZERO)) + ' 個（捧げ ' + fmt(JELLY_OFFERED_PER) + ' ごとに +' + jellyPerUnit() + ' 個・次の王乳まで あと ' + fmt(bnFloor(toNext)) + '）。王乳と注いだ段は、自然転輪でも残るわ。';
+    }
+    var list = $('queenFieldList');
+    if(list){
+      var sig = '';
+      ALL_JELLY_FIELDS.forEach(function(f){
+        sig += f.id + ':' + jellyLevel(f.id) + ':' + (jellyFieldOpen(f) ? 1 : 0) + ';';
+      });
+      sig += '|' + bnLog10(b.jelly || BN_ZERO);
+      if(list.getAttribute('data-sig') !== sig){
+        list.setAttribute('data-sig', sig);
+        var html = '';
+        ALL_JELLY_FIELDS.forEach(function(f){
+          var open = jellyFieldOpen(f);
+          var L = jellyLevel(f.id);
+          var cost = jellyCostBN(f.id);
+          var afford = bnCmp(b.jelly || BN_ZERO, cost) >= 0;
+          html += '<div class="setrow"><div><div class="sname">' + f.name + ' ' + L + ' 段</div>' +
+            '<div class="sdesc">' + (f.job !== null ? '分蜂の分野（' + f.desc + '）。' : '女王の分野。') + f.jdesc + '。今は <b>' + jellyEffectText(f) + '</b>。次は王乳 ' + fmt(cost) + ' 個。</div></div>' +
+            '<div class="seg"><button type="button" data-jelly="' + f.id + '"' + ((open && afford) ? '' : ' disabled') + '>注ぐ</button></div></div>';
+        });
+        list.innerHTML = html;
+      }else{
+        /* the levels are unchanged, so only the buttons'
+           affordability can have moved with the stock */
+        list.querySelectorAll('button[data-jelly]').forEach(function(btn){
+          var f = jellyFieldDef(btn.getAttribute('data-jelly'));
+          btn.disabled = !(f && jellyFieldOpen(f) && bnCmp(b.jelly || BN_ZERO, jellyCostBN(f.id)) >= 0);
+        });
+      }
+    }
   }
   var beeJobBtns = null;
   /* alpha.95: the summary's growing phrase ("・蜂は花に集まって自動で
@@ -726,6 +1024,8 @@
     if(tile) tile.style.display = unl ? '' : 'none';
     if(!unl) return;
     var b = state.bee;
+    applyBeeTab();
+    if(b.queen) renderQueen();
     syncBeeAlloc();
     var a = b.alloc || { gather:0, pollinate:0, auto:0 };
     var wts = beeAllocW();

@@ -193,6 +193,11 @@ if ('serviceWorker' in navigator) {
         <div class="shop" id="beeCard" style="display:none;">
           <h2>蜂の園<button class="helpbtn" type="button" data-help="help-bee" aria-label="受粉のヘルプ">？</button><span class="newtag" id="beeNew" style="display:none;">新規</span></h2>
           <p class="note" data-named>咲いた花をミツバチが訪れると、花は資源になるわ。詳しくはヘルプへ。</p>
+          <div class="subtabs" id="beeSubtabs" aria-label="蜂の園の切り替え">
+            <button type="button" data-beetab="main">蜂</button>
+            <button type="button" data-beetab="queen" style="display:none;">女王<span class="newcnt" id="newsCntBeeQueen"></span></button>
+          </div>
+          <div id="beeMainBox">
           <p class="note" id="beeSummary" style="margin-bottom:6px;"></p>
           <p class="note" id="beeBoostInfo" style="margin-bottom:6px;"></p>
           <p class="note" id="beeLifeInfo" style="margin-bottom:10px;"></p>
@@ -238,6 +243,12 @@ if ('serviceWorker' in navigator) {
           </div>
           <p class="note" id="beeBulkHint" style="margin-bottom:6px;">巣箱のまとめ買いは、蜂が1,000匹を超えたときの実績「千匹の羽音」で解放されるわ。</p>
           <p class="note" id="beeFieldInfo" style="margin-bottom:0;"></p>
+          </div>
+          <div id="beeQueenBox" style="display:none;">
+            <p class="note" id="queenStatus" style="margin-bottom:6px;"></p>
+            <p class="note" id="queenJellyInfo" style="margin-bottom:10px;"></p>
+            <div id="queenFieldList"></div>
+          </div>
         </div>
         <div class="shop" id="soilCard" style="display:none;">
           <h2>土壌<button class="helpbtn" type="button" data-help="help-soil" aria-label="土壌のヘルプ">？</button><span class="newtag" id="soilNew" style="display:none;">新規</span></h2>
@@ -723,7 +734,7 @@ if ('serviceWorker' in navigator) {
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">解放とリセット</button>
               <div class="help-word-body">
-                <p class="note">一度きりの恵み「ミツバチの恵み」（e20の帯）を受けると、花の香りに誘われてミツバチが森へ集まってくるわ。その周回だけの解放よ——園を常駐させる方法も、森のずっと先に用意されているの。巣・蜂・蜂蜜・受粉した花は<b>自然転輪で周回ごとにリセット</b>されるけれど、捧げた蜂蜜の累計と、分蜂で開けた分野、そして<b>生涯の受粉累計</b>は<b>恒常</b>として残るわ。</p>
+                <p class="note">一度きりの恵み「ミツバチの恵み」（e20の帯）を受けると、花の香りに誘われてミツバチが森へ集まってくるわ。その周回だけの解放よ——園を常駐させる方法も、森のずっと先に用意されているの。巣・蜂・蜂蜜・受粉した花は<b>自然転輪で周回ごとにリセット</b>されるけれど、捧げた蜂蜜の累計と、分蜂で開けた分野、そして<b>生涯の受粉累計</b>は<b>恒常</b>として残るわ。女王蜂と王乳、分野へ注いだ段も恒常よ（下の「女王蜂と王乳」を見てちょうだい）。</p>
               </div>
             </div>
             <div class="help-word">
@@ -753,7 +764,16 @@ if ('serviceWorker' in navigator) {
             <div class="help-word">
               <button type="button" class="help-word-head" aria-expanded="false">分蜂</button>
               <div class="help-word-body">
-                <p class="note"><b>分蜂</b>：巣箱が育つと、巣が分かれて新しい<b>分野</b>が開けることがあるわ（採蜜・受粉・オートクリックの専門分化で、その仕事の実りが跳ね上がる）。分野は全部で6つ——全部揃ったら、それ以降は分蜂は起きない、有限の出来事よ。巣箱はしずくで増やせて、蜂の上限（巣1つにつき120匹）も広がるわ。</p>
+                <p class="note"><b>分蜂</b>：巣箱が育つと、巣が分かれて新しい<b>分野</b>が開けることがあるわ（採蜜・受粉・オートクリックの専門分化で、その仕事の実りが跳ね上がる）。分蜂で開ける分野は6つ——全部揃ったら、それ以降は分蜂は起きない、有限の出来事よ。巣箱はしずくで増やせて、蜂の上限（巣1つにつき120匹）も広がるわ。開けた分野は、女王蜂が来てからは<b>王乳を注いで育てる</b>こともできるようになるの（下の「女王蜂と王乳」を見てちょうだい）。</p>
+              </div>
+            </div>
+            <div class="help-word">
+              <button type="button" class="help-word-head" aria-expanded="false">女王蜂と王乳</button>
+              <div class="help-word-body">
+                <p class="note"><b>女王蜂</b>：1つの周回で到達対数（生産の指数）が <b>e180</b> に届くと、群れの奥で女王蜂が誕生するわ。女王は1匹だけ、自然転輪でも失われない恒常の存在で、いるだけで蜂の増殖（産卵）が速くなるの。蜂の園に「女王」の頁が開けるのもこのときよ。</p>
+                <p class="note"><b>王乳</b>：女王への貢ぎ物。女王が生まれた<b>あと</b>に捧げた蜂蜜の累計 <b>100,000</b> ごとに、王乳が1個生まれるわ（女王より前の捧げは数えないの）。捧げること自体の恵み（蜜の加護と常駐の力）は今までどおり全部残って、王乳はその副産物。女王の分野「王乳の母」を育てると、1回に生まれる王乳が増えていくわ。</p>
+                <p class="note"><b>分野への注ぎ込み</b>：分野は全部で<b>10</b>——分蜂の6つに、女王と同時に開く4つ（産卵の調べ・蜜の守り・時紡ぎの羽音・巣守の羽音）が加わるの。各分野に王乳を注ぐと、その分野ならではの効果が育つわ（蜂蜜や花の生産、受粉の速度、蜜の加護の底上げ、タイマーの上限の緩み、巣の容量……）。注ぐコストは段ごとに<b>倍々</b>（1、2、4、8……）で、効きは段を重ねるほど緩やかに上限へ近づく形。分蜂で得た分野の倍率そのものは今までどおり残って、王乳の効果は別枠で重なるの。王乳も注いだ段も、自然転輪では消えないわ。</p>
+                <p class="note"><b>安らぎの羽音</b>の王乳効果は少し特別で、オートクリックに掛かっている減衰（蜂パッシブの効きの痩せ方や、タイマーの割り引きの天井）を、本当に僅かずつ押し戻すものよ。派手さはないけれど、深く注いだ分だけ、飽和した先の伸びが戻ってくるわ。</p>
               </div>
             </div>
             <div class="help-word">

@@ -9,7 +9,7 @@
      swarms / freeHives / swarmLatch / fields) stay plain doubles:
      bounded integers and fractions, classified (b)/(c) in the
      numeric-core survey. */
-  function defaultBee(){ return { started:false, hives:1, bees:0, alloc:{ gather:0, pollinate:0, auto:0 }, autoAcc:0, unpollinated:{ m:0, e:0 }, pollinated:{ m:0, e:0 }, lifePollinated:{ m:0, e:0 }, honey:{ m:0, e:0 }, offered:{ m:0, e:0 }, fields:{}, swarms:0, freeHives:0, swarmLatch:0 }; }
+  function defaultBee(){ return { started:false, hives:1, bees:0, alloc:{ gather:0, pollinate:0, auto:0 }, autoAcc:0, unpollinated:{ m:0, e:0 }, pollinated:{ m:0, e:0 }, lifePollinated:{ m:0, e:0 }, honey:{ m:0, e:0 }, offered:{ m:0, e:0 }, fields:{}, swarms:0, freeHives:0, swarmLatch:0, queen:false, jelly:{ m:0, e:0 }, jellyBase:{ m:0, e:0 }, jellyLv:{} }; }
   /* One-way load conversion for a bee value stock: a plain
      number (every save up to production v3.11.2 / alpha.78)
      converts through toBN at equal value (within bn()'s
@@ -113,6 +113,29 @@
     }
     if(src.alloc && typeof src.alloc === 'object'){
       b.alloc = { gather: Math.max(0, Math.floor(Number(src.alloc.gather) || 0)), pollinate: Math.max(0, Math.floor(Number(src.alloc.pollinate) || 0)), auto: Math.max(0, Math.floor(Number(src.alloc.auto) || 0)) };
+    }
+    /* alpha.196: the queen and her 王乳 (royal jelly) — permanent
+       side like the fields and the offered total. queen is the
+       birth latch (set once when the run reach first touches
+       e180); jelly is the spendable stock and jellyBase the
+       offered total already converted into jelly (the counting
+       starts AT the birth: jellyBase is stamped with the offered
+       total of that moment, so no pre-birth offering ever
+       counts). Both ride the same one-way BN conversion as the
+       other bee stocks. jellyLv holds the per-field investment
+       levels — plain non-negative integers, defensively capped.
+       Saves from before the queen existed sanitize to the
+       defaults above (no queen, no jelly), so nothing about
+       them changes. No migration latch: the defaults ARE the
+       pre-queen state. */
+    b.queen = !!src.queen;
+    b.jelly = beeStockBN(src.jelly);
+    b.jellyBase = beeStockBN(src.jellyBase);
+    if(src.jellyLv && typeof src.jellyLv === 'object'){
+      for(var jk in src.jellyLv){
+        var jv = Math.floor(Number(src.jellyLv[jk]) || 0);
+        if(isFinite(jv) && jv > 0) b.jellyLv[jk] = Math.min(jv, 1000000);
+      }
     }
     return b;
   }
@@ -1962,6 +1985,13 @@
        ('work' = ワーク / 'breed' = 品種改良). Sanitizes to
        'work' on old saves. Display only. */
     { key:'birdTab',        def:'work',   type:'string', values:['work','breed'], fix:'enum' },
+    /* alpha.196: the bee pane's remembered subtab, same mould
+       ('main' = 蜂 / 'queen' = 女王）. The queen button only
+       exists after the queen's birth, and beeTabNow falls back
+       to 'main' while she is unborn, so an old save — or a
+       remembered 'queen' from a forest where she exists —
+       always lands somewhere real. Display only. */
+    { key:'beeTab',         def:'main',   type:'string', values:['main','queen'], fix:'enum' },
     /* alpha.128: the soil pane's remembered subtab, same mould
        ('soil' = 土壌 / 'dig' = 発掘 / 'equip' = 装備).
        Sanitizes to 'soil' on old saves — the section the pane
