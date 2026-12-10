@@ -57,10 +57,14 @@
      wording rules （あけ決定）: numeric GOALS may be spoken
      (gate values and the dew stock/price are story constants
      in e-form, passed in pre-formatted); counts-as-fractions
-     and mechanism explanations are never spoken. The current
-     position {now} is a dynamic player number and arrives
-     through fmt(). 「臨界」 is never used as a place name. */
-  STRINGS.ja['guide.gateHidden'] = 'しずくが {gate} に届いたら、{sys}の枝が芽吹くわ（今 {now}）';
+     and mechanism explanations are never spoken. 「臨界」 is
+     never used as a place name. alpha.192: the gate line no
+     longer speaks the current cumulative dew — the figure
+     sat beside the home tile's held dew and the two read as
+     the same number disagreeing （あけ決定）; the distance
+     is carried by the words alone now. Stage 2a's stock /
+     price figures stay (they decide a purchase). */
+  STRINGS.ja['guide.gateHidden'] = 'しずくが {gate} に届いたら、{sys}の枝が芽吹くわ';
   STRINGS.ja['guide.gateOpen'] = '{sys}の枝は、もう芽吹いているの。恵み「{blessing}」を受ければ開くわ（{price}）';
   /* The first natural ascension is the one goal that may be
      overtaken (by the bees becoming visible). The line only

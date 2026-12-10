@@ -4,9 +4,56 @@
      the card-4 rule (comma-grouped at or below 10^9, 10^N
      above), independent of the notation setting. The old form
      switched to fmt() at 10000, so a multiplier's reading
-     changed with the quantity notation; that leak is closed. */
+     changed with the quantity notation; that leak is closed.
+     fmtMult remains the form for the OTHER screens that call
+     it (shop, bees). alpha.192: the stats table itself no
+     longer uses it — see statMult below. */
   function fmtMult(m){
     return '×' + fmtMultCore(m);
+  }
+  /* alpha.192: inside the stats table — and only there —
+     every value follows the player's notation setting
+     （あけ決定）, multipliers included. The card-4 10^N axis
+     above stays the form on every other screen (fmtMultCore
+     itself is untouched, as are the Wiki graph axes and the
+     other classified exceptions); a table that mixes ×10^N
+     factors with setting-form quantities reads as two
+     languages side by side. The plain range keeps the bare
+     decimal it has always printed — below 10^4, and for
+     every sub-1 factor: plain decimals read the same in
+     every notation (fmt's own small branch prints plain
+     numbers too), and fmt floors its small branch, which a
+     factor like a 0.02 discount must never lose. Past the
+     plain range the value goes through fmt(), the setting's
+     own form — sci reads 5.01e26, ja the 和風 units (with
+     fmt's own fall back to the exponent form past 無量大数）,
+     trion / abc their suffixes (likewise falling back).
+     The exponent-itself row (the 生産指数ブースト's +N.NNN
+     log adds) is exempt by design: there the exponent IS
+     the value on show, so it keeps its bare decimals. */
+  function statMultBN(b){
+    b = toBN(b);
+    if(!b.m) return '0';
+    if(b.e < 4) return fmtMultCore(bnNumCapped(b, 1e9));
+    return fmt(b);
+  }
+  function statMultCore(m){
+    if(typeof m !== 'number' || isNaN(m)) return String(m);
+    if(!isFinite(m)) return m > 0 ? '∞' : '-∞';
+    return statMultBN(bnFromNumber(m));
+  }
+  function statMult(m){
+    return '×' + statMultCore(m);
+  }
+  /* The harvest passives' factor on this screen: the young
+     range keeps fmtPassiveMult's deliberate decimal rule
+     (plain decimals there are notation-neutral); the large
+     branch follows the setting like every other factor in
+     the table instead of taking fmtMultCoreBN's 10^N. */
+  function statPassiveMult(id){
+    var m = passiveMult(id);
+    if(isFinite(m) && m < 1000) return fmtPassiveMult(id);
+    return statMultBN(bnFromLog10(passiveLog(id)));
   }
   function onceOwnedNow(){
     var n = 0;
@@ -75,7 +122,7 @@
   function statLogParts(parts){
     var out = [];
     parts.forEach(function(p){
-      if(p[1] > 1e-9) out.push(p[0] + ' ×' + fmtMultCoreBN(bnFromLog10(p[1])));
+      if(p[1] > 1e-9) out.push(p[0] + ' ×' + statMultBN(bnFromLog10(p[1])));
     });
     return out.length ? '（' + out.join(' ／ ') + '）' : '';
   }
@@ -181,24 +228,24 @@
       }
       var plbEq = state.dig ? digEquipLogSum() : 0;
       var plbRest = plb - (achLogBonus() + plbRep + plbEnv + plbCyc + plbAmp + plbEq);
-      row('生産の対数ブースト', '全生産 ×' + fmtMultCoreBN(bnFromLog10(plb)) + statLogParts([
+      row('生産の対数ブースト', '全生産 ×' + statMultBN(bnFromLog10(plb)) + statLogParts([
         ['実績', achLogBonus()], ['反復ノード', plbRep], ['巡る蔦の環境', plbEnv], ['輪の恵み', plbCyc],
         ['スキル増幅', plbAmp], ['装備', plbEq], ['その他', plbRest]
       ]));
     }
-    row('節目の恵みの倍率', UPGRADES.map(function(u){ return u.name + ' ' + fmtMult(msMult(u.id)); }).join(' ／ '));
+    row('節目の恵みの倍率', UPGRADES.map(function(u){ return u.name + ' ' + statMult(msMult(u.id)); }).join(' ／ '));
     /* ================= 恵みと割引 ================= */
     sec('恵みと割引');
     row('受けた一度きりの恵み（この周回）', onceOwnedNow() + ' / ' + ONCE.length + ' 種');
     row('一度きりの恵み 購入回数（累計）', fmt(state.stats.onceBought || 0) + ' 回');
     row('一度きりの恵み（最大同時・周回）', fmt(state.stats.maxOnceOwned) + ' 種');
-    row('恵みの倍率（タップ／自動／花）', fmtMult(onceMult('click')) + ' ／ ' + fmtMult(onceMult('auto')) + ' ／ ' + fmtMult(onceMult('flower')));
+    row('恵みの倍率（タップ／自動／花）', statMult(onceMult('click')) + ' ／ ' + statMult(onceMult('auto')) + ' ／ ' + statMult(onceMult('flower')));
     /* alpha.182: the discount factors print through fmtMult —
        the raw product (0.5 x 0.2 x 0.2) stringified to
        0.020000000000000004 before. Display only; the factors
        themselves are untouched. */
-    row('ツリー割引（通常強化の価格）', upgPriceMult() >= 1 ? 'なし' : fmtMult(upgPriceMult()) + '（' + Math.round((1 - upgPriceMult()) * 100) + '%引き）');
-    row('ツリー割引（恵みの価格）', oncePriceMult() >= 1 ? 'なし' : fmtMult(oncePriceMult()) + '（' + Math.round((1 - oncePriceMult()) * 100) + '%引き）');
+    row('ツリー割引（通常強化の価格）', upgPriceMult() >= 1 ? 'なし' : statMult(upgPriceMult()) + '（' + Math.round((1 - upgPriceMult()) * 100) + '%引き）');
+    row('ツリー割引（恵みの価格）', oncePriceMult() >= 1 ? 'なし' : statMult(oncePriceMult()) + '（' + Math.round((1 - oncePriceMult()) * 100) + '%引き）');
     /* ================= 実績と到達 ================= */
     sec('実績と到達');
     row('実績達成数', achCount() + ' / ' + ACHS.length);
@@ -208,7 +255,15 @@
        row was the last hardcoded 1億 left). */
     row('自然転輪必要量', 'この周回で' + fmt(ascRequirement()) + 'しずく生産（毎回固定・割引なし）');
     row('上限突破（到達実績の報酬）', capBreakTier() >= 3 ? '参まで獲得済み（上限は第3段・全生産 ×125）' : capBreakTier() >= 2 ? '弐まで獲得済み（上限は第2段・全生産 ×25／参は e125 到達実績の報酬）' : capBreakTier() >= 1 ? '獲得済み（上限は第1段・全生産 ×5／弐は e50 到達実績の報酬）' : '未獲得（e17 到達実績の報酬で解放）');
-    row('この周回の最高到達（生産の指数）', 'e' + expStr(Math.floor(maxRunLogOf(state.stats))) + (capRevealed() ? '（旧き天井は e308）' : ''));
+    /* alpha.192: the reach prints as the quantity it is, in
+       the setting's form (the hand-built 'e' + expStr was the
+       table's last fixed-notation value). The floor-of-log
+       convention the reach displays have always used is kept
+       — the amount is 10^floor(log). The parenthetical e308
+       stays as written: the old ceiling is a story constant
+       of the world (like the help text's e250), not a
+       measured value. */
+    row('この周回の最高到達（生産の指数）', fmt(bnFromLog10(Math.floor(maxRunLogOf(state.stats)))) + (capRevealed() ? '（旧き天井は e308）' : ''));
     /* Ceiling-related records join the table only after the first
        forced ascension has actually happened. */
     if(capRevealed()){
@@ -229,7 +284,7 @@
       row('ミツバチ（巣・蜂の数）', (state.bee.hives || 1) + ' 巣／' + fmt(Math.floor(state.bee.bees || 0)) + ' 匹（受け入れ容量 ' + fmt(beeEffCap()) + ' 匹）');
       row('仕事の配分（重み）', '採蜜 重み' + (bw2.gather || 0) + '（実効 ' + beeShareText(bs2.gather || 0) + '%・' + fmt(ba.gather || 0) + ' 匹）・受粉 重み' + (bw2.pollinate || 0) + '（実効 ' + beeShareText(bs2.pollinate || 0) + '%・' + fmt(ba.pollinate || 0) + ' 匹）・オートクリック 重み' + (bw2.auto || 0) + '（実効 ' + beeShareText(bs2.auto || 0) + '%・' + fmt(ba.auto || 0) + ' 匹）');
       row('受粉した花', fmt(bnFloor(state.bee.pollinated || BN_ZERO)) + ' 輪（未受粉 ' + fmt(bnFloor(state.bee.unpollinated || BN_ZERO)) + ' 輪）');
-      row('蜂蜜／捧げた累計', fmt(bnFloor(state.bee.honey || BN_ZERO)) + ' 個／' + fmt(bnFloor(state.bee.offered || BN_ZERO)) + ' 個（常駐ブースト 全生産 ×' + fmtMultCoreBN(bnFromLog10(oLog2)) + '）');
+      row('蜂蜜／捧げた累計', fmt(bnFloor(state.bee.honey || BN_ZERO)) + ' 個／' + fmt(bnFloor(state.bee.offered || BN_ZERO)) + ' 個（常駐ブースト 全生産 ×' + statMultBN(bnFromLog10(oLog2)) + '）');
       row('分蜂・分野', fmt(state.bee.swarms || 0) + ' 回／分野 ' + beeFieldCount() + ' / ' + BEE_FIELDS.length);
       /* alpha.189: the bee layer's total joins the table (the bee
          pane has it; the stats bee block listed only its parts).
@@ -248,7 +303,7 @@
         var beeV2 = vine2LayerLog('bee');
         var beePas = passiveLog('bee');
         var beeRest = beeTot - (beePol + oLog2 + beePas + beeEq + beeV2);
-        row('蜂の力（層の合計）', '全生産 ×' + fmtMultCoreBN(bnFromLog10(beeTot)) + statLogParts([
+        row('蜂の力（層の合計）', '全生産 ×' + statMultBN(bnFromLog10(beeTot)) + statLogParts([
           ['受粉の蓄え', beePol], ['捧げ物の常駐', oLog2], ['収穫パッシブ', beePas], ['装備', beeEq], ['巡る蔦', beeV2], ['その他', beeRest]
         ]));
       }
@@ -269,7 +324,7 @@
         var sAccel = soilAccelMult();
         var hCorr = humusCorrection();
         var hHtml = hCorr > 10;
-        row('土壌の深さ', soilLevel() + ' 段（ピーク ' + soilPeak() + ' 段・時間の経過でのみ育つ・全生産 ×' + fmtMultCoreBN(bnFromLog10(soilBoostLog())) + '／収穫の種ボーナス +' + soilSeedBonus() + '）' + (sAccel > 1 ? '・加速 ×' + (sAccel >= 100 ? Math.round(sAccel) : sAccel.toFixed(2)) : '') + ((state.tree && state.tree.so_home) ? '・常駐化済み' : '') + '・腐葉土の補正 ' + (hHtml ? statCapSpan(hCorr.toFixed(2) + '（上限 12.5）') : hCorr.toFixed(2)) + '（転輪でも残る）', hHtml);
+        row('土壌の深さ', soilLevel() + ' 段（ピーク ' + soilPeak() + ' 段・時間の経過でのみ育つ・全生産 ×' + statMultBN(bnFromLog10(soilBoostLog())) + '／収穫の種ボーナス +' + soilSeedBonus() + '）' + (sAccel > 1 ? '・加速 ×' + (sAccel >= 100 ? Math.round(sAccel) : sAccel.toFixed(2)) : '') + ((state.tree && state.tree.so_home) ? '・常駐化済み' : '') + '・腐葉土の補正 ' + (hHtml ? statCapSpan(hCorr.toFixed(2) + '（上限 12.5）') : hCorr.toFixed(2)) + '（転輪でも残る）', hHtml);
         /* alpha.189: the humus conversion efficiency — the
            multiplier on every scrap becoming humus — was visible
            nowhere (only its result, the per-second rate). */
@@ -281,8 +336,8 @@
           var hyOnce = onceAggregates().humusYield;
           if(hyEq > 0) hyParts.push('装備の腐葉効率 +' + statNum2(hyEq * 100) + '%');
           if(hySp > 0) hyParts.push('特化 +' + statNum2(hySp * 100) + '%');
-          if(hyOnce > 0 && hyOnce !== 1) hyParts.push('恵み ×' + fmtMultCore(hyOnce));
-          row('腐葉土の変換効率', '×' + fmtMultCore(hym) + (hyParts.length ? '（' + hyParts.join(' ／ ') + '）' : '') + '（腐葉土への変換量にかかる）');
+          if(hyOnce > 0 && hyOnce !== 1) hyParts.push('恵み ×' + statMultCore(hyOnce));
+          row('腐葉土の変換効率', '×' + statMultCore(hym) + (hyParts.length ? '（' + hyParts.join(' ／ ') + '）' : '') + '（腐葉土への変換量にかかる）');
         }
       }
       /* alpha.189: the equipment totals — until now the combined
@@ -312,9 +367,9 @@
           if(!(pt > 0)) return;
           var raw = passiveLogRaw(pk[0]);
           var capped = raw > 150;
-          var multTxt = (pk[0] === 'soil' ? '時間側 ' : '') + '×' + fmtPassiveMult(pk[0]);
+          var multTxt = (pk[0] === 'soil' ? '時間側 ' : '') + '×' + statPassiveMult(pk[0]);
           if(capped){
-            pasvChunks.push(pk[1] + ' ' + fmtPt(pt) + 'pt・' + statCapSpan(multTxt + '（本来 ×' + fmtMultCoreBN(bnFromLog10(raw)) + '）'));
+            pasvChunks.push(pk[1] + ' ' + fmtPt(pt) + 'pt・' + statCapSpan(multTxt + '（本来 ×' + statMultBN(bnFromLog10(raw)) + '）'));
             pasvHtml = true;
           } else {
             pasvChunks.push(pk[1] + ' ' + fmtPt(pt) + 'pt・' + multTxt);
@@ -330,9 +385,9 @@
       sec('鳥');
       var bgLog = bnCmp(state.bird.song || BN_ZERO, BN_ZERO) > 0 ? BIRD_SONG_LOG * bnLog10p1(state.bird.song || BN_ZERO) * (state.tree.bd_song ? 1.5 : 1) : 0;
       row('鳥たち（群れ・遠方の株）', fmt(Math.floor(state.bird.birds || 0)) + ' 羽（受け入れ ' + fmt(birdCap()) + ' 羽）／遠方の株 ' + activeGroves(Date.now()) + ' / ' + groveCap());
-      row('さえずりの蓄積', fmt(bnFloor(state.bird.song || BN_ZERO)) + '（全生産 ×' + fmtMultCoreBN(bnFromLog10(bgLog)) + '）');
+      row('さえずりの蓄積', fmt(bnFloor(state.bird.song || BN_ZERO)) + '（全生産 ×' + statMultBN(bnFromLog10(bgLog)) + '）');
       var carLog = bnCmp(state.bird.carried || BN_ZERO, BN_ZERO) > 0 ? BIRD_CARRIED_LOG * bnLog10p1(state.bird.carried || BN_ZERO) : 0;
-      row('生涯で運んだ種', fmt(bnFloor(state.bird.carried || BN_ZERO)) + ' 個（常駐ブースト 全生産 ×' + fmtMultCoreBN(bnFromLog10(carLog)) + '）');
+      row('生涯で運んだ種', fmt(bnFloor(state.bird.carried || BN_ZERO)) + ' 個（常駐ブースト 全生産 ×' + statMultBN(bnFromLog10(carLog)) + '）');
       /* alpha.189: the bird layer's total, with every source
          named — the same repair as the bee layer's row. */
       var birdTot = birdBoostLog();
@@ -341,7 +396,7 @@
         var birdV2 = vine2LayerLog('bird');
         var birdPas = passiveLog('bird');
         var birdRest = birdTot - (bgLog + carLog + birdPas + birdEq + birdV2);
-        row('鳥の力（層の合計）', '全生産 ×' + fmtMultCoreBN(bnFromLog10(birdTot)) + statLogParts([
+        row('鳥の力（層の合計）', '全生産 ×' + statMultBN(bnFromLog10(birdTot)) + statLogParts([
           ['さえずり', bgLog], ['運んだ種の常駐', carLog], ['収穫パッシブ', birdPas], ['装備', birdEq], ['巡る蔦', birdV2], ['その他', birdRest]
         ]));
       }
@@ -361,8 +416,8 @@
       var v2TotTxt = bnCmp(v2TotBN, bnFromNumber(1e15)) <= 0 ? String(Math.floor(bnNumCapped(v2TotBN, 1e15) * 10) / 10) : fmt(v2TotBN);
       var v2StrTxt = bnCmp(v2StrBN, bnFromNumber(1e15)) <= 0 ? String(bnFloorNumCapped(v2StrBN, 1e15)) : fmt(v2StrBN);
       var v2GrTxt = bnCmp(v2GrBN, bnFromNumber(1e15)) <= 0 ? String(bnFloorNumCapped(bnMulNum(v2GrBN, 10), 1e15) / 10) : fmt(v2GrBN);
-      row('蔦の巡り（この周回）', fmt(bnFloor(state.vine.web || BN_ZERO)) + '（全生産 ×' + fmtMultCoreBN(bnFromLog10(vwLog)) + '）');
-      row('生涯で巡らせた蔦', fmt(bnFloor(state.vine.woven || BN_ZERO)) + '（常駐ブースト 全生産 ×' + fmtMultCoreBN(bnFromLog10(bnCmp(state.vine.woven || BN_ZERO, BN_ZERO) > 0 ? VINE_WOVEN_LOG * bnLog10p1(state.vine.woven || BN_ZERO) : 0)) + '）');
+      row('蔦の巡り（この周回）', fmt(bnFloor(state.vine.web || BN_ZERO)) + '（全生産 ×' + statMultBN(bnFromLog10(vwLog)) + '）');
+      row('生涯で巡らせた蔦', fmt(bnFloor(state.vine.woven || BN_ZERO)) + '（常駐ブースト 全生産 ×' + statMultBN(bnFromLog10(bnCmp(state.vine.woven || BN_ZERO, BN_ZERO) > 0 ? VINE_WOVEN_LOG * bnLog10p1(state.vine.woven || BN_ZERO) : 0)) + '）');
       row('蔦の総延長（新システム）', v2TotTxt + ' m（本数 ' + v2StrTxt + ' 本／成長 ' + v2GrTxt + ' m・兆しの力 ' + (vine2().eventPower || 0) + '）');
       /* alpha.189: the vine2 layered accumulation — the repeatable
          quests' per-layer log adds, folded unnamed into each
@@ -425,9 +480,9 @@
         var rmCore = rmSeedF > 0 ? rmEff / rmSeedF : 1;
         var rmRawCore = 1 + rmX;
         if(rmRawCore > 0 && (1 - rmCore / rmRawCore) >= 0.1){
-          row('繰り返しクエストの報酬倍率', fmtMult(rmEff) + '（' + statCapSpan('本来 ' + fmtMult(rmRawCore * rmSeedF)) + '・蓄積 ' + statNum2(rmX) + '）', true);
+          row('繰り返しクエストの報酬倍率', statMult(rmEff) + '（' + statCapSpan('本来 ' + statMult(rmRawCore * rmSeedF)) + '・蓄積 ' + statNum2(rmX) + '）', true);
         } else {
-          row('繰り返しクエストの報酬倍率', fmtMult(rmEff) + '（蓄積 ' + statNum2(rmX) + '）');
+          row('繰り返しクエストの報酬倍率', statMult(rmEff) + '（蓄積 ' + statNum2(rmX) + '）');
         }
       }
     }
@@ -625,7 +680,7 @@
         var def = guideOnceDef(sys.once);
         return t('guide.gateOpen', { sys: sys.label, blessing: def ? def.name : '', price: guideELog(def ? def.costLog : 0) });
       }
-      return t('guide.gateHidden', { gate: guideELog(guideGateLog(sys)), sys: sys.label, now: fmt(state.stats.totalDew) });
+      return t('guide.gateHidden', { gate: guideELog(guideGateLog(sys)), sys: sys.label });
     }
     return null;
   }
