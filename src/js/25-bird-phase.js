@@ -38,7 +38,7 @@
     VARIETY_SUB_PER: 0.25,         /* 副接続：収穫パッシブ獲得量 ×(1 ＋ 0.25 × ln(1＋BL)) */
     DIRECT_COST_BASE: 10,          /* 直接改良コスト L→L+1： (10＋6L) 個 */
     DIRECT_COST_PER_LEVEL: 6,
-    VARIETY_UNLOCK_LOG: 180,       /* 品種改良の解放：到達対数（生涯最大の最終対数）180 */
+    VARIETY_UNLOCK_LOG: 180,       /* 品種改良の解放の代替路：到達対数（生涯最大の最終対数）180（alpha.197〜、主門は鳥フェーズ解放） */
     /* --- 特化型 --- */
     SP_BONUS_ROOT_PER: 0.05,       /* 特化 bonus のルーツ連動： ×(1 ＋ 0.05 × ln(1＋BL_ルーツ)) */
     SP_ALL_A_PER: 0.0018,          /* 全増加特化の指数： A ＝ 0.0018 × ln(1＋BL_全増加)、Δe ＝ A × n/(n＋2) */
@@ -105,9 +105,19 @@
     var factor = GARDEN_FRUIT_ROLL_MIN + Math.random() * (GARDEN_FRUIT_ROLL_MAX - GARDEN_FRUIT_ROLL_MIN);
     return { id: id, gain: base * factor, factor: factor };
   }
-  /* Variety improvement unlocks at lifetime max run log 180. */
+  /* alpha.197: variety improvement unlocks WITH the bird
+     phase — it is the phase's own growth curve, so its gate
+     moves home to birdUnlocked(). The old lifetime reach
+     (VARIETY_UNLOCK_LOG) stays as an alternative route, so a
+     player who climbs to that reach without opening the
+     birds keeps the access the old gate gave. The unlock is
+     a computed judgement, never a stored flag: bird-open
+     saves light it the moment they load, and nothing about
+     production reads this gate (levels and their effects
+     were always live below it — the gate only ever held
+     direct improvement and its UI). */
   function varietyUnlocked(){
-    return maxRunLogOf(state.stats) >= BPHASE.VARIETY_UNLOCK_LOG;
+    return birdUnlocked() || maxRunLogOf(state.stats) >= BPHASE.VARIETY_UNLOCK_LOG;
   }
   /* Feed improvement progress into a type. `counted` marks the
      sources the 改良 achievements measure (direct improvement
@@ -1298,7 +1308,7 @@
          ignored it — the same fix as coreForecastHTML's reach).
          The meaning is unchanged: 10^floor(maxRunLog), and
          maxRunLogOf floors at 0, so the lowest reading is tier 0. */
-      lock.textContent = '品種改良はまだ眠っているわ。到達対数（生涯最大の最終対数）が ' + BPHASE.VARIETY_UNLOCK_LOG + ' に届くと解放されるの（今は ' + fmt(bnFromLog10(Math.floor(maxRunLogOf(state.stats)))) + '）。鳥たちの仕事（増殖と特化型の作成）は、先に始めていて大丈夫よ。';
+      lock.textContent = '品種改良はまだ眠っているわ。鳥たちの恵みを受けるか、到達対数（生涯最大の最終対数）が ' + BPHASE.VARIETY_UNLOCK_LOG + ' に届くと解放されるの（今は ' + fmt(bnFromLog10(Math.floor(maxRunLogOf(state.stats)))) + '）。鳥たちの仕事（増殖と特化型の作成）は、先に始めていて大丈夫よ。';
       box.appendChild(lock);
       return;
     }
