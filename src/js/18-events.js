@@ -167,7 +167,10 @@
        the vine phase is unlocked (its original range). The
        eventPower STEPS (x0.75 / x0.6) are gone with the vine
        timer: nothing but this gear and the root-tree stack
-       (evIntervalMult) shortens the merged interval now. */
+       (evIntervalMult) shortens the merged interval now.
+       alpha.205: digEvtMult itself is now the summed-then-
+       saturated aggregate (see 29-dig.js); this call site is
+       unchanged. */
     if(typeof vineUnlocked === 'function' && vineUnlocked() && typeof digEvtMult === 'function')
       intervalSec *= digEvtMult();
     nextEventAt = now + intervalSec * 1000;

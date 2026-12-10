@@ -141,8 +141,14 @@
   var DIG_MAT_NAMES = { amber:'琥珀', fossil:'化石' };
   /* The 10 properties: value coefficient per level. Every value
      is coef x level — plog/beelog/birdlog/vinelog are log10
-     adds, pmult/growth/quest/evtfreq are (1 + v) style
-     factors, offcap is seconds. soillog WAS a log10 add into
+     adds, pmult/growth/quest are (1 + v) style
+     factors, offcap is seconds. evtfreq's value WAS a (1 + v)
+     factor compounded per property; alpha.205 re-points it:
+     the value is now a plain contribution, summed over every
+     equipped item and passed through ONE saturating curve
+     (digEvtMult below) — the property id, coefficient and
+     every existing item are unchanged, so no item migrates.
+     soillog WAS a log10 add into
      the soil aggregate; alpha.133 (the humus flight) re-points
      it at the humus yield dial instead: its summed value feeds
      humusYieldMult in 23-soil.js (+HUMUS_SOILLOG_YIELD_PER as a
@@ -167,7 +173,7 @@
       case 'growth': return '蔦の成長 ×' + (1 + v).toFixed(2);
       case 'quest': return 'クエスト速度 ×' + (1 + v).toFixed(2);
       case 'offcap': return 'オフライン上限 +' + Math.round(v) + '秒';
-      case 'evtfreq': return 'イベント頻度 ×' + (1 + v).toFixed(2) + '（間隔が短くなる）';
+      case 'evtfreq': return 'イベント頻度 寄与 +' + digFmtNum(v) + '（全装備で合算）';
     }
     return propId;
   }
@@ -335,7 +341,9 @@
      equipment row and the equipment pane's own totals line so
      the two screens can never disagree. Read-only: the parts
      are the existing aggregates (digPropLogSum / digFactorMult /
-     digOffcapSec) formatted, nothing is recomputed differently. */
+     digOffcapSec — and, since alpha.205, digEvtMult for the
+     event-frequency chunk) formatted, nothing is recomputed
+     differently. */
   function digEquipTotalsParts(){
     var parts = [];
     if(!state.dig) return parts;
@@ -348,13 +356,29 @@
     v = digPropLogSum('vinelog'); if(v > 0) parts.push('蔦対数 +' + digFmtNum(v));
     m = digFactorMult('growth');  if(m > 1) parts.push('成長 ×' + fmtMultCore(m));
     m = digFactorMult('quest');   if(m > 1) parts.push('クエ速 ×' + fmtMultCore(m));
-    m = digFactorMult('evtfreq'); if(m > 1) parts.push('イベ頻 ×' + fmtMultCore(m));
+    m = digEvtMult();             if(m < 1) parts.push('イベ頻 ×' + fmtMultCore(1 / m));
     v = digOffcapSec();           if(v > 0) parts.push('オフ上限 +' + (v >= 3600 ? fmtTime(v) : Math.round(v) + '秒'));
     return parts;
   }
   function digGrowthMult(){ return digFactorMult('growth', false); }
   function digQuestMult(){ return digFactorMult('quest', false); }
-  function digEvtMult(){ return digFactorMult('evtfreq', true); }
+  /* alpha.205: the evtfreq aggregate is NO LONGER a per-prop
+     compound (digFactorMult's form stays for pmult / growth /
+     quest only). あけ's call: every equipped evtfreq value is
+     SUMMED first (digPropLogSum — duplicates count in full),
+     then passed through ONE saturating curve: the event
+     interval multiplier is 1 - DIG_EVT_SAT * S / (S + K). The
+     shortening approaches DIG_EVT_SAT (25%) asymptotically and
+     can never compound towards zero, however deep the dig
+     levels grow; there is deliberately no clamp — the curve
+     itself is the ceiling. Identity at S = 0. Both constants
+     are placeholders. */
+  var DIG_EVT_SAT = 0.25, DIG_EVT_K = 2;
+  function digEvtMult(){
+    var s = digPropLogSum('evtfreq');
+    if(!(s > 0)) return 1;
+    return 1 - DIG_EVT_SAT * s / (s + DIG_EVT_K);
+  }
   function digProdSig(){
     if(!state.dig) return '';
     return digEquippedItems().map(function(it){ return it.uid + ':' + it.level + ':' + it.props.join('.'); }).join(',');
@@ -1173,8 +1197,10 @@
         return DIG_PROP_SHORT[propId] + ' +' + digFmtNum(v * HUMUS_SOILLOG_YIELD_PER * 100) + '%';
       case 'plog': case 'beelog': case 'birdlog': case 'vinelog':
         return DIG_PROP_SHORT[propId] + ' +' + digFmtNum(v);
-      case 'pmult': case 'growth': case 'quest': case 'evtfreq':
+      case 'pmult': case 'growth': case 'quest':
         return DIG_PROP_SHORT[propId] + ' ×' + (1 + v).toFixed(2);
+      case 'evtfreq':
+        return DIG_PROP_SHORT[propId] + ' +' + digFmtNum(v);
       case 'offcap': return DIG_PROP_SHORT[propId] + ' +' + Math.round(v) + '秒';
     }
     return propId;
@@ -1829,11 +1855,17 @@
     propLogSum: digPropLogSum,
     offcapSec: digOffcapSec,
     /* alpha.189: the factor-form aggregate (growth / quest /
-       evtfreq / pmult totals over equipped items), published
+       pmult totals over equipped items), published
        read-only for the stats table's equipment totals row.
        The function itself is unchanged; consumers keep reading
-       the same values they always did. */
+       the same values they always did. (alpha.205: evtfreq no
+       longer rides this form — see evtMult below.) */
     factorMult: digFactorMult,
+    /* alpha.205: the saturated evtfreq aggregate — the event
+       interval multiplier itself (1 = no shortening) and the
+       raw summed contribution behind it, for the harness. */
+    evtMult: digEvtMult,
+    evtFreqSum: function(){ return digPropLogSum('evtfreq'); },
     /* alpha.189: the equipment totals chunks, for the harness
        (the stats table and the pane line render the same call) */
     equipTotals: digEquipTotalsParts,
