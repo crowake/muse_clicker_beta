@@ -215,9 +215,13 @@
      bonus = the per-plant ADDITIVE bonus: an element's factor is
      1 + bonus x (plants of that type), so the first plant of a
      type multiplies its element by (1 + bonus) — the table's
-     初期倍率. 'all' is the exception: its per-plant bonus is
-     plantMult() - 1, so the tree's 株ブースト nodes keep raising
-     it exactly as they raised the old single-kind plant boost.
+     初期倍率. 'all' is the exception in FORM: its per-plant
+     bonus is plantMult() - 1 (plus the variety add), so the
+     tree's 株ブースト nodes raise it directly. Since alpha.190
+     the other types receive the same 株ブースト as a multiplier
+     on their bonus inside seedMult, so the nodes lift every
+     kind — 'all' through its bonus term, the rest through the
+     multiplier.
      Each type also owns the fruit that grows on a plot planted
      with it: a unique look per type, drawn with the same SVG
      fruit kit as the decorative kinds below. */
@@ -315,7 +319,9 @@
     return 1;
   }
   /* The additive stacking rule: factor = 1 + bonus x G x count.
-     For 'all', the bonus is the tree-raised plantMult() - 1.
+     For 'all', the bonus is the tree-raised plantMult() - 1;
+     for every other type the bonus itself is multiplied by
+     plantMult() (alpha.190 — 株ブースト now covers all kinds).
      Applying G here covers all eight types at once, because every
      channel reads its seed factor through seedMult — tap / auto /
      flower totals, honey gathering, bird work, the vine's own
@@ -333,10 +339,15 @@
       return 1 + ((plantMult() - 1) + varietyBonusAdd('all')) * G * c;
     }
     var m = 1;
+    var pm = plantMult();
     /* 基本株：実効 bonus ＝ bonus_base ＋ 0.7 × ln(1＋品種レベル)。
        旧 varietyMult の末尾乗算は二重適用になるため廃止し、
-       この加算方式に一本化した（鳥フェーズ本実装）。 */
-    if(c > 0) m = 1 + effBonusOf(id) * G * c;
+       この加算方式に一本化した（鳥フェーズ本実装）。
+       alpha.190: 株ブースト（plantMult）を全種類へ広げた。
+       以前は 'all' の (plantMult() - 1) 項だけが恩恵を受ける
+       形だったが、基本株・特化株とも bonus に plantMult を
+       掛ける（'all' の式は従来のまま）。 */
+    if(c > 0) m = 1 + effBonusOf(id) * pm * G * c;
     /* 特化株：基本型とは別の専用株数で数え、特化 bonus を同じ
        加算の枠に足す。適用先は、この seedMult をどのチャネルが
        読むかで決まる。読み手の範囲は alpha.147 で再設計された
@@ -344,7 +355,7 @@
        は骨格時点の都合で単一の小チャネルに全量が集中していたが、
        いまはカテゴリの全チャネルへ総量保存の按分で広がっている。 */
     var sc = spSeedCountOf(id, now);
-    if(sc > 0) m += spBonusOf(id) * G * sc;
+    if(sc > 0) m += spBonusOf(id) * pm * G * sc;
     return m;
   }
   /* ---- alpha.147: basic-seed widening (wide and shallow) -----

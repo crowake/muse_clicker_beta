@@ -1340,8 +1340,8 @@
           effTxt = '実効ボーナス +' + ((plantMult() - 1) + varietyBonusAdd('all')).toFixed(2) + '／株（株ブースト分 +' + (plantMult() - 1).toFixed(2) + ' ＋ 改良 +' + varietyBonusAdd('all').toFixed(2) + '）' +
             '・特化株は指数の源泉（Δe 植株分 +' + spDeltaEPlants().toFixed(4) + '）';
         }else{
-          effTxt = '実効ボーナス +' + effBonusOf(def.id).toFixed(2) + '／株（基本 +' + def.bonus.toFixed(2) + ' ＋ 改良 +' + varietyBonusAdd(def.id).toFixed(2) + '）' +
-            (spSeedCountOf(def.id, breedNow) > 0 ? '・特化株 ' + spSeedCountOf(def.id, breedNow) + ' 株（特化ボーナス +' + spBonusOf(def.id).toFixed(2) + '／株）' : '');
+          effTxt = '実効ボーナス +' + (effBonusOf(def.id) * plantMult()).toFixed(2) + '／株（基本 +' + def.bonus.toFixed(2) + ' ＋ 改良 +' + varietyBonusAdd(def.id).toFixed(2) + '、株ブースト ×' + (Math.round(plantMult() * 100) / 100) + ' 込み）' +
+            (spSeedCountOf(def.id, breedNow) > 0 ? '・特化株 ' + spSeedCountOf(def.id, breedNow) + ' 株（特化ボーナス +' + (spBonusOf(def.id) * plantMult()).toFixed(2) + '／株）' : '');
         }
         /* alpha.130: the three numbers a player needs to price
            an improvement, in one breath — progress still to go

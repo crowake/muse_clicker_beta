@@ -888,7 +888,11 @@
           var perPct = Math.round((pmNow - 1) * G * 1000) / 10;
           ds.textContent = '全生産が 1株ごとに +' + perPct + '%（株ブースト×' + (Math.round(pmNow * 100) / 100) + '・果樹園倍率×' + (Math.round(G * 100) / 100) + '）';
         }else{
-          ds.textContent = def.desc + (G > 1 ? '（果樹園倍率 ×' + G + ' がボーナスにかかっているわ）' : '');
+          /* alpha.190: 株ブーストは全種類のボーナスに掛かる。
+             基本値の説明（def.desc）に現在の倍率を注記する
+             （従来は果樹園倍率 G の注記のみだった）。 */
+          var pmB = plantMult();
+          ds.textContent = def.desc + '（株ブースト ×' + (Math.round(pmB * 100) / 100) + (G > 1 ? '・果樹園倍率 ×' + G : '') + ' がボーナスにかかっているわ）';
         }
         body.appendChild(ds);
       }
@@ -947,12 +951,12 @@
       var nm = document.createElement('div'); nm.className = 'sname';
       nm.textContent = spKindSeedName(kd.key);
       var cnt = document.createElement('span'); cnt.className = 'scount';
-      cnt.textContent = '× ' + n + '・特化ボーナス +' + spBonusOf(kd.type).toFixed(2) + '／株';
+      cnt.textContent = '× ' + n + '・特化ボーナス +' + (spBonusOf(kd.type) * plantMult()).toFixed(2) + '／株';
       nm.appendChild(cnt);
       body.appendChild(gardenDetailHead(nm, 'stocksp:' + kd.key, spKindSeedName(kd.key)));
       if(gardenDetailIsOpen('stocksp:' + kd.key)){
         var ds = document.createElement('div'); ds.className = 'sdesc';
-        ds.textContent = '鳥たちが仕上げてきた特化型。植えると ' + def.target + ' へ特化ボーナス +' + spBonusOf(kd.type).toFixed(2) + '／株（ルーツの品種Lvで伸びる）で効き、実と時間供給は「' + kd.name + '」の種類に積み上がるわ。実りを終えると同じ種類の特化型の種が戻ってくるわ。';
+        ds.textContent = '鳥たちが仕上げてきた特化型。植えると ' + def.target + ' へ特化ボーナス +' + (spBonusOf(kd.type) * plantMult()).toFixed(2) + '／株（ルーツの品種Lvと株ブーストで伸びる）で効き、実と時間供給は「' + kd.name + '」の種類に積み上がるわ。実りを終えると同じ種類の特化型の種が戻ってくるわ。';
         body.appendChild(ds);
       }
       var btn = document.createElement('button');
@@ -981,9 +985,9 @@
         if(now < p.m){
           inf.textContent = '成熟中（まだ生産しない）・成熟まで あと ' + fmtTime(Math.max(0, (p.m - now) / 1000)) + '（タップで短縮）・全体の残り あと ' + fmtTime(Math.max(0, (p.u - now) / 1000));
         }else if(p.f){
-          inf.textContent = '収穫待ち・特化型の株（' + (p.t === 'all' ? '生産指数の源泉 Δe +' + spDeltaEPlants().toFixed(4) : def.target + 'への特化ボーナス +' + spBonusOf(p.t).toFixed(2) + '／株') + '）・生産の残り あと ' + fmtTime(Math.max(0, (p.u - now) / 1000));
+          inf.textContent = '収穫待ち・特化型の株（' + (p.t === 'all' ? '生産指数の源泉 Δe +' + spDeltaEPlants().toFixed(4) : def.target + 'への特化ボーナス +' + (spBonusOf(p.t) * plantMult()).toFixed(2) + '／株') + '）・生産の残り あと ' + fmtTime(Math.max(0, (p.u - now) / 1000));
         }else{
-          inf.textContent = '生産中・特化型の株（' + (p.t === 'all' ? '生産指数の源泉 Δe +' + spDeltaEPlants().toFixed(4) : def.target + 'への特化ボーナス +' + spBonusOf(p.t).toFixed(2) + '／株') + '）・次の実りまで あと ' + fmtTime(Math.max(0, (p.r - now) / 1000)) + '・生産の残り あと ' + fmtTime(Math.max(0, (p.u - now) / 1000));
+          inf.textContent = '生産中・特化型の株（' + (p.t === 'all' ? '生産指数の源泉 Δe +' + spDeltaEPlants().toFixed(4) : def.target + 'への特化ボーナス +' + (spBonusOf(p.t) * plantMult()).toFixed(2) + '／株') + '）・次の実りまで あと ' + fmtTime(Math.max(0, (p.r - now) / 1000)) + '・生産の残り あと ' + fmtTime(Math.max(0, (p.u - now) / 1000));
         }
       }else if(now < p.m){
         inf.textContent = '成熟中（まだ生産しない）・成熟まで あと ' + fmtTime(Math.max(0, (p.m - now) / 1000)) + '（タップで短縮）・全体の残り あと ' + fmtTime(Math.max(0, (p.u - now) / 1000));
