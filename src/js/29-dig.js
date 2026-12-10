@@ -1197,9 +1197,11 @@
      alpha.129: each density gains the 3-step size. Grid (the
      size mock's reading): A = name + meta + the head of the
      properties (2 lines, the rest counted) + a corner lock
-     MARK for protected items; B = name + meta + the first
-     property line; C = category name + Lv only, the rarity
-     read off the top border. List: A = full property texts,
+     MARK for protected items; B = name + meta + the head of
+     the properties (2 lines, the rest counted; alpha.200 —
+     B showed the first property only before); C = category
+     name + Lv only, the rarity read off the top border.
+     List: A = full property texts,
      B = short texts on one line, C = the name line alone.
      The lock mark is a mark, not a button — every command,
      the protection toggle included, lives in the detail
@@ -1231,13 +1233,16 @@
         + '<div class="dig-cell-cname">' + (catDefC ? catDefC.name : it.cat) + '</div>'
         + '<div class="dig-cell-meta">Lv' + it.level + '</div></div>';
     }
-    var propLines;
-    if(gs === 'A'){
-      var shorts = it.props.map(function(p){ return digPropShortText(p, it.level); });
-      propLines = shorts.slice(0, 2).join('<br>') + (shorts.length > 2 ? '<br>ほか ' + (shorts.length - 2) + ' 件' : '');
-    }else{
-      propLines = digPropShortText(it.props[0], it.level);
-    }
+    /* alpha.200: A and B both print the head of the properties
+       (2 lines, the rest counted). B used to print props[0]
+       alone, so an uncommon-or-better item looked single-effect
+       in the standard grid — and an equipped card whose two
+       slots rolled the same property read as one line against
+       the combined 装備の効果合計 below it (Ake, 2026-12-11).
+       Duplicate properties stay separate lines, matching the
+       detail modal and the per-slot reroll panel. */
+    var shorts = it.props.map(function(p){ return digPropShortText(p, it.level); });
+    var propLines = shorts.slice(0, 2).join('<br>') + (shorts.length > 2 ? '<br>ほか ' + (shorts.length - 2) + ' 件' : '');
     return '<div class="dig-cell' + (sel ? ' dig-selected' : '') + (nosel ? ' dig-nosel' : '') + '" data-digact="cell" data-diguid="' + it.uid + '" style="border-top:3px solid ' + DIG_RARITY_COLORS[it.rarity] + ';">'
       + (gs === 'A' && it.lock ? '<span class="dig-lockmark" title="保護中">🔒</span>' : '')
       + '<div class="dig-cell-name">' + digItemName(it) + '</div>'
