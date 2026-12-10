@@ -97,12 +97,16 @@
   /* Maturation length, from the soil depth at planting time.
      alpha.144 re-based the input onto log10(depth) for the
      new depth scale (the candidate formula of the 2026-12-06
-     decisions): minutes = 30 x 1.5^((2 - log10(steps)) x 3.5)
-     — 30 minutes at 100 steps, ~7.3 min at 1,000, ~1.8 min at
-     10,000, ~25 s at 100,000. NO floor, by decision:
-     below-10s territory only begins around 460,000 layers,
-     deep in primal-mastery land, where near-instant
-     maturation is a deserved reward. The working curve is
+     decisions). alpha.193 flattens the exponent 3.5 -> 0.75
+     （あけ決定 2026-12-10): the old curve's bite arrived far
+     earlier than intended — at orchard-phase depths the
+     effective time had already collapsed to tens of seconds.
+     minutes = 30 x 1.5^((2 - log10(steps)) x 0.75)
+     — raw 30 min at 100 steps, ~22 min at 1,000, ~16 min at
+     10,000, ~12 min at 100,000, ~10 min at 460,000; with the
+     bee timer divisor (max /3) that reads as ~10 min just
+     after unlock, ~5 min around 20,000 steps, ~3.3 min at
+     460,000. Still NO floor, by decision. The working curve is
      deliberately kept in this one place so it can be retuned
      later. The depth here is the grown depth itself
      (alpha.132: the effective-level frame is retired). The
@@ -113,7 +117,7 @@
      in the 32-kind redesign — see the note in the body.) */
   function maturationMs(){
     var steps = (typeof soilLevel === 'function') ? soilLevel() : 0;
-    var base = 30 * Math.pow(1.5, (2 - Math.log10(Math.max(steps, 1))) * 3.5) * 60 * 1000;
+    var base = 30 * Math.pow(1.5, (2 - Math.log10(Math.max(steps, 1))) * 0.75) * 60 * 1000;
     var tMult = (typeof soilPassiveTimeMult === 'function') ? soilPassiveTimeMult() : 1;
     /* vine2 (beta.16): the soil family's thin-and-wide time
        channel divides this length too — the same factor that
