@@ -18,6 +18,15 @@
      the tree screen); opacity composites. The line keeps the
      width its state class gives it (4, or 6 when owned). */
   .tree-world svg.tlinks line.preblink{stroke:var(--emerald);animation:lineBlink 1.1s ease-in-out infinite;}
+  /* alpha.198: stacking guarantee for the root-tree map — the
+     decorative roots sit at the very back, the connection lines
+     above them, and the node layer (circles AND labels) always
+     on top, so a long diagonal line can never paint over a node
+     or its label. Scoped to #treeWorld: the primal map keeps
+     its own layering in 07-primal.css. */
+  #treeWorld svg.troots{z-index:0;}
+  #treeWorld svg.tlinks{z-index:1;}
+  #treeWorld #treeNodes{position:relative;z-index:2;}
   @keyframes lineBlink{0%,100%{opacity:.5;}50%{opacity:1;}}
   /* alpha.139: same scroll-chaining guard as the drawer body —
      the detail strip is an independent scroller over a fixed
@@ -27,19 +36,42 @@
   .tnode{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:none;padding:2px;cursor:pointer;font-family:inherit;z-index:2;}
   .tnode .tglyph{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:"Kaisei Decol",serif;font-size:19px;font-weight:700;border:2px solid var(--card-line);background:var(--card);color:var(--ink-soft);transition:transform .12s ease, box-shadow .12s ease;}
   .tnode:active .tglyph{transform:scale(.93);}
-  .tnode .tlabel{font-size:10.5px;font-weight:700;color:var(--ink);background:var(--card);border:1px solid var(--card-line);border-radius:999px;padding:1px 7px;white-space:nowrap;line-height:1.5;}
-  .tnode.ready .tglyph{border-color:var(--emerald);color:var(--emerald-deep);}
+  /* alpha.198: the label pill carries a soft shadow so it lifts
+     off the dotted ground and any line passing behind it — the
+     pill is fully opaque, so a line behind a label never shows
+     through the text. */
+  .tnode .tlabel{font-size:10.5px;font-weight:700;color:var(--ink);background:var(--card);border:1px solid var(--card-line);border-radius:999px;padding:1px 7px;white-space:nowrap;line-height:1.5;box-shadow:0 1px 4px rgba(23,48,30,.30);}
+  /* alpha.198: "買える" must read at a glance. A ready node's
+     disc is FILLED emerald with a white pictogram — a lightness
+     step no other state has (owned fills gold, short/locked
+     stay pale) — and its label takes the emerald frame too, so
+     buyable nodes no longer hide among the merely-affordable-
+     looking ones. */
+  .tnode.ready .tglyph{border-color:var(--emerald-deep);background:var(--emerald);color:#fff;}
+  .tnode.ready .tlabel{border-color:var(--emerald);color:var(--emerald-deep);}
   /* Cannot purchase = greyed-out icon: a node the player cannot
      afford right now (single cost short, or a prerequisite chain
      whose total exceeds the cores on hand) loses its branch
      colour entirely, so "買えない" reads from the icon alone. */
-  .tnode.short .tglyph{border-color:var(--btn-disabled);color:var(--ink-soft);filter:grayscale(1);opacity:.65;}
+  .tnode.short .tglyph{border-color:var(--btn-disabled);color:var(--ink-soft);filter:grayscale(1);opacity:.8;}
   .tnode.short .tglyph svg.ticon{color:var(--ink-soft);}
   .tnode.locked .tglyph{filter:grayscale(1);opacity:.7;}
   .tnode.locked .tglyph svg.ticon{color:var(--ink-soft);}
   .tnode.owned .tglyph{border-color:var(--gold-bright);background:var(--gold-bright);color:#3a2c00;}
   .tnode.owned .tlabel{border-color:var(--gold-bright);color:var(--gold);}
-  .tnode.locked{opacity:.55;}
+  /* alpha.198: locked nodes used to fade the WHOLE button to
+     55% (opacity on .tnode.locked) — the label pill went
+     translucent with it, its text washed into the dotted
+     ground and lines behind showed through, leaving locked
+     labels unreadable (Ake's report). The fade is gone: only
+     the disc stays muted, and "前提未達" is carried by a
+     DASHED frame on disc and label — a shape cue, not just a
+     colour one — while the label text keeps a readable
+     ink-soft on the opaque pill. Short (prerequisites met,
+     cores short) keeps solid frames and full-ink text, so
+     the two unmet states separate by frame style as well. */
+  .tnode.locked .tglyph{border-style:dashed;}
+  .tnode.locked .tlabel{color:var(--ink-soft);border-style:dashed;}
   .tnode.sel .tglyph{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--emerald);}
   .tnode.sel .tlabel{border-color:var(--emerald);color:var(--emerald-deep);}
   /* While a node is selected, its prerequisites blink along with
@@ -81,6 +113,7 @@
   .tnode .tglyph{position:relative;}
   .tnode .tglyph svg.ticon{width:27px;height:27px;flex:0 0 auto;color:var(--bc,var(--ink-soft));}
   .tnode.owned .tglyph svg.ticon{color:#3a2c00;}
+  .tnode.ready .tglyph svg.ticon{color:#fff;}
   .tnode.term .tglyph{width:52px;height:52px;border-width:2.5px;}
   .tnode.term .tglyph svg.ticon{width:30px;height:30px;}
   .tnode.key .tglyph{width:58px;height:58px;border-width:2.5px;}
