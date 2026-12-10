@@ -230,25 +230,25 @@
       desc:'全生産が 1株ごとに加算で増える（基本 +20%／株）',
       svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 20c-3-4-9-6-14-4C10 19 7 28 9 37c2 10 8 19 13 19 3 0 5-2 10-2s7 2 10 2c5 0 11-9 13-19 2-9-1-18-9-21-5-2-11 0-14 4z" fill="#e9b949"/><path d="M32 20c0-5 2-9 6-11" stroke="#7a4a21" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M38 9c6-3 12-1 14 1-2 5-8 8-14 6z" fill="#3f9e4d"/><path d="M32 30l1.8 3.7 4.1.6-3 2.9.7 4.1L32 39.4l-3.6 1.9.7-4.1-3-2.9 4.1-.6z" fill="#fff3c4"/></svg>' },
     { id:'tsuru', name:'つるの種', fruitName:'つるの実', short:'つる', target:'タップ生産', bonus:2.0,
-      desc:'タップ生産（連動分も含む全体）が 1株で ×3.0、加算で重なる',
+      desc:'タップ生産（連動分も含む全体）が 1株で ×{per}、加算で重なる',
       svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 18c3 0 5 2 6 6 1 3 1 5 3 8 3 5 6 8 6 13 0 8-7 13-15 13S17 53 17 45c0-5 3-8 6-13 2-3 2-5 3-8 1-4 3-6 6-6z" fill="#57b87e"/><path d="M32 18c0-4 1-7 4-10" stroke="#2e7d4f" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M36 9c4-4 10-4 12 0 1 3-2 6-5 5-3 0-4-3-2-5" fill="none" stroke="#2e7d4f" stroke-width="3" stroke-linecap="round"/><ellipse cx="25" cy="42" rx="4" ry="7" fill="#ffffff" opacity=".4"/></svg>' },
     { id:'spirit', name:'精霊の種', fruitName:'精霊の実', short:'精霊', target:'自動生産', bonus:1.5,
-      desc:'自動生産の系統全体が 1株で ×2.5、加算で重なる',
+      desc:'自動生産の系統全体が 1株で ×{per}、加算で重なる',
       svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="37" r="20" fill="#5b8fd6"/><path d="M32 17c5-5 12-6 15-4-1 5-6 9-12 9z" fill="#3f9e4d"/><path d="M24 30l1.2 2.6 2.8.4-2 2 .5 2.8L24 36.4l-2.5 1.4.5-2.8-2-2 2.8-.4z" fill="#eaf3ff"/><path d="M41 40l.9 1.9 2.1.3-1.5 1.5.3 2.1-1.8-1-1.8 1 .3-2.1-1.5-1.5 2.1-.3z" fill="#eaf3ff"/><ellipse cx="24" cy="30" rx="4" ry="6" fill="#ffffff" opacity=".3"/></svg>' },
     { id:'flower', name:'花の種', fruitName:'花の実', short:'花', target:'花まわり全体', bonus:2.0,
-      desc:'花まわり全体（ごほうびと開花の供給）へ 1株で ×3.0 ぶんが薄く広がり、加算で重なる',
+      desc:'花まわり全体（ごほうびと開花の供給）へ 1株で ×{per} ぶんが薄く広がり、加算で重なる',
       svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 58C20 48 12 38 12 28c0-8 6-13 13-13 3 0 5 1 7 3 2-2 4-3 7-3 7 0 13 5 13 13 0 10-8 20-20 30z" fill="#e58bb1"/><g fill="#f7c6dd"><ellipse cx="20" cy="14" rx="4.4" ry="6.4" transform="rotate(-28 20 14)"/><ellipse cx="32" cy="10" rx="4.4" ry="6.4"/><ellipse cx="44" cy="14" rx="4.4" ry="6.4" transform="rotate(28 44 14)"/></g><circle cx="32" cy="15" r="3.4" fill="#c9a227"/><ellipse cx="23" cy="30" rx="4" ry="6" fill="#ffffff" opacity=".35"/></svg>' },
     { id:'bee', name:'蜂の種', fruitName:'蜂の実', short:'蜂', target:'蜂の営み全体', bonus:1.0,
-      desc:'蜂の営み全体（採蜜・受粉・増殖・蜜の加護）へ 1株で ×2.0 ぶんが薄く広がり、加算で重なる',
+      desc:'蜂の営み全体（採蜜・受粉・増殖・蜜の加護）へ 1株で ×{per} ぶんが薄く広がり、加算で重なる',
       svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 12c11 10 18 19 18 28a18 16 0 1 1-36 0c0-9 7-18 18-28z" fill="#e8a33d"/><path d="M17 36a34 30 0 0 0 30 0M19 46a30 26 0 0 0 26 0" stroke="#8a5a13" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M33 11c1-4 4-7 8-8 1 4-2 8-6 9z" fill="#3f9e4d"/><ellipse cx="24" cy="30" rx="3.6" ry="5.4" fill="#ffffff" opacity=".35"/></svg>' },
     { id:'soil', name:'土の種', fruitName:'土の実', short:'土', target:'土壌の成長と土の力', bonus:0.5,
-      desc:'土壌の成長速度が 1株で +50%（加算で重なる）。その力は土の力（段数×補正）にも乗る',
+      desc:'土壌の成長速度が 1株で +{perPct}%（加算で重なる）。その力は土の力（段数×補正）にも乗る',
       svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 20c3 0 5 2 6 6 1 3 1 5 3 8 3 5 6 8 6 13 0 8-7 13-15 13S17 53 17 45c0-5 3-8 6-13 2-3 2-5 3-8 1-4 3-6 6-6z" fill="#8a6d3b"/><path d="M32 20c0-6 0-9 0-13" stroke="#5d4520" stroke-width="3.5" stroke-linecap="round"/><path d="M32 12C28 6 22 5 18 7c1 5 6 8 11 7z" fill="#57b87e"/><path d="M32 10c3-5 9-6 13-4-1 5-6 8-11 7z" fill="#3f9e4d"/><g fill="#6d5327"><circle cx="26" cy="40" r="1.8"/><circle cx="38" cy="48" r="1.8"/><circle cx="30" cy="52" r="1.5"/></g></svg>' },
     { id:'bird', name:'鳥の種', fruitName:'鳥の実', short:'鳥', target:'鳥の営み全体', bonus:1.5,
-      desc:'鳥の営み全体（働き・増殖・作成・改良）へ 1株で ×2.5 ぶんが薄く広がり、加算で重なる',
+      desc:'鳥の営み全体（働き・増殖・作成・改良）へ 1株で ×{per} ぶんが薄く広がり、加算で重なる',
       svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="36" r="21" fill="#7ec3e8"/><path d="M32 15c6-5 13-5 16-3-1 5-7 9-13 8z" fill="#3f9e4d"/><path d="M18 38c6-8 16-11 24-8-2 3-5 5-8 6 3 0 6 1 8 3-8 4-18 3-24-1z" fill="#ffffff" opacity=".75"/><circle cx="40" cy="30" r="2" fill="#1d4e6b"/><ellipse cx="23" cy="27" rx="4" ry="6" fill="#ffffff" opacity=".35"/></svg>' },
     { id:'tsuta', name:'蔦の種', fruitName:'蔦の実', short:'蔦', target:'巡る蔦の営み全体', bonus:1.5,
-      desc:'巡る蔦の営み全体（自前の生産・成長・クエスト・報酬）へ 1株で ×2.5 ぶんが薄く広がり、加算で重なる',
+      desc:'巡る蔦の営み全体（自前の生産・成長・クエスト・報酬）へ 1株で ×{per} ぶんが薄く広がり、加算で重なる',
       svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M34 12c0-3 2-6 5-7" stroke="#4a2a7a" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M39 5c6-2 11 0 13 2-2 4-7 6-13 5z" fill="#3f9e4d"/><path d="M14 14c-3 4-2 9 2 11 3 1 6-1 6-4" fill="none" stroke="#4a2a7a" stroke-width="3" stroke-linecap="round"/><g fill="#6a3fb5"><circle cx="22" cy="24" r="7"/><circle cx="36" cy="22" r="7"/><circle cx="48" cy="26" r="6.5"/><circle cx="28" cy="35" r="7"/><circle cx="42" cy="35" r="7"/><circle cx="35" cy="46" r="7"/><circle cx="34" cy="56" r="6"/></g><g fill="#ffffff" opacity=".35"><circle cx="19" cy="21" r="2.2"/><circle cx="33" cy="19" r="2.2"/><circle cx="25" cy="32" r="2.2"/><circle cx="32" cy="43" r="2.2"/></g></svg>' }
   ];
   var SEED_BY_ID = {};
@@ -357,6 +357,25 @@
     var sc = spSeedCountOf(id, now);
     if(sc > 0) m += spBonusOf(id) * pm * G * sc;
     return m;
+  }
+  /* ---- per-plant effect, as displayed (alpha.191) -------------
+     Every place that quotes a type's per-plant effect quotes the
+     CURRENT effective value — the very term seedMult adds per
+     plant: 1 + effBonusOf x plantMult x G for a basic株 (and
+     spEffBonusOf for a specialized株, in 25-bird-phase). The
+     defs' desc sentences carry {per} (the per-plant factor) /
+     {perPct} (the bonus as a percent — the soil kind's form)
+     placeholders, filled in here, so the printed numbers follow
+     plantMult / G / variety level as they move. */
+  function fmtPerFactor(x){
+    var s = (Math.round(x * 100) / 100).toFixed(2);
+    return s.replace(/0$/, '');
+  }
+  function seedPerPlantDesc(def){
+    var effB = effBonusOf(def.id) * plantMult() * orchardG();
+    return def.desc
+      .replace('{perPct}', String(Math.round(effB * 100)))
+      .replace('{per}', fmtPerFactor(1 + effB));
   }
   /* ---- alpha.147: basic-seed widening (wide and shallow) -----
      Design axiom (2026-12-06): a BASIC seed leans on EVERY

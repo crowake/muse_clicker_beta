@@ -882,17 +882,21 @@
         var ds = document.createElement('div'); ds.className = 'sdesc';
         if(def.id === 'all'){
           /* 全増加の種だけは固定の基本値ではなく現在の実効値を出す:
-             1株あたりの増分 = (株ブースト plantMult − 1) × 果樹園倍率 G。
+             1株あたりの増分 = ((株ブースト plantMult − 1) ＋ 品種改良の
+             加算) × 果樹園倍率 G — seedMult('all') の1株項そのもの
+             （alpha.191: 品種改良の加算も含めて式と一致させた）。
              表示専用で、倍率そのものは seedMult('all') の従来式のまま。 */
           var pmNow = plantMult();
-          var perPct = Math.round((pmNow - 1) * G * 1000) / 10;
+          var perPct = Math.round(((pmNow - 1) + varietyBonusAdd('all')) * G * 1000) / 10;
           ds.textContent = '全生産が 1株ごとに +' + perPct + '%（株ブースト×' + (Math.round(pmNow * 100) / 100) + '・果樹園倍率×' + (Math.round(G * 100) / 100) + '）';
         }else{
-          /* alpha.190: 株ブーストは全種類のボーナスに掛かる。
-             基本値の説明（def.desc）に現在の倍率を注記する
-             （従来は果樹園倍率 G の注記のみだった）。 */
+          /* alpha.191: 他の基本種も実効値で出す。説明文の数字は
+             seedPerPlantDesc が現在の実効値（1 + effBonusOf ×
+             株ブースト × 果樹園倍率 G）で埋め、内訳の注記は
+             全増加の文法に揃える（alpha.190 の注記だけの形から
+             前進）。 */
           var pmB = plantMult();
-          ds.textContent = def.desc + '（株ブースト ×' + (Math.round(pmB * 100) / 100) + (G > 1 ? '・果樹園倍率 ×' + G : '') + ' がボーナスにかかっているわ）';
+          ds.textContent = seedPerPlantDesc(def) + '（株ブースト×' + (Math.round(pmB * 100) / 100) + '・果樹園倍率×' + (Math.round(G * 100) / 100) + '）';
         }
         body.appendChild(ds);
       }
@@ -951,12 +955,12 @@
       var nm = document.createElement('div'); nm.className = 'sname';
       nm.textContent = spKindSeedName(kd.key);
       var cnt = document.createElement('span'); cnt.className = 'scount';
-      cnt.textContent = '× ' + n + '・特化ボーナス +' + (spBonusOf(kd.type) * plantMult()).toFixed(2) + '／株';
+      cnt.textContent = '× ' + n + '・特化ボーナス +' + spEffBonusOf(kd.type).toFixed(2) + '／株';
       nm.appendChild(cnt);
       body.appendChild(gardenDetailHead(nm, 'stocksp:' + kd.key, spKindSeedName(kd.key)));
       if(gardenDetailIsOpen('stocksp:' + kd.key)){
         var ds = document.createElement('div'); ds.className = 'sdesc';
-        ds.textContent = '鳥たちが仕上げてきた特化型。植えると ' + def.target + ' へ特化ボーナス +' + (spBonusOf(kd.type) * plantMult()).toFixed(2) + '／株（ルーツの品種Lvと株ブーストで伸びる）で効き、実と時間供給は「' + kd.name + '」の種類に積み上がるわ。実りを終えると同じ種類の特化型の種が戻ってくるわ。';
+        ds.textContent = '鳥たちが仕上げてきた特化型。植えると ' + def.target + ' へ特化ボーナス +' + spEffBonusOf(kd.type).toFixed(2) + '／株（ルーツの品種Lv・株ブースト・果樹園倍率で伸びる）で効き、実と時間供給は「' + kd.name + '」の種類に積み上がるわ。実りを終えると同じ種類の特化型の種が戻ってくるわ。';
         body.appendChild(ds);
       }
       var btn = document.createElement('button');
@@ -985,9 +989,9 @@
         if(now < p.m){
           inf.textContent = '成熟中（まだ生産しない）・成熟まで あと ' + fmtTime(Math.max(0, (p.m - now) / 1000)) + '（タップで短縮）・全体の残り あと ' + fmtTime(Math.max(0, (p.u - now) / 1000));
         }else if(p.f){
-          inf.textContent = '収穫待ち・特化型の株（' + (p.t === 'all' ? '生産指数の源泉 Δe +' + spDeltaEPlants().toFixed(4) : def.target + 'への特化ボーナス +' + (spBonusOf(p.t) * plantMult()).toFixed(2) + '／株') + '）・生産の残り あと ' + fmtTime(Math.max(0, (p.u - now) / 1000));
+          inf.textContent = '収穫待ち・特化型の株（' + (p.t === 'all' ? '生産指数の源泉 Δe +' + spDeltaEPlants().toFixed(4) : def.target + 'への特化ボーナス +' + spEffBonusOf(p.t).toFixed(2) + '／株') + '）・生産の残り あと ' + fmtTime(Math.max(0, (p.u - now) / 1000));
         }else{
-          inf.textContent = '生産中・特化型の株（' + (p.t === 'all' ? '生産指数の源泉 Δe +' + spDeltaEPlants().toFixed(4) : def.target + 'への特化ボーナス +' + (spBonusOf(p.t) * plantMult()).toFixed(2) + '／株') + '）・次の実りまで あと ' + fmtTime(Math.max(0, (p.r - now) / 1000)) + '・生産の残り あと ' + fmtTime(Math.max(0, (p.u - now) / 1000));
+          inf.textContent = '生産中・特化型の株（' + (p.t === 'all' ? '生産指数の源泉 Δe +' + spDeltaEPlants().toFixed(4) : def.target + 'への特化ボーナス +' + spEffBonusOf(p.t).toFixed(2) + '／株') + '）・次の実りまで あと ' + fmtTime(Math.max(0, (p.r - now) / 1000)) + '・生産の残り あと ' + fmtTime(Math.max(0, (p.u - now) / 1000));
         }
       }else if(now < p.m){
         inf.textContent = '成熟中（まだ生産しない）・成熟まで あと ' + fmtTime(Math.max(0, (p.m - now) / 1000)) + '（タップで短縮）・全体の残り あと ' + fmtTime(Math.max(0, (p.u - now) / 1000));

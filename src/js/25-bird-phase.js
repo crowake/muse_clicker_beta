@@ -226,6 +226,14 @@
     var bl = varietyLevel(id);
     return spBonusBaseOf(id) * (bl > 0 ? 1 + BPHASE.SP_BONUS_ROOT_PER * Math.log(1 + bl) : 1);
   }
+  /* Per-plant bonuses AS APPLIED — the single pair of values
+     every display quotes (alpha.191): a basic株 adds
+     effBonusOf x plantMult x G per plant inside seedMult, a
+     specialized株 adds spBonusOf x plantMult x G. alpha.190's
+     readouts multiplied by plantMult but omitted G, so the
+     printed figures lagged the computation whenever G > 1. */
+  function effPlantBonusOf(id){ return effBonusOf(id) * plantMult() * orchardG(); }
+  function spEffBonusOf(id){ return spBonusOf(id) * plantMult() * orchardG(); }
   /* ---- specialized seed stock --------------------------------
      Per KIND for the seven seed categories (spKindStock);
      'all' keeps its per-type stock (spStock) — the exception
@@ -1336,12 +1344,18 @@
       if(rowOpen){
         var ds = document.createElement('div'); ds.className = 'sdesc';
         var effTxt;
+        /* alpha.191: the quoted 実効ボーナス is the full per-plant
+           term seedMult applies — 果樹園倍率 G included (the
+           breakdown names it whenever G > 1, so the parts still
+           add up to the headline). */
+        var Gb = orchardG();
+        var gNote = Gb > 1 ? '・果樹園倍率 ×' + (Math.round(Gb * 100) / 100) : '';
         if(def.id === 'all'){
-          effTxt = '実効ボーナス +' + ((plantMult() - 1) + varietyBonusAdd('all')).toFixed(2) + '／株（株ブースト分 +' + (plantMult() - 1).toFixed(2) + ' ＋ 改良 +' + varietyBonusAdd('all').toFixed(2) + '）' +
+          effTxt = '実効ボーナス +' + (((plantMult() - 1) + varietyBonusAdd('all')) * Gb).toFixed(2) + '／株（株ブースト分 +' + (plantMult() - 1).toFixed(2) + ' ＋ 改良 +' + varietyBonusAdd('all').toFixed(2) + gNote + ' 込み）' +
             '・特化株は指数の源泉（Δe 植株分 +' + spDeltaEPlants().toFixed(4) + '）';
         }else{
-          effTxt = '実効ボーナス +' + (effBonusOf(def.id) * plantMult()).toFixed(2) + '／株（基本 +' + def.bonus.toFixed(2) + ' ＋ 改良 +' + varietyBonusAdd(def.id).toFixed(2) + '、株ブースト ×' + (Math.round(plantMult() * 100) / 100) + ' 込み）' +
-            (spSeedCountOf(def.id, breedNow) > 0 ? '・特化株 ' + spSeedCountOf(def.id, breedNow) + ' 株（特化ボーナス +' + (spBonusOf(def.id) * plantMult()).toFixed(2) + '／株）' : '');
+          effTxt = '実効ボーナス +' + effPlantBonusOf(def.id).toFixed(2) + '／株（基本 +' + def.bonus.toFixed(2) + ' ＋ 改良 +' + varietyBonusAdd(def.id).toFixed(2) + '、株ブースト ×' + (Math.round(plantMult() * 100) / 100) + gNote + ' 込み）' +
+            (spSeedCountOf(def.id, breedNow) > 0 ? '・特化株 ' + spSeedCountOf(def.id, breedNow) + ' 株（特化ボーナス +' + spEffBonusOf(def.id).toFixed(2) + '／株）' : '');
         }
         /* alpha.130: the three numbers a player needs to price
            an improvement, in one breath — progress still to go
