@@ -1134,7 +1134,7 @@
      reconcileBPhaseBackup. */
   function defaultBPhase(){ return { jobs: [], jobsTouchedAt: 0, levels: emptySeedStock(), vprog: emptySeedStock(), spStock: emptySeedStock(), spPassive: emptySeedStock(), spKinds: {}, spKindStock: {}, spKindPassive: {}, impTotal: 0 }; }
   function sanitizeBPhaseJob(j){
-    var o = { job:'idle', type:'all', start:0, stopAfter:false, sp:false, spk:null };
+    var o = { job:'idle', type:'all', start:0, stopAfter:false, sp:false, spk:null, park:null };
     if(!j || typeof j !== 'object') return o;
     if(j.job === 'breed' || j.job === 'craft') o.job = j.job;
     if(seedTypeKnown(j.type)) o.type = j.type;
@@ -1142,6 +1142,21 @@
     if(isFinite(st) && st > 0) o.start = st;
     o.stopAfter = !!j.stopAfter;
     o.sp = !!j.sp; /* 増殖の対象が特化型かどうか（旧セーブには無いので false が既定） */
+    /* alpha.211: the lane's parked craft （作成の預かり — the
+       progress and paid material of a craft cycle interrupted
+       by a work switch, kept so the player can resume it later
+       without paying twice). Old saves have none, so null is
+       the default. The type must be a craftable material (dig
+       can never be one — tryStartCraft refuses it), and the
+       banked elapsed seconds can never exceed one full base
+       cycle, the longest a cycle can ever run. */
+    if(j.park && typeof j.park === 'object' && seedTypeKnown(j.park.type) && j.park.type !== 'dig'){
+      var el = Number(j.park.elapsed);
+      if(isFinite(el) && el > 0){
+        var capSec = (typeof BPHASE !== 'undefined' && BPHASE.CRAFT_SECONDS) ? BPHASE.CRAFT_SECONDS : 21600;
+        o.park = { type: j.park.type, elapsed: Math.min(el, capSec), stopAfter: !!j.park.stopAfter };
+      }
+    }
     /* alpha.148: the job's specialized-KIND target (craft always,
        breed when the target is specialized). Stored as the raw
        kind key; validity against the job's type is resolved at

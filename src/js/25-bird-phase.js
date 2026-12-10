@@ -900,7 +900,7 @@
   function syncBirdJobs(){
     var p = bphase();
     var n = birdIndividualCount();
-    while(p.jobs.length < n) p.jobs.push({ job:'idle', type:'all', start:0, stopAfter:false, sp:false });
+    while(p.jobs.length < n) p.jobs.push({ job:'idle', type:'all', start:0, stopAfter:false, sp:false, park:null });
   }
   /* The breed interval, fully effective: stage base (5 -> 4 ->
      3 min), the target type's variety link (-10% per full 10
@@ -978,6 +978,52 @@
     addSeedStock(j.type, -BPHASE.CRAFT_COST);
     j.start = at;
     return true;
+  }
+  /* alpha.211: the parked craft （作成の預かり）. When a lane's
+     RUNNING craft (material paid, timer under way) is displaced
+     by a switch to another work, the cycle is not thrown away:
+     its material type, its paid-for status and the seconds it
+     had already run are parked on the lane — at most one park
+     per lane, and only ever while the lane is NOT crafting.
+     Resuming restarts the cycle with its start backdated by
+     the banked seconds, so no material is paid twice and the
+     remaining span is re-read live (the duration divisors are
+     the standing live-read ones, exactly as for a running
+     craft). A parked craft does not progress, online or
+     offline: it is not running. Breed jobs are never parked —
+     a five-minute cycle is cheap to lose （あけ決定
+     2026-12-11）. */
+  function craftParkOf(j){
+    if(!j || !j.park || typeof j.park !== 'object') return null;
+    if(!seedTypeKnown(j.park.type) || j.park.type === 'dig') return null;
+    return j.park;
+  }
+  /* Bank the lane's running craft into its park. Returns true
+     when a park was captured. Only a cycle that actually
+     started (material consumed) can be parked; a craft waiting
+     on material has paid nothing and banked nothing, so there
+     is nothing to keep. */
+  function captureCraftPark(j){
+    if(!j || j.job !== 'craft' || !(j.start > 0)) return false;
+    var durSec = birdJobDurationMs(j) / 1000;
+    var el = (Date.now() - j.start) / 1000;
+    if(!(el > 0)) el = 0;
+    if(el > durSec) el = durSec;
+    j.park = { type: j.type, elapsed: el, stopAfter: !!j.stopAfter };
+    return true;
+  }
+  /* The seconds a parked craft still has to run, read against
+     the CURRENT duration (the divisors are live, as always):
+     resume time minus banked time, floored at zero — a park
+     whose span has already been covered completes at once on
+     the next settle, which the brief allows. */
+  function parkRemainingSec(park){
+    var dur = birdJobDurationMs({ job:'craft', type: park.type }) / 1000;
+    var rem = dur - (Number(park.elapsed) || 0);
+    return rem > 0 ? rem : 0;
+  }
+  function parkLabel(park){
+    return seedDef(park.type).name + 'の特化型の作成（あと約 ' + fmtTime(parkRemainingSec(park)) + '）';
   }
   /* Settle every working bird's job against the wall clock.
      Timestamp-based like the distant groves, so time away from
@@ -1070,6 +1116,12 @@
     syncBirdJobs();
     var j = p.jobs[idx];
     if(!j) return;
+    /* alpha.211: leaving a running craft for another work
+       parks the cycle instead of discarding it (the apply
+       path pre-captures before its joint type write and
+       zeroes the start, so this only fires for a displacement
+       that did not pass through there). */
+    if(kind !== 'craft') captureCraftPark(j);
     p.jobsTouchedAt = Date.now(); /* deliberate change: the job backup's guards read this */
     j.job = kind;
     j.start = 0;
@@ -1283,16 +1335,20 @@
     bphase();
     syncBirdJobs();
     var p = state.bphase, n = birdIndividualCount();
-    var sig = n + '|' + p.jobs.slice(0, n).map(function(j){ return j.job + ':' + j.type + ':' + (j.sp ? 's' : '') + ':' + (j.stopAfter ? 1 : 0) + ':' + (j.job === 'craft' && !(j.start > 0) ? 'w' : ''); }).join(',');
+    var sig = n + '|' + p.jobs.slice(0, n).map(function(j){ return j.job + ':' + j.type + ':' + (j.sp ? 's' : '') + ':' + (j.stopAfter ? 1 : 0) + ':' + (j.job === 'craft' && !(j.start > 0) ? 'w' : '') + ':' + (craftParkOf(j) ? 'P' + j.park.type : ''); }).join(',');
     if(sig !== lastBirdListSig){
       lastBirdListSig = sig;
       box.innerHTML = '';
       birdRowRefs = [];
       for(var i = 0; i < n; i++){
         (function(idx){
-          var row = document.createElement('button');
-          row.type = 'button';
+          /* alpha.211: the row is a div with a button role, not
+             a <button> — a lane holding a park needs a real
+             nested button （再開する） of its own. */
+          var row = document.createElement('div');
           row.className = 'bird-row';
+          row.setAttribute('role', 'button');
+          row.setAttribute('tabindex', '0');
           row.setAttribute('aria-label', '鳥 ' + (idx + 1) + ' の設定を開く');
           var head = document.createElement('div'); head.className = 'bhead';
           var nm = document.createElement('span'); nm.className = 'bname'; nm.textContent = '鳥 ' + (idx + 1);
@@ -1303,9 +1359,24 @@
           var fill = document.createElement('div'); fill.style.background = '#7ec3e8';
           bar.appendChild(fill);
           row.appendChild(head); row.appendChild(jb); row.appendChild(bar);
+          var parkRef = null;
+          if(craftParkOf(p.jobs[idx])){
+            var pk = document.createElement('div'); pk.className = 'bpark';
+            var ptxt = document.createElement('span'); ptxt.className = 'bpark-txt';
+            var rbtn = document.createElement('button');
+            rbtn.type = 'button';
+            rbtn.className = 'bpark-resume';
+            rbtn.textContent = '再開する';
+            rbtn.setAttribute('aria-label', '鳥 ' + (idx + 1) + ' の預かり中の作成を再開する');
+            rbtn.addEventListener('click', function(ev){ ev.stopPropagation(); openBirdModalPark(idx); });
+            pk.appendChild(ptxt); pk.appendChild(rbtn);
+            row.appendChild(pk);
+            parkRef = ptxt;
+          }
           row.addEventListener('click', function(){ openBirdModal(idx); });
+          row.addEventListener('keydown', function(ev){ if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); openBirdModal(idx); } });
           box.appendChild(row);
-          birdRowRefs.push({ job: jb, bar: fill, time: tm });
+          birdRowRefs.push({ job: jb, bar: fill, time: tm, park: parkRef });
         })(i);
       }
     }
@@ -1327,6 +1398,11 @@
         ref.bar.style.width = Math.min(100, el / dur * 100).toFixed(1) + '%';
         var t = 'あと ' + fmtTime(Math.max(0, (dur - el) / 1000));
         if(ref.time.textContent !== t) ref.time.textContent = t;
+      }
+      if(ref.park){
+        var pkNow = craftParkOf(jj);
+        var pkTxt = pkNow ? '作成の預かり：' + parkLabel(pkNow) : '';
+        if(ref.park.textContent !== pkTxt) ref.park.textContent = pkTxt;
       }
     }
   }
@@ -1544,7 +1620,12 @@
      to discard). Discarding is the default because it is the
      safe side: the running job is never harmed by closing. */
   var birdModalIdx = -1;
-  var birdDraft = null; /* { idx, job, type, sp, spk, stopAfter } */
+  var birdDraft = null; /* { idx, job, type, sp, spk, stopAfter, fromPark? } */
+  /* alpha.211: the lane whose park-discard button is armed
+     (first tap arms, second tap discards — the game's small
+     destructive actions confirm in place, never with a native
+     dialog). Reset whenever the modal's context changes. */
+  var birdParkArmIdx = -1;
   function birdDraftFrom(j, idx){
     return { idx: idx, job: j.job, type: j.type, sp: !!j.sp, spk: j.spk || null, stopAfter: !!j.stopAfter };
   }
@@ -1601,10 +1682,40 @@
       }
     }
     if(fellBack) toast(spKindSeedName(spKindKeyOf(birdDraft.type, birdDraft.spk)) + 'は持っていないから、基本型を増やす仕事にしたわ', 'ntBirdFallback');
-    var f = birdDraftChanges();
-    if(!f) return false;
     var idx = birdModalIdx;
     var j = bphase().jobs[idx];
+    /* alpha.211: the two-stage resume. When the draft was
+       loaded from the lane's park （再開する） and the player
+       confirms it UNCHANGED, the parked cycle resumes: the
+       job becomes the parked craft with its start backdated
+       by the banked seconds, no material is consumed, and
+       the park is spent. Any change to the loaded settings
+       falls through to the normal apply below, which starts
+       a fresh craft at the normal price and discards the
+       park （あけ's ruling, the supplement）. */
+    var parkNow = j ? craftParkOf(j) : null;
+    if(birdDraft && birdDraft.fromPark && parkNow && birdDraft.job === 'craft' && birdDraft.type === parkNow.type && !!birdDraft.stopAfter === !!parkNow.stopAfter){
+      j.job = 'craft';
+      j.type = parkNow.type;
+      j.stopAfter = !!parkNow.stopAfter;
+      j.start = Date.now() - Math.round((Number(parkNow.elapsed) || 0) * 1000);
+      j.park = null;
+      bphase().jobsTouchedAt = Date.now();
+      lastBirdListSig = null;
+      saveGame(true);
+      return true;
+    }
+    var f = birdDraftChanges();
+    if(!f) return false;
+    /* alpha.211: a job switch away from a running craft parks
+       the cycle. The capture must read the craft BEFORE the
+       joint write below replaces j.type with the new target,
+       so it happens here; zeroing the start marks the cycle
+       as banked, and the job setter's own capture (which
+       needs a live start) then leaves the park alone. */
+    if(j && j.job === 'craft' && j.start > 0 && ('job' in f) && f.job !== 'craft'){
+      if(captureCraftPark(j)) j.start = 0;
+    }
     if(j && ('job' in f) && ('type' in f)){
       /* Job and target change together: put the new target in
          place before the job setter runs, so a craft starting
@@ -1622,8 +1733,48 @@
     if('sp' in f) setBirdJobTargetSp(idx, f.sp, true);
     if('spk' in f) setBirdJobKind(idx, f.spk, true);
     if('stopAfter' in f) setBirdStopAfter(idx, f.stopAfter, true);
+    /* alpha.211: a fresh craft assignment spends any park the
+       lane was holding — the resume path above is the only
+       apply that keeps a park, by consuming it. */
+    if(j && ('job' in f) && f.job === 'craft' && j.park) j.park = null;
     saveGame(true);
     return true;
+  }
+  /* alpha.211: load the lane's parked craft into the modal
+     draft — the first stage of the two-stage resume. Nothing
+     is applied until the player presses 決定； changing any
+     loaded setting turns the apply back into a fresh start
+     at the normal price (and spends the park). */
+  function loadBirdParkDraft(idx){
+    var p = bphase();
+    syncBirdJobs();
+    var j = p.jobs[idx];
+    var park = j ? craftParkOf(j) : null;
+    if(!park) return false;
+    birdDraft = { idx: idx, job:'craft', type: park.type, sp: !!j.sp, spk: null, stopAfter: !!park.stopAfter, fromPark: true };
+    birdParkArmIdx = -1;
+    renderBirdModal();
+    return true;
+  }
+  function openBirdModalPark(idx){
+    openBirdModal(idx);
+    loadBirdParkDraft(idx);
+  }
+  /* Discarding a park is final: the banked progress goes,
+     and the material the cycle was paid with does NOT come
+     back (it was consumed when the cycle started). */
+  function discardBirdPark(idx){
+    var p = bphase();
+    syncBirdJobs();
+    var j = p.jobs[idx];
+    if(!j || !j.park) return;
+    j.park = null;
+    birdParkArmIdx = -1;
+    p.jobsTouchedAt = Date.now();
+    lastBirdListSig = null;
+    toast('預かっていた作成を破棄したわ（払った材料は戻らないの）', 'ntBirdOp');
+    renderBirdModal();
+    saveGame(true);
   }
   function openBirdModal(idx){
     /* Moving to another bird is a close like any other: staged
@@ -1632,12 +1783,14 @@
     if(birdModalIdx >= 0 && birdModalIdx !== idx && birdDraftChanges()) toast('変更は破棄されたわ', 'ntBirdOp');
     birdModalIdx = idx;
     birdDraft = null;
+    birdParkArmIdx = -1;
     renderBirdModal();
     openModal('birdModal');
   }
   function closeBirdModal(){
     var discarded = !!birdDraftChanges();
     birdDraft = null;
+    birdParkArmIdx = -1;
     closeModal('birdModal');
     birdModalIdx = -1;
     if(discarded) toast('変更は破棄されたわ', 'ntBirdOp');
@@ -1645,6 +1798,7 @@
   function decideBirdModal(){
     var applied = applyBirdDraft();
     birdDraft = null;
+    birdParkArmIdx = -1;
     closeModal('birdModal');
     birdModalIdx = -1;
     if(applied) toast('変更を適用したわ', 'ntBirdOp');
@@ -1667,13 +1821,63 @@
     st.style.marginBottom = '12px';
     st.textContent = '今の仕事：' + birdJobLabel(j) + (j.job !== 'idle' && j.start > 0 ? '（あと ' + fmtTime(Math.max(0, (birdJobDurationMs(j) - (Date.now() - j.start)) / 1000)) + '）' : '');
     body.appendChild(st);
-    if(birdDraftChanges()){
+    /* alpha.211: the park's guidance. A draft loaded from the
+       park （再開する） carries its own notes — resuming as-is
+       is free, changing anything makes the apply a fresh,
+       fully-priced start that spends the park — and the
+       generic pending-changes note steps aside for them. */
+    var parkM = craftParkOf(j);
+    var parkMatch = !!(d.fromPark && parkM && d.job === 'craft' && d.type === parkM.type && !!d.stopAfter === !!parkM.stopAfter);
+    if(parkMatch){
+      var pnote = document.createElement('p');
+      pnote.className = 'note';
+      pnote.id = 'birdParkNote';
+      pnote.style.marginBottom = '12px';
+      pnote.textContent = '預かり中の作成を読み出しているわ。「決定」すると、材料を払い直さずに途中から再開するの（' + parkLabel(parkM) + '）。';
+      body.appendChild(pnote);
+    }else if(d.fromPark && parkM){
+      var cnote = document.createElement('p');
+      cnote.className = 'note';
+      cnote.id = 'birdParkNote';
+      cnote.style.marginBottom = '12px';
+      cnote.textContent = '読み出した設定が変わっているわ。「決定」すると新規の作成として材料を払って、預かりは破棄されるの。';
+      body.appendChild(cnote);
+    }else if(birdDraftChanges()){
       var pend = document.createElement('p');
       pend.className = 'note';
       pend.id = 'birdDraftNote';
       pend.style.marginBottom = '12px';
       pend.textContent = '変更はまだ反映されていません。「決定」で反映、「キャンセル」で破棄されます。';
       body.appendChild(pend);
+    }
+    if(parkM && !d.fromPark){
+      var psec = document.createElement('div'); psec.className = 'bird-modal-sec';
+      var plb = document.createElement('div'); plb.className = 'bm-label'; plb.textContent = '預かり中の作成';
+      var ptxt = document.createElement('p');
+      ptxt.className = 'note';
+      ptxt.style.marginBottom = '8px';
+      var pdur = birdJobDurationMs({ job:'craft', type: parkM.type }) / 1000;
+      var ppct = pdur > 0 ? Math.min(100, Math.floor((Number(parkM.elapsed) || 0) / pdur * 100)) : 0;
+      ptxt.textContent = parkLabel(parkM) + 'を預かっているわ（進み約 ' + ppct + '%）。材料は払い済みだから、再開に払い直しはいらないの。';
+      var prow = document.createElement('div'); prow.className = 'subtabs'; prow.style.marginBottom = '0';
+      var resumeBtn = document.createElement('button');
+      resumeBtn.type = 'button';
+      resumeBtn.id = 'birdParkResume';
+      resumeBtn.textContent = '再開する';
+      resumeBtn.addEventListener('click', function(){ loadBirdParkDraft(birdModalIdx); });
+      var dropBtn = document.createElement('button');
+      dropBtn.type = 'button';
+      dropBtn.id = 'birdParkDiscard';
+      var armed = birdParkArmIdx === birdModalIdx;
+      dropBtn.textContent = armed ? '本当に破棄する？（材料は戻らない）' : '破棄する';
+      if(armed) dropBtn.className = 'active';
+      dropBtn.addEventListener('click', function(){
+        if(birdParkArmIdx === birdModalIdx){ discardBirdPark(birdModalIdx); }
+        else{ birdParkArmIdx = birdModalIdx; renderBirdModal(); }
+      });
+      prow.appendChild(resumeBtn); prow.appendChild(dropBtn);
+      psec.appendChild(plb); psec.appendChild(ptxt); psec.appendChild(prow);
+      body.appendChild(psec);
     }
     var mkSeg = function(label, options, current, onPick){
       var sec = document.createElement('div'); sec.className = 'bird-modal-sec';

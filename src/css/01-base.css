@@ -276,6 +276,11 @@
   .bird-row .btime{color:var(--ink-soft);font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap;}
   .bird-row .bjob{font-size:12.5px;color:var(--ink-soft);line-height:1.5;margin:2px 0 6px;}
   .bird-row .pbar{margin-bottom:0;}
+  .bird-row:focus-visible{outline:2px solid var(--emerald);outline-offset:1px;}
+  .bird-row .bpark{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;}
+  .bird-row .bpark-txt{font-size:12.5px;color:var(--ink-soft);line-height:1.5;}
+  .bird-row .bpark-resume{font-family:inherit;font-size:12.5px;padding:4px 14px;border-radius:999px;border:1px solid var(--emerald);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap;}
+  .bird-row .bpark-resume:active{background:var(--emerald);color:#fff;}
   .bird-modal-sec{margin-bottom:14px;}
   .bird-modal-sec .bm-label{font-size:12.5px;font-weight:700;color:var(--ink-soft);margin-bottom:6px;}
 
