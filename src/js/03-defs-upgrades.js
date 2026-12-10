@@ -8,7 +8,7 @@
      This constant is the ONLY place the version lives: the settings
      build caption and the definition snapshot for the debug page both
      read it from here, so a version bump touches this one line. */
-  var GAME_VERSION = '3.6.6-beta.105';
+  var GAME_VERSION = '3.6.6-beta.106';
   var UPGRADES = [
     { id:'power', name:'つるの力', desc:'1タップでもらえる花のしずくが +1 増える。', base:15, growth:1.7, max:0,
       icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#2e7d4f" stroke-width="1.8" stroke-linecap="round"><path d="M12 21c0-6 1-10 5-14"/><path d="M12 13C9 13 6.5 11 6 7.5 9.5 7.5 12 9.5 12 13Z" fill="#57b87e" stroke="none"/><path d="M13 8c.3-3 2-5 5-5.5C18 6 16.5 8 13 8Z" fill="#8fd6ab" stroke="none"/></svg>' },
@@ -151,6 +151,18 @@
     { id:'soilgarden', name:'園土の恵み',  costLog:125, soilAccel:1.5,          desc:'園を耕して肥えた土の恵み。この周回、土壌が育つ速さがさらに ×1.5 になる。' },
     { id:'moonriver',  name:'月光の大河',   costLog:128, mult:{auto:20},         desc:'月光が大河になって森を潤す。この周回、精霊の自動生産が大きく跳ね上がる。' },
     { id:'harvestspring', name:'実りの泉', costLog:136, bloom:4,                desc:'実りの季節に湧き上がる泉。この周回、開花のたびに未受粉の花が増える量が大きく増す。' },
+    /* 鳥フェーズ供給パッケージ（alpha.195）：e100〜e140 の帯に通常
+       倍率の周回恵みを4つ追加する（検討資料
+       bird-phase-supply-study-2026-12-10 の案A）。帯で生きている
+       供給路——鳥と自動、花の供給（bloom）、指数、花のごほうび——に
+       寄せ、価格は既存の階段（100→106→113→120→125→128→136→140）の
+       隙間に散らす。効果は全て既存の集計座（mult／bloom／exp）に
+       乗り、価格は e250 の封印（blessSealed）の内側。名前・価格・
+       効果は報告書の一覧であけの差し替え判断を受ける前提の並び。 */
+    { id:'birdsdance', name:'鳥たちの円舞', costLog:110, mult:{auto:15},        desc:'空を舞う鳥たちの円舞。この周回、精霊の自動生産が大きく増す。' },
+    { id:'flowerpath', name:'花の巡路',     costLog:118, bloom:4,               desc:'鳥が花から花へと巡る路。この周回、開花のたびに未受粉の花が増える量が大きく増す。' },
+    { id:'expwing',    name:'指数の翼',     costLog:131, exp:0.007,             desc:'風を切る翼が、指数の形を描く。この周回、生産の指数に +0.007。' },
+    { id:'fruitcrown', name:'花果の冠',     costLog:138, mult:{flower:22},      desc:'花と果実を編み込んだ冠。この周回、花のごほうびが大きく跳ね上がる。' },
     /* 腐葉土の収量・第3段（蔦 e140 の帯、alpha.178）：humusferment の系統。 */
     { id:'humusdecomp', name:'分解者の恵み', costLog:140, humusYield:2,           desc:'森の床で働く、小さな分解者たちの恵み。この周回、落ち葉が腐葉土へ変わる収量がさらに ×2 になる。' },
     { id:'sunwomb',    name:'太陽の胎内',   costLog:144, mult:{all:8},           desc:'太陽の胎内で育つ森。この周回、すべての生産が大きく増す。' },
@@ -204,7 +216,7 @@
     { id:'soilcore',   name:'根源の土',     costLog:250, soilAccel:3,             desc:'森の根が最後に辿り着く、大地の根源の土。この周回、土壌が育つ速さがさらに ×3 になる。' },
     /* 原初の恵み（β先行・原初の発見トリガー）：e250 の恵み。設計どおり
        割引は一切効かず（noDiscount）、効果は伏せられたまま（fxText は
-       「？？？」を返す）。購入には根の力（大樹ツリー全94ノード）の
+       「？？？」を返す）。購入には根の力（大樹ツリー全95ノード）の
        コンプが必須で、未コンプのまま手を伸ばすと専用トーストで
        弾かれる（buyOnce のゲート）。一度受けると stats.primalBought
        で恒常保持され、二度と並ばない。受けた瞬間に原初の発見が

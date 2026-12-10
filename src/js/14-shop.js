@@ -357,7 +357,7 @@
     if(def.vine) return !!(state.tree && state.tree.vn_home);
     return false;
   }
-  /* 根の力コンプ：大樹ツリー（根の力）の全ノード（94ノード）を
+  /* 根の力コンプ：大樹ツリー（根の力）の全ノード（95ノード）を
      解放し尽くした状態。原初の恵みの購入条件。ツリーは永続で
      リセットされないので、一度満たせば以後ずっと満たし続ける。 */
   function rootTreeComplete(){

@@ -777,7 +777,8 @@
        速翼の恵み (e186) -> interval stage 2 (3 min) /
        豊穣の翼 (e193) -> yield 3
        群れを呼ぶ声 (tree bd_flock1) -> birds +1 /
-       群れを呼ぶ声・弐 (tree bd_flock2) -> birds +1
+       群れを呼ぶ声・弐 (tree bd_flock2) -> birds +1 /
+       群れを呼ぶ声・参 (tree bd_flock3) -> birds +1 (alpha.195)
        (alpha.134: the two 群れを呼ぶ声 were bird-band blessings
        until alpha.133; they are root-tree nodes now)              */
   function bpAchOn(id){ return !!(state.ach && state.ach[id]); }
@@ -824,12 +825,12 @@
   }
   /* The working flock: birds that can hold a job. 2 at unlock,
      +3 from the carried-seed ladder, +1 per 群れを呼ぶ声 tree
-     node (bd_flock1 / bd_flock2 — root-tree nodes since
-     alpha.134; they were per-run blessings before, and
+     node (bd_flock1 / bd_flock2 / bd_flock3 — root-tree nodes
+     since alpha.134; they were per-run blessings before, and
      migrateFlockV1 grants the nodes to saves that had bought
-     them, so the count never drops in the move) — 7 in
-     practice (one future slot stays unreleased, so the
-     structural ceiling is 8). */
+     them, so the count never drops in the move) — 8 at most.
+     alpha.195 releases the slot that stayed reserved until
+     now （あけ決定 2026-12-10：最大8羽）. */
   function birdIndividualCount(){
     if(!birdUnlocked()) return 0;
     var n = BPHASE.BASE_BIRDS;
@@ -838,6 +839,7 @@
     if(bpAchOn('bird_t150')) n++;
     if(state.tree && state.tree.bd_flock1) n++;
     if(state.tree && state.tree.bd_flock2) n++;
+    if(state.tree && state.tree.bd_flock3) n++;
     return n;
   }
   function syncBirdJobs(){

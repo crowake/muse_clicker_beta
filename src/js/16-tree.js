@@ -890,13 +890,13 @@
     so_deep3:{x:2150,y:2130}, so_deep4:{x:2130,y:1930}, so_deep5:{x:2010,y:1760},
     so_litter:{x:1720,y:2130}, so_decomp:{x:1900,y:2200},
     bd_home:{x:2300,y:2080}, bd_carry:{x:2310,y:1860}, bd_song:{x:2130,y:2240},
-    bd_flock1:{x:2240,y:1990}, bd_flock2:{x:2150,y:1810},
+    bd_flock1:{x:2240,y:1990}, bd_flock2:{x:2150,y:1810}, bd_flock3:{x:2160,y:1660},
     be_home:{x:1500,y:1750}, be_poll1:{x:1700,y:1900}, be_poll2:{x:1850,y:2030},
     be_grow1:{x:1600,y:1930}, be_grow2:{x:1500,y:2150},
     vn_home:{x:1520,y:470}, vn_bind:{x:1780,y:330}, vn_deep:{x:2010,y:150}, vn_exp:{x:1480,y:660},
     g_pre1:{x:1240,y:2340}, g_pre2:{x:1560,y:2360}, g_mult0:{x:1660,y:2352}, g_mult1:{x:1830,y:2360}, g_mult2:{x:2080,y:2352}, g_mult3:{x:2290,y:2330}
   };
-  var TREE_GLYPH = { root:'根', finger:'指', finger2:'絡', finger3:'千', spiritbond:'精', spirit2:'都', spirit3:'穹', herald:'迎', herald2:'双', herald3:'覚', eternal:'花', eternal2:'園', eternal3:'輪', sleep:'眠', timewalk:'時', timewalk2:'劫', heartwood:'心', bargain1:'交', gift1:'恵', bargain2:'金', gift2:'祝', bargain3:'淵', gift3:'星', crown:'冠', canopy:'宇', exp1:'数', exp2:'式', exp3:'天', canopy2:'頂', exp4:'果', exp5:'律', exp6:'芯', fr_exp1:'芽', fr_exp2:'樹', finger4:'神', spirit4:'郷', eternal4:'永', herald4:'暁', fr_garden:'園', fr_plot1:'区', fr_plot2:'拡', fr_boost1:'実', fr_boost2:'穣', fr_cycle1:'早', fr_long1:'久', fr_yield1:'結', link1:'連', link2:'蔓', link3:'環', link4:'極', ev_root:'兆', ev_pow1:'増', ev_pow2:'強', ev_pow3:'力', ev_alra:'誘', ev_fever1:'熱', ev_fever2:'炎', ev_fever3:'舞', ev_time1:'延', ev_time2:'伸', ev_time3:'悠', ev_freq1:'径', ev_freq2:'廊', ev_freq3:'風', ev_luck:'運', so_home:'土', so_deep1:'肥', so_deep2:'沃', so_deep3:'耕', so_deep4:'淵', so_deep5:'核', so_fruit:'壌', so_litter:'落', so_decomp:'分', bd_home:'鳥', bd_carry:'翼', bd_song:'囀', bd_flock1:'呼', bd_flock2:'声', be_home:'蜂', be_poll1:'受', be_poll2:'粉', be_grow1:'群', be_grow2:'巣', vn_home:'蔦', vn_bind:'束', vn_deep:'源', vn_exp:'網', g_pre1:'畝', g_pre2:'苗', g_mult0:'滋', g_mult1:'潤', g_mult2:'満', g_mult3:'盛' };
+  var TREE_GLYPH = { root:'根', finger:'指', finger2:'絡', finger3:'千', spiritbond:'精', spirit2:'都', spirit3:'穹', herald:'迎', herald2:'双', herald3:'覚', eternal:'花', eternal2:'園', eternal3:'輪', sleep:'眠', timewalk:'時', timewalk2:'劫', heartwood:'心', bargain1:'交', gift1:'恵', bargain2:'金', gift2:'祝', bargain3:'淵', gift3:'星', crown:'冠', canopy:'宇', exp1:'数', exp2:'式', exp3:'天', canopy2:'頂', exp4:'果', exp5:'律', exp6:'芯', fr_exp1:'芽', fr_exp2:'樹', finger4:'神', spirit4:'郷', eternal4:'永', herald4:'暁', fr_garden:'園', fr_plot1:'区', fr_plot2:'拡', fr_boost1:'実', fr_boost2:'穣', fr_cycle1:'早', fr_long1:'久', fr_yield1:'結', link1:'連', link2:'蔓', link3:'環', link4:'極', ev_root:'兆', ev_pow1:'増', ev_pow2:'強', ev_pow3:'力', ev_alra:'誘', ev_fever1:'熱', ev_fever2:'炎', ev_fever3:'舞', ev_time1:'延', ev_time2:'伸', ev_time3:'悠', ev_freq1:'径', ev_freq2:'廊', ev_freq3:'風', ev_luck:'運', so_home:'土', so_deep1:'肥', so_deep2:'沃', so_deep3:'耕', so_deep4:'淵', so_deep5:'核', so_fruit:'壌', so_litter:'落', so_decomp:'分', bd_home:'鳥', bd_carry:'翼', bd_song:'囀', bd_flock1:'呼', bd_flock2:'声', bd_flock3:'響', be_home:'蜂', be_poll1:'受', be_poll2:'粉', be_grow1:'群', be_grow2:'巣', vn_home:'蔦', vn_bind:'束', vn_deep:'源', vn_exp:'網', g_pre1:'畝', g_pre2:'苗', g_mult0:'滋', g_mult1:'潤', g_mult2:'満', g_mult3:'盛' };
   /* ---- Node icons (display only): each node gets a simple pictogram
      for its EFFECT category (tree = 全生産, ripple = タップ, wisp = 自動,
      flower = 花, chart = 指数, ...) and a branch colour (--bc, see the
@@ -959,7 +959,7 @@
     so_home:'layers', so_deep1:'layers', so_deep2:'layers', so_deep3:'layers',
     so_deep4:'layers', so_deep5:'layers', so_fruit:'seeds',
     bd_home:'bird', bd_carry:'feather', bd_song:'note',
-    bd_flock1:'bird', bd_flock2:'bird',
+    bd_flock1:'bird', bd_flock2:'bird', bd_flock3:'bird',
     be_home:'bee', be_poll1:'flower', be_poll2:'flower', be_grow1:'bee', be_grow2:'bee',
     so_litter:'layers', so_decomp:'layers',
     vn_home:'vine', vn_bind:'bundle', vn_deep:'swirl', vn_exp:'chart',

@@ -175,7 +175,12 @@
          granted the matching node by migrateFlockV1, so no save
          loses a bird. */
       { id:'bd_flock1', name:'群れを呼ぶ声', cost:30, req:['bd_home'], revealLog:100, desc:'仕事（増殖／特化型の作成）を任せられる鳥が +1 羽増える。もとは鳥帯の恵みだった呼び声が、根の力に移って常駐の力になった。' },
-      { id:'bd_flock2', name:'群れを呼ぶ声・弐', cost:50, req:['bd_flock1'], revealLog:100, desc:'仕事を任せられる鳥がさらに +1 羽増える。遠く高い空まで届く呼び声が、森に根づいた。' } ],
+      { id:'bd_flock2', name:'群れを呼ぶ声・弐', cost:50, req:['bd_flock1'], revealLog:100, desc:'仕事を任せられる鳥がさらに +1 羽増える。遠く高い空まで届く呼び声が、森に根づいた。' },
+      /* alpha.195: the reserved eighth working-bird slot is
+         released as the third call （あけ決定 2026-12-10：仕事鳥の
+         最大は8羽）。Cost follows the branch's depth steps
+         (30 -> 50 -> 80). */
+      { id:'bd_flock3', name:'群れを呼ぶ声・参', cost:80, req:['bd_flock2'], revealLog:100, desc:'仕事を任せられる鳥がさらに +1 羽増える（最大8羽）。森の隅々まで届く呼び声が、根の力に深く根づいた。' } ],
     /* alpha.134: the bee branch — new layer row, same shape as
        the soil / bird / vine rows. Its head is the bees'
        permanent unlock, moved here from the primal tree's
