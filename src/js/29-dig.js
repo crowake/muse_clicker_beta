@@ -935,17 +935,38 @@
      than 5 properties, so the table covers every real case;
      the index is clamped regardless. */
   var DIG_REROLL_LOCK_MULT = [0.5, 1, 3, 12, 60];
+  /* alpha.210: the dig.reroll KIND's relief (spKindRerollRelief,
+     25-bird-phase.js) folds in HERE, on the lock ladder only:
+     each step ratio r of the table (x2 / x3 / x4 / x5) is
+     replaced by 1 + (r - 1)(1 - s) and the ladder is rebuilt
+     from the 0-lock base — so 0 locks never moves, and the
+     factorial cliff softens towards its top (at s = 25% the
+     4-lock factor reads about x42.7 instead of x90; at the
+     unreachable asymptote s = 0.5, about x16.9). A separate
+     frame from the basic seed's flat division below: the
+     basic seed is wide and shallow on the whole cost, the
+     kind works the lock cliff only. Identity while the
+     kind's pools stand at 0. */
+  function digRerollLockMult(k){
+    var s = spKindRerollRelief();
+    if(!(s > 0) || k <= 0) return DIG_REROLL_LOCK_MULT[k];
+    var m = DIG_REROLL_LOCK_MULT[0];
+    for(var i = 1; i <= k; i++){
+      var r = DIG_REROLL_LOCK_MULT[i] / DIG_REROLL_LOCK_MULT[i - 1];
+      m *= 1 + (r - 1) * (1 - s);
+    }
+    return m;
+  }
   function digRerollCost(it, lockedCount){
     var k = Math.floor(Number(lockedCount) || 0);
     if(k < 0) k = 0;
     if(k > DIG_REROLL_LOCK_MULT.length - 1) k = DIG_REROLL_LOCK_MULT.length - 1;
     /* alpha.201: the dig BASIC seed's reroll share divides the
        cost (seedChanMult at the 0.25 channel weight) — the
-       basic-seed side of the dig.reroll dial, whose specialized
-       kind reader is still unwired (see spKindEffectText). The
-       cost is ceiled after the division, so it never rounds
-       below the divided value. Identity while no dig株 grows. */
-    return Math.ceil(digDismantleYield(it) * DIG_REROLL_LOCK_MULT[k] * 1.5 / seedChanMult('dig', 'reroll'));
+       basic-seed side of the dig.reroll dial. The cost is
+       ceiled after the division, so it never rounds below the
+       divided value. Identity while no dig株 grows. */
+    return Math.ceil(digDismantleYield(it) * digRerollLockMult(k) * 1.5 / seedChanMult('dig', 'reroll'));
   }
   function digReroll(uid, lockedIdx){
     var d = dig();
@@ -1492,6 +1513,7 @@
       + '<span style="font-size:13px;">コスト <b>' + cost + ' pt</b>（所持 ' + (d.points || 0) + ' pt）</span>'
       + '<button type="button" data-digact="reroll" data-diguid="' + it.uid + '" style="' + DIG_BTN_ON + '"' + (((d.points || 0) < cost || allLocked) ? ' disabled' : '') + '>振り直す</button></div>'
       + (allLocked ? '<p class="note" style="margin:4px 0 0;">全部固定されていると振り直せないわ。</p>' : '')
+      + ((lockedCount > 0 && spKindRerollRelief() > 0) ? '<p class="note" style="margin:4px 0 0;">特化種「リロールロック費用軽減」で、ロック費用の跳ね上がりが ' + (spKindRerollRelief() * 100).toFixed(1) + '% 緩んでいるわ。</p>' : '')
       + '</div>';
     return h;
   }

@@ -167,8 +167,8 @@
      (breed), never create them (craft refuses dig material
      and the craft yield draw never names a dig kind). Three
      of the four dig kinds read onto the dig dials (survey /
-     disc / dism); dig.reroll's reader is still unwired — its
-     effect line says so, as before.
+     disc / dism); dig.reroll's reader landed in alpha.210
+     (the lock-cost relief, spKindRerollRelief below).
      The old per-type pools and stocks were read into the
      heir kinds by migrateSpKindsV1 (06-state.js). */
   var SP_KIND_DEFS = [
@@ -203,7 +203,7 @@
     { key:'dig.survey',   type:'dig',    name:'調査速度',             form:'倍率型' },
     { key:'dig.disc',     type:'dig',    name:'要求調査ポイント緩和', form:'除数型' },
     { key:'dig.dism',     type:'dig',    name:'分解ポイント効率',     form:'倍率型' },
-    { key:'dig.reroll',   type:'dig',    name:'リロール値引き',       form:'除数型' }
+    { key:'dig.reroll',   type:'dig',    name:'リロールロック費用軽減', form:'軽減型' }
   ];
   var SP_KIND_BY_ID = {};
   SP_KIND_DEFS.forEach(function(kd){ SP_KIND_BY_ID[kd.key] = kd; });
@@ -462,6 +462,13 @@
     BREED_COEF: 0.15, BREED_N: 50,
     SELF_COEF: 0.5, SELF_N: 50,
     CPOLL_MAX: 0.1, CPOLL_K: 1000,
+    /* alpha.210 placeholders （仮置き, あけ 2026-12-11 —
+       deliberately restrained): the dig.reroll lock-relief
+       rate's rational saturation, s = REROLL_MAX x ptEff /
+       (ptEff + REROLL_K). The 0.5 is a THEORETICAL ceiling
+       the curve only approaches (ptEff 10,000 -> s = 25%);
+       no clamp is applied anywhere. */
+    REROLL_MAX: 0.5, REROLL_K: 10000,
     POW_A: 0.002, POW_B: 0.02, POW_PT_PER_LV: 50,
     DERIVE_MAX: 0.30, DERIVE_K: 2000,
     LINK_PER: 0.005, LINK_N: 50,
@@ -656,10 +663,30 @@
      N 50, log-decay, no hard cap). The dig pools still have
      no supply line, so this reads 1 until one exists. */
   function spKindDismMult(){ return spKindMultF('dig.dism', SPK.MULT_COEF, SPK.MULT_N); }
+  /* alpha.210: dig.reroll's reader — the lock-cost relief
+     rate s （あけ's ruling, 2026-12-11: form B). The kind
+     eases the reroll LOCK ladder's factorial jumps, never
+     the cost as a whole — the flat discount on the whole
+     cost is the dig BASIC seed's reroll channel, a separate
+     frame that divides inside digRerollCost (29-dig.js),
+     where this rate reshapes the lock table's step ratios.
+     Shape: the pools are summed in pt FIRST (main +
+     PASSIVE_DEPTH x passive — the same reading as every
+     other kind) and the sum passes through ONE rational
+     saturation, s = REROLL_MAX x ptEff / (ptEff + REROLL_K),
+     so the theoretical ceiling is exactly 0.5, approached
+     asymptotically and never clamped (ptEff 1,000 -> ~4.5%,
+     10,000 -> 25%). Like flower.poll, the passive folds in
+     ahead of the dial's own saturation instead of through
+     spkPassiveCap: the saturation IS this dial's guard. */
+  function spKindRerollRelief(){
+    var pt = spKindPt('dig.reroll') + SPK.PASSIVE_DEPTH * spKindPassivePt('dig.reroll');
+    if(!(pt > 0)) return 0;
+    return SPK.REROLL_MAX * pt / (pt + SPK.REROLL_K);
+  }
   /* The effective-value line for one kind, shown in the
      garden's kind list and quoted when a specialized fruit of
-     that kind is harvested. dig.reroll still has no reader:
-     its line states the planned form without a live value. */
+     that kind is harvested. */
   function spKindEffectText(key){
     var kd = SP_KIND_BY_ID[key];
     if(!kd) return '';
@@ -695,7 +722,7 @@
       case 'dig.survey': return '調査速度 ×' + spKindSurveyMult().toFixed(3);
       case 'dig.disc': return '要求調査ポイント ÷' + spKindDiscDiv().toFixed(3);
       case 'dig.dism': return '分解ポイント ×' + spKindDismMult().toFixed(3);
-      case 'dig.reroll': return 'リロール値引き（効きの接続はこれから）';
+      case 'dig.reroll': return 'リロールのロック費用の跳ね上がり軽減率 ' + (spKindRerollRelief() * 100).toFixed(2) + '%';
     }
     return '';
   }
@@ -711,8 +738,9 @@
      the one exception in shape, not in honesty: its term is
      the actual increment of spKindPollCoef over the main-only
      value (that dial's operative cap is CPOLL_MAX on the sum —
-     see spKindPollCoef). dig.reroll has no reader yet, so its
-     term is 0. */
+     see spKindPollCoef). dig.reroll (alpha.210) is shaped the
+     same way: its term is the increment of spKindRerollRelief
+     over the main-only rate. */
   function spKindPassiveTerm(key){
     var ppt = spKindPassivePt(key);
     if(!(ppt > 0)) return 0;
@@ -741,6 +769,11 @@
       case 'tsuta.self': case 'tsuta.growth': return spkPassiveCap(D * spKindMultExAt(ppt, SPK.SELF_COEF, SPK.SELF_N));
       case 'tsuta.quest': case 'tsuta.reward': return spkPassiveCap(D * spKindLogAddAt(ppt, SPK.DIAL_PER, SPK.DIAL_N));
       case 'dig.survey': case 'dig.disc': case 'dig.dism': return spkPassiveCap(D * spKindMultExAt(ppt, SPK.MULT_COEF, SPK.MULT_N));
+      case 'dig.reroll': {
+        var mpt = spKindPt(key);
+        var mainOnly = mpt > 0 ? SPK.REROLL_MAX * mpt / (mpt + SPK.REROLL_K) : 0;
+        return spKindRerollRelief() - mainOnly;
+      }
     }
     return 0;
   }
@@ -781,7 +814,7 @@
       case 'dig.survey': return '調査速度 ×' + (1 + t).toFixed(3) + ' 分';
       case 'dig.disc': return '要求調査ポイント ÷' + (1 + t).toFixed(3) + ' 分';
       case 'dig.dism': return '分解ポイント ×' + (1 + t).toFixed(3) + ' 分';
-      case 'dig.reroll': return 'リロール値引き（効きの接続はこれから）';
+      case 'dig.reroll': return 'ロック費用の跳ね上がり軽減率 +' + (t * 100).toFixed(2) + '%';
     }
     return '';
   }
