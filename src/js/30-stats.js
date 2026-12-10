@@ -348,7 +348,7 @@
       }
     }
     /* ================= 果樹園 ================= */
-    var pasvKinds = [['all','全増加'],['tsuru','つる'],['spirit','精霊'],['flower','花'],['bee','蜂'],['bird','鳥'],['tsuta','蔦'],['soil','土']];
+    var pasvKinds = [['all','全増加'],['tsuru','つる'],['spirit','精霊'],['flower','花'],['bee','蜂'],['bird','鳥'],['tsuta','蔦'],['soil','土'],['dig','発掘']];
     var pasvAny = false;
     pasvKinds.forEach(function(pk){ if(passivePt(pk[0]) > 0) pasvAny = true; });
     if(fruitUnlocked() || (state.stats && (state.stats.fruits || 0) > 0) || pasvAny){

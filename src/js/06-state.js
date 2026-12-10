@@ -1239,7 +1239,7 @@
      lives with the fruit-garden code below; the sanitizers only
      need the id list, which is fixed here so load-time migration
      never depends on definition order. */
-  var SEED_TYPE_IDS = ['all','tsuru','spirit','flower','bee','soil','bird','tsuta'];
+  var SEED_TYPE_IDS = ['all','tsuru','spirit','flower','bee','soil','bird','tsuta','dig'];
   function seedTypeKnown(id){ return SEED_TYPE_IDS.indexOf(id) >= 0; }
   function emptySeedStock(){
     var o = {};

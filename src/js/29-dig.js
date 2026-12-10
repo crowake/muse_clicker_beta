@@ -85,9 +85,12 @@
   /* alpha.148: the dig.disc kind （要求調査ポイント緩和）
      divides the requirement beside the sv_disc node — the
      kind's divisor is the decaying multiplier form, so the
-     requirement eases towards (never to) zero. The dig pools
-     have no supply line yet, so this reads 1 today. */
-  function digSurveyDiscMult(){ return Math.pow(0.99, primalLevel('sv_disc')) / spKindDiscDiv(); }
+     requirement eases towards (never to) zero.
+     alpha.201: the dig BASIC seed's disc share joins as one
+     more divisor frame of the same shape (seedChanMult carries
+     the type factor — basic株 and specialized株 alike — at the
+     channel's 0.25 weight). Identity while no dig株 grows. */
+  function digSurveyDiscMult(){ return Math.pow(0.99, primalLevel('sv_disc')) / spKindDiscDiv() / seedChanMult('dig', 'disc'); }
   /* alpha.90: the survey readouts' number rendering.
      alpha.92: the sub-1e21 raw-digit branch is gone. It kept
      the old double print form below 1e21, but a progress of
@@ -395,8 +398,41 @@
     digRecentFinds.unshift(text);
     if(digRecentFinds.length > 5) digRecentFinds.length = 5;
   }
+  /* alpha.201: the find side's OWN seed draw. The harvest draw
+     (rollSeedType / seedPoolTypes in 21-fruit-harvest) must
+     never name dig — あけ's ruling: dig seeds enter only from
+     finds — so the find draw is separate: the same shape as the
+     harvest draw (half 全増加， the rest split evenly over the
+     unlocked pool), with 'dig' standing in the pool beside the
+     element types. Digging itself is the gate, so dig is in
+     this pool whenever a find can happen at all. */
+  function digFindSeedType(){
+    if(Math.random() < 0.5) return 'all';
+    var pool = seedPoolTypes().concat(['dig']);
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+  /* alpha.201: the rare specialized-seed drop （あけ's sizing,
+     2026-12-11: 「たまーに、気づいたら増えてるぐらい」). Every
+     find — seed, amber or fossil — rolls this once: on a hit,
+     ONE seed of a random dig kind joins the specialized stock.
+     This is the ONLY birthplace of dig specialized seeds: the
+     birds' craft never yields them and breeding only
+     multiplies stock already held. PROVISIONAL rate. The grant
+     is quiet: it rides the recent-finds feed like any seed
+     find, with no fanfare of its own. */
+  var DIG_SP_SEED_CHANCE = 0.02;
+  function digRollSpSeedDrop(){
+    if(Math.random() >= DIG_SP_SEED_CHANCE) return null;
+    var kinds = spKindsOfType('dig');
+    if(!kinds.length) return null;
+    var kd = kinds[Math.floor(Math.random() * kinds.length)];
+    addSpKindStock(kd.key, 1);
+    digNoteFind('種：' + spKindSeedName(kd.key) + ' ×1');
+    return kd.key;
+  }
   function digGrantFind(tier){
     var d = dig();
+    var spDrop = digRollSpSeedDrop();
     var t = digTierN(tier);
     var w = digFindWFor(t);
     var tot = w.seed + w.amber + w.fossil;
@@ -407,12 +443,12 @@
     else kind = 'fossil';
     if(kind === 'seed'){
       var n = 1 + Math.floor(Math.random() * 3);
-      var type = rollSeedType();
+      var type = digFindSeedType();
       addSeedStock(type, n);
       var sname = type;
       for(var si = 0; si < SEED_TYPES.length; si++){ if(SEED_TYPES[si].id === type){ sname = SEED_TYPES[si].name || type; break; } }
       digNoteFind('種：' + sname + ' ×' + n);
-      return { kind:'seed', type:type, n:n };
+      return { kind:'seed', type:type, n:n, spDrop: spDrop };
     }
     var it = digMakeItem(t, { mat: kind });
     /* beta.56: auto-dismantle and the cap, judged HERE — the
@@ -448,14 +484,14 @@
          an at-cap player's pane rebuild once a second for as
          long as finds kept converting, which was half of the
          beta.60 freeze. */
-      return { kind: kind, item: it, auto: autoWhy, yield: ay };
+      return { kind: kind, item: it, auto: autoWhy, yield: ay, spDrop: spDrop };
     }
     d.items.push(it);
     d.totalFound = (d.totalFound || 0) + 1;
     digNoteFind(digItemName(it) + '（' + DIG_RARITY_NAMES[it.rarity] + '・Lv' + it.level + '）');
     v2FindNotify('発掘 <b>' + digItemName(it) + '</b>（' + DIG_RARITY_NAMES[it.rarity] + '・Lv' + it.level + '）');
     digSig = '';
-    return { kind: kind, item: it };
+    return { kind: kind, item: it, spDrop: spDrop };
   }
   function digProcessFinds(){
     /* one processing pass is one batching unit: however many
@@ -577,6 +613,17 @@
        identity until a supply line exists) */
     var kindM = spKindSurveyMult();
     if(kindM !== 1) inc = bnMulNum(inc, kindM);
+    /* alpha.201: the dig BASIC seed's survey share and the
+       basic dig株's banked harvest passive join the same
+       increment — the seed factor at its 0.25 channel weight
+       (seedChanMult) and the passive as its own multiplier
+       (passiveMult('dig'), fed by basic dig fruit harvests at
+       PASSIVE_K.dig). Both are exactly 1 while no dig株 has
+       ever grown, so the accrual is untouched until then. */
+    var seedM = seedChanMult('dig', 'survey');
+    if(seedM !== 1) inc = bnMulNum(inc, seedM);
+    var pasvM = passiveMult('dig');
+    if(pasvM !== 1) inc = bnMulNum(inc, pasvM);
     d.prog = bnAdd(toBN(d.prog), inc);
     /* alpha.161: the supply share of this accrual — the one
        survey credit site (the offline settlement accrues
@@ -597,8 +644,11 @@
     var s = vine2Strands();
     /* alpha.98: the readout carries the survey knobs' income
        side (conversion x final gain), so the displayed rate is
-       the rate the survey actually accrues at. */
-    var m = digSurveyConvMult() * digSurveyGainMult() * spKindSurveyMult();
+       the rate the survey actually accrues at. alpha.201: the
+       composition mirrors digAccrue exactly — the kind factor,
+       the basic seed's survey share and the basic harvest
+       passive ride along. */
+    var m = digSurveyConvMult() * digSurveyGainMult() * spKindSurveyMult() * seedChanMult('dig', 'survey') * passiveMult('dig');
     if(bnCmp(s, bnFromNumber(1e15)) <= 0) return String(Math.round(bnFloorNumCapped(s, 1e15) * DIG_RATE * m * 100) / 100);
     return fmt(bnMulNum(s, DIG_RATE * m));
   }
@@ -612,7 +662,7 @@
      the rebuild signature. */
   function digSupplyRateText(){
     var s = vine2Strands();
-    var m = digSurveyConvMult() * digSurveyGainMult() * spKindSurveyMult() * DIG_SUPPLY_SHARE;
+    var m = digSurveyConvMult() * digSurveyGainMult() * spKindSurveyMult() * seedChanMult('dig', 'survey') * passiveMult('dig') * DIG_SUPPLY_SHARE;
     if(bnCmp(s, bnFromNumber(1e15)) <= 0) return String(Math.round(bnFloorNumCapped(s, 1e15) * DIG_RATE * m * 100) / 100);
     return fmt(bnMulNum(s, DIG_RATE * m));
   }
@@ -775,8 +825,12 @@
      there already prescribes exactly this). Points stay
      integral: the product is floored (never rounds a gain up).
      At dig.dism pt 0 the multiplier is exactly 1 and this is
-     the old fixed formula, unchanged. */
-  function digDismantleYield(it){ return Math.floor((it.rarity + 1) * it.level * 2 * spKindDismMult()); }
+     the old fixed formula, unchanged.
+     alpha.201: the dig BASIC seed's dism share (seedChanMult
+     at the 0.25 channel weight) folds in at the same single
+     site, so the reroll anchor follows it too. Identity while
+     no dig株 grows. */
+  function digDismantleYield(it){ return Math.floor((it.rarity + 1) * it.level * 2 * spKindDismMult() * seedChanMult('dig', 'dism')); }
   function digDismantle(uid){
     var d = dig();
     if(d.equipped.indexOf(uid) >= 0) return false;
@@ -819,7 +873,13 @@
     var k = Math.floor(Number(lockedCount) || 0);
     if(k < 0) k = 0;
     if(k > DIG_REROLL_LOCK_MULT.length - 1) k = DIG_REROLL_LOCK_MULT.length - 1;
-    return Math.ceil(digDismantleYield(it) * DIG_REROLL_LOCK_MULT[k] * 1.5);
+    /* alpha.201: the dig BASIC seed's reroll share divides the
+       cost (seedChanMult at the 0.25 channel weight) — the
+       basic-seed side of the dig.reroll dial, whose specialized
+       kind reader is still unwired (see spKindEffectText). The
+       cost is ceiled after the division, so it never rounds
+       below the divided value. Identity while no dig株 grows. */
+    return Math.ceil(digDismantleYield(it) * DIG_REROLL_LOCK_MULT[k] * 1.5 / seedChanMult('dig', 'reroll'));
   }
   function digReroll(uid, lockedIdx){
     var d = dig();

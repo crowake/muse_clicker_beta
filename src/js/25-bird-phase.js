@@ -157,12 +157,18 @@
        - each kind's pt feeds exactly ONE effect, narrow and
          deep, at the action points named in SP_KIND_DEFS'
          consumers across the production code.
-     発掘 (dig) has no seed entity: its four kinds own pools
-     (and two of them — survey speed and requirement relief —
-     already read onto the dig dials), but no supply line
-     feeds the dig pools yet, and the dismantle / reroll kinds'
-     readers land in the next flight （便4). Their pools sit
-     at 0 — every dig factor below is the identity there.
+     alpha.201: 発掘 (dig) is a seed-bearing category like the
+     other seven now — あけ's ruling (2026-12-11) gave it the
+     ninth basic seed (20-fruit-seeds) and real kind stocks.
+     The dig kinds' supply lines are the dig finds themselves
+     (a rare specialized-seed drop and the basic-seed share of
+     the find draw, both in 29-dig.js) plus the alpha.161
+     assignment; the birds may only MULTIPLY dig kinds
+     (breed), never create them (craft refuses dig material
+     and the craft yield draw never names a dig kind). Three
+     of the four dig kinds read onto the dig dials (survey /
+     disc / dism); dig.reroll's reader is still unwired — its
+     effect line says so, as before.
      The old per-type pools and stocks were read into the
      heir kinds by migrateSpKindsV1 (06-state.js). */
   var SP_KIND_DEFS = [
@@ -205,7 +211,7 @@
      the old per-type passive's seat in the migration, and the
      default kind wherever a stored specialized reference
      carries no kind of its own. */
-  var SP_HEIR_KIND = { tsuru:'tsuru.tap', spirit:'spirit.pow', flower:'flower.bloom', bee:'bee.gather', soil:'soil.growth', bird:'bird.breed', tsuta:'tsuta.self' };
+  var SP_HEIR_KIND = { tsuru:'tsuru.tap', spirit:'spirit.pow', flower:'flower.bloom', bee:'bee.gather', soil:'soil.growth', bird:'bird.breed', tsuta:'tsuta.self', dig:'dig.survey' };
   var SP_KIND_TYPES = ['tsuru', 'spirit', 'flower', 'bee', 'soil', 'bird', 'tsuta', 'dig'];
   function spKindDef(key){ return SP_KIND_BY_ID[key] || null; }
   function spKindsOfType(type){ return SP_KIND_DEFS.filter(function(kd){ return kd.type === type; }); }
@@ -245,7 +251,7 @@
   function effPlantBonusOf(id){ return effBonusOf(id) * plantMult() * orchardG(); }
   function spEffBonusOf(id){ return spBonusOf(id) * plantMult() * orchardG(); }
   /* ---- specialized seed stock --------------------------------
-     Per KIND for the seven seed categories (spKindStock);
+     Per KIND for the eight seed categories (spKindStock);
      'all' keeps its per-type stock (spStock) — the exception
      pair has no kinds. spStockCount(id) remains the per-type
      TOTAL every aggregate reader (breed list, modal, payment
@@ -290,6 +296,12 @@
      kinds. Each completion re-reads the stock, so a batch of
      completions settled together fills the gaps one by one. */
   function craftYieldKindKey(type){
+    /* alpha.201: dig kinds are NEVER a craft yield — the draw
+       does not name them, so no completed craft can create a
+       dig specialized seed (they enter only from dig finds).
+       addSpKindStock(null) is a no-op, so a null here simply
+       grants no seed. */
+    if(type === 'dig') return null;
     var kinds = spKindsOfType(type);
     if(!kinds.length) return null;
     var missing = kinds.filter(function(kd){ return spKindStockCount(kd.key) <= 0 && !spKindPlanted(kd.key); });
@@ -912,6 +924,14 @@
      resumes the moment the stock recovers. Automation itself
      never switches off over a shortage. */
   function tryStartCraft(j, at){
+    /* alpha.201: craft NEVER starts on dig material — the birds
+       do not create dig kinds （あけ's ruling, 2026-12-11: dig
+       specialized seeds enter only from dig finds; the birds'
+       sole dig role is breeding what the player already holds).
+       The modal already keeps dig out of the craft type picks;
+       this guard is the belt-and-braces for restored or legacy
+       job records, and it consumes nothing. */
+    if(j.type === 'dig') return false;
     if(seedStockCount(j.type) < BPHASE.CRAFT_COST) return false;
     addSeedStock(j.type, -BPHASE.CRAFT_COST);
     j.start = at;
@@ -1619,10 +1639,21 @@
       { value:'idle', label:'待機' },
       { value:'breed', label:'増殖' },
       { value:'craft', label:'特化型の作成' }
-    ], d.job, function(v){ d.job = v; renderBirdModal(); }));
+    ], d.job, function(v){
+      d.job = v;
+      /* alpha.201: craft has no dig form — switching a dig
+         breeding target over to craft falls back to 全増加
+         material instead of stranding the job on a type the
+         craft can never start. */
+      if(v === 'craft' && d.type === 'dig'){ d.type = 'all'; d.spk = null; }
+      renderBirdModal();
+    }));
     if(d.job !== 'idle'){
       var typeOpts = [];
-      SEED_TYPES.forEach(function(def){ if(seedTypeVisible(def)) typeOpts.push({ value: def.id, label: def.short }); });
+      /* alpha.201: for craft, 発掘 is not among the material
+         picks — the birds never create dig kinds; dig appears
+         only in the breed list, where it multiplies held stock. */
+      SEED_TYPES.forEach(function(def){ if(!seedTypeVisible(def)) return; if(d.job === 'craft' && def.id === 'dig') return; typeOpts.push({ value: def.id, label: def.short }); });
       body.appendChild(mkSeg(d.job === 'breed' ? '増やす種の種類' : '材料にする基本型', typeOpts, d.type, function(v){ d.type = v; d.spk = SP_HEIR_KIND[v] || null; renderBirdModal(); }));
       if(d.job === 'breed'){
         body.appendChild(mkSeg('増やす対象', [

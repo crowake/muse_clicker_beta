@@ -160,7 +160,9 @@
     state.fruit.plants.push(pl);
     state.fruit.clearedAt = 0;
     var nm2 = kk ? spKindSeedName(kk) : spSeedName(typeId);
-    say(nm2 + 'を植えたわ。鳥たちが遠方で仕上げてきた種よ——まずは成熟の時間、静かに育つのを見守りましょ。');
+    /* alpha.201: a dig kind's seed was dug up, not bird-made —
+       the planting line names its real source. */
+    say(nm2 + 'を植えたわ。' + (kd && kd.type === 'dig' ? '発掘で見つけた種よ' : '鳥たちが遠方で仕上げてきた種よ') + '——まずは成熟の時間、静かに育つのを見守りましょ。');
     toast(nm2 + 'を植えた <b>区画 ' + state.fruit.plants.length + ' / ' + fruitSlots() + '</b>（成熟まで ' + fmtTime(beeTimerDurationMs(maturationMs()) / 1000) + '・全体の寿命 ' + fmtTime((beeTimerDurationMs(maturationMs()) + productionDurationMs()) / 1000) + '）', 'ntFruitPlant');
     chime();
     renderFruit();
@@ -651,7 +653,10 @@
       SP_KIND_TYPES.forEach(function(type){
         if(type === 'dig' && !(typeof digUnlocked === 'function' && digUnlocked())) return;
         if(type === 'tsuta' && !vineUnlocked()) return;
-        var tdef = type === 'dig' ? null : seedDef(type);
+        /* alpha.201: dig has a seed def now, so it takes the
+           same icon / name path as every other type (before, it
+           was the one type with no def and wore a ⛏ instead). */
+        var tdef = seedDef(type);
         spKindsOfType(type).forEach(function(kd){
           var pt = spKindPt(kd.key);
           var row = document.createElement('div');
@@ -674,9 +679,12 @@
           bd.appendChild(dsp);
           if(gardenDetailIsOpen('spk:' + kd.key)){
             var ds = document.createElement('div'); ds.className = 'sdesc';
-            ds.textContent = type === 'dig'
-              ? '成長形態：' + kd.form + '。発掘には種の実体がないから、この種類のプールへ供給する仕組みはまだないの（今は 0 のまま）。'
-              : '成長形態：' + kd.form + '。特化型の種の所持数 ×' + spKindStockCount(kd.key) + '（植えると、この種類に積み上がる特化株になるわ）。';
+            /* alpha.201: dig kinds hold real seed stock now —
+               the old "no seed entity" line is gone; dig takes
+               the same stock wording, with the find named as
+               the source in place of the birds. */
+            ds.textContent = '成長形態：' + kd.form + '。特化型の種の所持数 ×' + spKindStockCount(kd.key) + '（植えると、この種類に積み上がる特化株になるわ）。'
+              + (type === 'dig' ? 'この種は発掘の発見からのみ手に入るの（鳥は増殖だけを受け持つわ）。' : '');
             bd.appendChild(ds);
           }
           row.appendChild(ic); row.appendChild(bd);
@@ -943,7 +951,6 @@
       stockBox.appendChild(row);
     });
     SP_KIND_DEFS.forEach(function(kd){
-      if(kd.type === 'dig') return;
       var def = seedDef(kd.type);
       if(!seedTypeVisible(def)) return;
       var n = spKindStockCount(kd.key);
@@ -960,7 +967,10 @@
       body.appendChild(gardenDetailHead(nm, 'stocksp:' + kd.key, spKindSeedName(kd.key)));
       if(gardenDetailIsOpen('stocksp:' + kd.key)){
         var ds = document.createElement('div'); ds.className = 'sdesc';
-        ds.textContent = '鳥たちが仕上げてきた特化型。植えると ' + def.target + ' へ特化ボーナス +' + spEffBonusOf(kd.type).toFixed(2) + '／株（ルーツの品種Lv・株ブースト・果樹園倍率で伸びる）で効き、実と時間供給は「' + kd.name + '」の種類に積み上がるわ。実りを終えると同じ種類の特化型の種が戻ってくるわ。';
+        /* alpha.201: dig kinds are the one family the birds did
+           NOT finish — they are found, not made — so their line
+           names the find as the source. */
+        ds.textContent = (kd.type === 'dig' ? '発掘で見つけた特化型。' : '鳥たちが仕上げてきた特化型。') + '植えると ' + def.target + ' へ特化ボーナス +' + spEffBonusOf(kd.type).toFixed(2) + '／株（ルーツの品種Lv・株ブースト・果樹園倍率で伸びる）で効き、実と時間供給は「' + kd.name + '」の種類に積み上がるわ。実りを終えると同じ種類の特化型の種が戻ってくるわ。';
         body.appendChild(ds);
       }
       var btn = document.createElement('button');

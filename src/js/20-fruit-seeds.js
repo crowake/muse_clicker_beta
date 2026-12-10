@@ -253,7 +253,21 @@
       svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="36" r="21" fill="#7ec3e8"/><path d="M32 15c6-5 13-5 16-3-1 5-7 9-13 8z" fill="#3f9e4d"/><path d="M18 38c6-8 16-11 24-8-2 3-5 5-8 6 3 0 6 1 8 3-8 4-18 3-24-1z" fill="#ffffff" opacity=".75"/><circle cx="40" cy="30" r="2" fill="#1d4e6b"/><ellipse cx="23" cy="27" rx="4" ry="6" fill="#ffffff" opacity=".35"/></svg>' },
     { id:'tsuta', name:'蔦の種', fruitName:'蔦の実', short:'蔦', target:'巡る蔦の営み全体', bonus:1.5,
       desc:'巡る蔦の営み全体（自前の生産・成長・クエスト・報酬）へ 1株で ×{per} ぶんが薄く広がり、加算で重なる',
-      svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M34 12c0-3 2-6 5-7" stroke="#4a2a7a" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M39 5c6-2 11 0 13 2-2 4-7 6-13 5z" fill="#3f9e4d"/><path d="M14 14c-3 4-2 9 2 11 3 1 6-1 6-4" fill="none" stroke="#4a2a7a" stroke-width="3" stroke-linecap="round"/><g fill="#6a3fb5"><circle cx="22" cy="24" r="7"/><circle cx="36" cy="22" r="7"/><circle cx="48" cy="26" r="6.5"/><circle cx="28" cy="35" r="7"/><circle cx="42" cy="35" r="7"/><circle cx="35" cy="46" r="7"/><circle cx="34" cy="56" r="6"/></g><g fill="#ffffff" opacity=".35"><circle cx="19" cy="21" r="2.2"/><circle cx="33" cy="19" r="2.2"/><circle cx="25" cy="32" r="2.2"/><circle cx="32" cy="43" r="2.2"/></g></svg>' }
+      svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M34 12c0-3 2-6 5-7" stroke="#4a2a7a" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M39 5c6-2 11 0 13 2-2 4-7 6-13 5z" fill="#3f9e4d"/><path d="M14 14c-3 4-2 9 2 11 3 1 6-1 6-4" fill="none" stroke="#4a2a7a" stroke-width="3" stroke-linecap="round"/><g fill="#6a3fb5"><circle cx="22" cy="24" r="7"/><circle cx="36" cy="22" r="7"/><circle cx="48" cy="26" r="6.5"/><circle cx="28" cy="35" r="7"/><circle cx="42" cy="35" r="7"/><circle cx="35" cy="46" r="7"/><circle cx="34" cy="56" r="6"/></g><g fill="#ffffff" opacity=".35"><circle cx="19" cy="21" r="2.2"/><circle cx="33" cy="19" r="2.2"/><circle cx="25" cy="32" r="2.2"/><circle cx="32" cy="43" r="2.2"/></g></svg>' },
+    /* alpha.201: the ninth basic seed — 発掘の種. Dig had four
+       specialized kinds (pools only) but no seed entity at all;
+       あけ's ruling (2026-12-11) gives the category a basic seed
+       like the other eight. Its bonus is the same placeholder
+       grade as the bee seed's (1.0) and spreads thinly over the
+       four dig dials through SEED_CHAN_W (survey / disc / dism /
+       reroll at 0.25 each — the four-channel grammar of bee /
+       bird / tsuta). The seed itself enters circulation ONLY
+       from dig finds (29-dig.js): the harvest draw pool
+       (seedPoolTypes) deliberately never names dig, so no
+       harvest ever rolls it. */
+    { id:'dig', name:'発掘の種', fruitName:'発掘の実', short:'発掘', target:'発掘まわり全体', bonus:1.0,
+      desc:'発掘まわり全体（調査・要求緩和・分解・リロール）へ 1株で ×{per} ぶんが薄く広がり、加算で重なる',
+      svg:'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8c10 8 16 16 16 26a16 15 0 1 1-32 0c0-10 6-18 16-26z" fill="#d99a16"/><path d="M38 27a8 8 0 1 0 3 6" fill="none" stroke="#8a5a13" stroke-width="3.5" stroke-linecap="round"/><circle cx="32" cy="35" r="2.6" fill="#8a5a13"/><ellipse cx="25" cy="25" rx="3.6" ry="5.4" fill="#ffffff" opacity=".35"/></svg>' }
   ];
   var SEED_BY_ID = {};
   SEED_TYPES.forEach(function(d){ SEED_BY_ID[d.id] = d; });
@@ -416,7 +430,12 @@
     bee:    { gather:0.25, poll:0.25, grow:0.25, bless:0.25 },
     soil:   { power:1.0 },
     bird:   { work:0.25, breed:0.25, craft:0.25, improve:0.25 },
-    tsuta:  { self:0.25, growth:0.25, quest:0.25, reward:0.25 }
+    tsuta:  { self:0.25, growth:0.25, quest:0.25, reward:0.25 },
+    /* alpha.201: dig joins the four-channel grammar — its basic
+       seed's factor spreads evenly over the four dig dials
+       (survey speed / requirement relief / dismantle efficiency
+       / reroll discount), total-preserving like the rest. */
+    dig:    { survey:0.25, disc:0.25, dism:0.25, reroll:0.25 }
   };
   function seedChanW(id, ch){
     var t = SEED_CHAN_W[id];

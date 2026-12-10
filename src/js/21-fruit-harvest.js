@@ -40,7 +40,7 @@
      Passives are stored at the save's top level and survive
      natural rotation; only a hard reset clears them. */
   var PASSIVE_BASE_PT = 5;
-  var PASSIVE_K = { all:0.0025, tsuru:0.0030, spirit:0.0020, flower:0.0008, bee:0.0008, soil:0.0001, bird:0.0008, tsuta:0.0008 };
+  var PASSIVE_K = { all:0.0025, tsuru:0.0030, spirit:0.0020, flower:0.0008, bee:0.0008, soil:0.0001, bird:0.0008, tsuta:0.0008, dig:0.0008 };
   function passiveK(id){ var k = PASSIVE_K[id]; return (typeof k === 'number' && isFinite(k)) ? k : 0; }
   function passivePt(id){
     if(!state.passive || typeof state.passive !== 'object') return 0;
@@ -150,6 +150,12 @@
     var pool = ['tsuru','spirit','flower','bee','soil'];
     if(typeof birdUnlocked === 'function' && birdUnlocked()) pool.push('bird');
     if(typeof vineUnlocked === 'function' && vineUnlocked()) pool.push('tsuta');
+    /* alpha.201: 'dig' is NEVER in this pool — あけ's ruling
+       (2026-12-11): the dig basic seed enters circulation only
+       from dig finds, so no harvest draw (this pool feeds both
+       the per-seed draw and the bulk grant) may ever roll it.
+       The find side has its own draw that does name dig
+       (digFindSeedType in 29-dig.js). */
     return pool;
   }
   function rollSeedType(){
@@ -221,6 +227,10 @@
   function seedTypeVisible(def){
     if(def.id === 'bird') return typeof birdUnlocked === 'function' && birdUnlocked();
     if(def.id === 'tsuta') return typeof vineUnlocked === 'function' && vineUnlocked();
+    /* alpha.201: the dig seed shows only once excavation itself
+       is open (mq8 / the roots flag) — before that the category
+       does not exist for the player at all. */
+    if(def.id === 'dig') return typeof digUnlocked === 'function' && digUnlocked();
     return true;
   }
   function activePlants(now){
