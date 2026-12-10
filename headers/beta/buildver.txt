@@ -1,1 +1,1 @@
-        <p class="build-ver" id="buildVer">森のミューズ クリッカー β v3.6.6-beta.105</p>
+        <p class="build-ver" id="buildVer">森のミューズ クリッカー β v3.6.6-beta.106</p>
