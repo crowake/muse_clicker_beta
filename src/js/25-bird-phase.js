@@ -913,7 +913,16 @@
   function birdJobLabel(j){
     if(!j || j.job === 'idle') return '待機中';
     var d = seedDef(j.type);
-    if(j.job === 'breed') return '増殖：' + (j.sp ? spKindSeedName(spJobKindKey(j)) : d.name) + '（' + fmtTime(breedIntervalSec(j.type)) + 'ごとに ' + breedYieldCount() + ' 個）';
+    /* alpha.202: for 'all' there is no kind name to quote — the
+       breed label falls back to the plain specialized seed name
+       (the garden's pattern), and the craft label says the
+       specialized seed itself comes out instead of promising a
+       random kind that does not exist. */
+    if(j.job === 'breed') return '増殖：' + (j.sp ? (spJobKindKey(j) ? spKindSeedName(spJobKindKey(j)) : spSeedName(j.type)) : d.name) + '（' + fmtTime(breedIntervalSec(j.type)) + 'ごとに ' + breedYieldCount() + ' 個）';
+    if(j.type === 'all'){
+      if(!(j.start > 0)) return '特化型の作成：' + d.name + '（完成で' + spSeedName(j.type) + 'が1個できる・材料待ち）';
+      return '特化型の作成：' + d.name + '（完成で' + spSeedName(j.type) + 'が1個できる）' + (j.stopAfter ? '（次の1回で自動終了）' : '（自動で繰り返す）');
+    }
     if(!(j.start > 0)) return '特化型の作成：' + d.name + '（種類は完成時にランダム・材料待ち）';
     return '特化型の作成：' + d.name + '（種類は完成時にランダム）' + (j.stopAfter ? '（次の1回で自動終了）' : '（自動で繰り返す）');
   }
@@ -978,7 +987,13 @@
         var cycles = Math.floor((now - j.start) / iv);
         if(cycles > 0){
           var seeds = cycles * breedYieldCount();
-          if(j.sp) addSpKindStock(spJobKindKey(j), seeds);
+          /* alpha.202: an sp breed aimed at 'all' has no kind to
+             land on (spJobKindKey is null) — its yield goes to
+             the per-type specialized stock, the same fallback
+             the harvest and ascension returns use. Before this,
+             the yield silently vanished into addSpKindStock's
+             null guard. */
+          if(j.sp){ var bk = spJobKindKey(j); if(bk) addSpKindStock(bk, seeds); else addSpStock(j.type, seeds); }
           else addSeedStock(j.type, seeds);
           /* micro-increment: +0.02pt of improvement progress
              per seed produced. Not a consumption, so it never
@@ -993,7 +1008,15 @@
         var guard = 0;
         while(now - j.start >= dur && guard < 512){
           guard++;
-          addSpKindStock(craftYieldKindKey(j.type), 1);
+          /* alpha.202: 'all' has no kinds, so the yield draw is
+             null — a completed 'all' craft yields the specialized
+             全増加 seed itself (spStock), the shape from before
+             the kind system. (The dig draw is null too, but a dig
+             craft can never be running — tryStartCraft refuses
+             dig material — and addSpStock ignores non-'all' ids,
+             so that path stays a no-op.) */
+          var yk = craftYieldKindKey(j.type);
+          if(yk) addSpKindStock(yk, 1); else addSpStock(j.type, 1);
           addVProgress(j.type, BPHASE.CRAFT_VPROGRESS * craftEffMult() * improveEffMult(), true);
           var nextStart = j.start + dur;
           if(j.stopAfter){ j.job = 'idle'; j.start = 0; j.stopAfter = false; lastBirdListSig = null; break; }
@@ -1698,9 +1721,9 @@
       info.className = 'note';
       info.style.marginBottom = '12px';
       if(d.job === 'breed'){
-        info.textContent = '増殖は ' + fmtTime(breedIntervalSec(d.type)) + ' に1回、' + breedYieldCount() + ' 個ずつ増える仕事よ（間隔は実績や恵み、品種レベルと特化の種類（増殖間隔）で縮むわ）。実るたび、その種の品種改良にも微かな進み（1個につき +' + BPHASE.BREED_MICRO_PT + 'pt）が入るの。特化型を対象にすると、その種類の特化型の在庫へ増えていくわ。';
+        info.textContent = '増殖は ' + fmtTime(breedIntervalSec(d.type)) + ' に1回、' + breedYieldCount() + ' 個ずつ増える仕事よ（間隔は実績や恵み、品種レベルと特化の種類（増殖間隔）で縮むわ）。実るたび、その種の品種改良にも微かな進み（1個につき +' + BPHASE.BREED_MICRO_PT + 'pt）が入るの。特化型を対象にすると、' + (d.type === 'all' ? '特化型の全増加の種の在庫へ増えていくわ。' : 'その種類の特化型の在庫へ増えていくわ。');
       }else{
-        info.textContent = '特化型の作成は ' + fmtTime(BPHASE.CRAFT_SECONDS / spKindCraftSpeedDiv()) + ' かかる土壌タイプの仕事——タップでは縮まらないわ（時間は「特化作成の速度」の種類で縮むの）。材料は ' + seedDef(d.type).name + ' ' + BPHASE.CRAFT_COST + ' 個／回で、消費は各回の開始時に1回だけ。作るたび、材料にした種類（ルーツ）の品種改良に ' + Math.round(BPHASE.CRAFT_VPROGRESS * craftEffMult() * improveEffMult()) + 'pt の進みが入るの。指示しておけば自動で繰り返すけれど、材料が足りない間は待機して、揃い次第その場で再開するわ。完成する種類は選べなくて、在庫がなくて今どこにも植わっていない種類からランダムに決まるの（そういう種類が残っていなかったら、4種の中からランダムよ）。';
+        info.textContent = '特化型の作成は ' + fmtTime(BPHASE.CRAFT_SECONDS / spKindCraftSpeedDiv()) + ' かかる土壌タイプの仕事——タップでは縮まらないわ（時間は「特化作成の速度」の種類で縮むの）。材料は ' + seedDef(d.type).name + ' ' + BPHASE.CRAFT_COST + ' 個／回で、消費は各回の開始時に1回だけ。作るたび、材料にした種類（ルーツ）の品種改良に ' + Math.round(BPHASE.CRAFT_VPROGRESS * craftEffMult() * improveEffMult()) + 'pt の進みが入るの。指示しておけば自動で繰り返すけれど、材料が足りない間は待機して、揃い次第その場で再開するわ。' + (d.type === 'all' ? '完成すると、特化型の全増加の種がそのまま1個できるの（全増加には種類がないから、抽選にはならないわ）。' : '完成する種類は選べなくて、在庫がなくて今どこにも植わっていない種類からランダムに決まるの（そういう種類が残っていなかったら、4種の中からランダムよ）。');
       }
       body.appendChild(info);
     }
