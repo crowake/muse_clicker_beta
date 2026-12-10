@@ -139,10 +139,18 @@
   var DIG_RARITY_NAMES = ['コモン', 'アンコモン', 'レア', 'エピック', 'レジェンダリー'];
   var DIG_RARITY_COLORS = ['#7d8471', '#3f9e4d', '#3a7bd5', '#9b59d0', '#d99a16'];
   var DIG_MAT_NAMES = { amber:'琥珀', fossil:'化石' };
-  /* The 10 properties: value coefficient per level. Every value
+  /* The 11 properties: value coefficient per level. Every value
      is coef x level — plog/beelog/birdlog/vinelog are log10
      adds, pmult/growth/quest are (1 + v) style
-     factors, offcap is seconds. evtfreq's value WAS a (1 + v)
+     factors, offcap is seconds. alpha.208 adds diglog (発掘対数):
+     a log10 add aimed at the survey itself — its summed value
+     passes through ONE saturating curve (digLogMult below) so a
+     dig set helps but can never become mandatory. The same
+     flight retires offcap from the DRAW: every category weight
+     that named offcap now names diglog, so no new find or reroll
+     ever rolls it again — but its id, coefficient and readers
+     stay, and every existing item keeps working untouched (no
+     migration). evtfreq's value WAS a (1 + v)
      factor compounded per property; alpha.205 re-points it:
      the value is now a plain contribution, summed over every
      equipped item and passed through ONE saturating curve
@@ -155,8 +163,8 @@
      factor per point). The property id, coefficient and every
      existing item are unchanged — only what the value DOES
      moved, so no item migrates. */
-  var DIG_PROP_COEF = { plog:0.15, pmult:0.02, beelog:0.12, birdlog:0.12, soillog:0.12, vinelog:0.12, growth:0.01, quest:0.01, offcap:120, evtfreq:0.01 };
-  var DIG_PROP_IDS = ['plog', 'pmult', 'beelog', 'birdlog', 'soillog', 'vinelog', 'growth', 'quest', 'offcap', 'evtfreq'];
+  var DIG_PROP_COEF = { plog:0.15, pmult:0.02, beelog:0.12, birdlog:0.12, soillog:0.12, vinelog:0.12, diglog:0.12, growth:0.01, quest:0.01, offcap:120, evtfreq:0.01 };
+  var DIG_PROP_IDS = ['plog', 'pmult', 'beelog', 'birdlog', 'soillog', 'vinelog', 'diglog', 'growth', 'quest', 'offcap', 'evtfreq'];
   var DIG_PROP_SET = {};
   DIG_PROP_IDS.forEach(function(p){ DIG_PROP_SET[p] = true; });
   function digPropValue(propId, level){ var c = DIG_PROP_COEF[propId]; return c ? c * level : 0; }
@@ -170,6 +178,7 @@
       case 'birdlog': return '鳥の対数 +' + digFmtNum(v);
       case 'soillog': return '腐葉土の変換効率 +' + digFmtNum(v * HUMUS_SOILLOG_YIELD_PER * 100) + '%';
       case 'vinelog': return '蔦の対数 +' + digFmtNum(v);
+      case 'diglog': return '発掘対数 寄与 +' + digFmtNum(v) + '（全装備で合算）';
       case 'growth': return '蔦の成長 ×' + (1 + v).toFixed(2);
       case 'quest': return 'クエスト速度 ×' + (1 + v).toFixed(2);
       case 'offcap': return 'オフライン上限 +' + Math.round(v) + '秒';
@@ -186,18 +195,18 @@
      from its item's category table. */
   var DIG_CAT_DEFS = {
     amber: {
-      bee:   { name:'蜂',   w:{ beelog:40, evtfreq:20, soillog:6, vinelog:6, plog:8, pmult:4, birdlog:4, growth:4, quest:4, offcap:4 } },
-      petal: { name:'花弁', w:{ plog:30, pmult:25, beelog:10, growth:10, evtfreq:8, vinelog:5, soillog:4, quest:3, offcap:3, birdlog:2 } },
-      feather:{ name:'羽根', w:{ quest:35, birdlog:30, evtfreq:10, plog:6, vinelog:5, pmult:4, beelog:3, growth:3, soillog:2, offcap:2 } },
-      dew:   { name:'雫',   w:{ evtfreq:35, offcap:30, soillog:8, plog:6, pmult:5, beelog:5, vinelog:4, growth:3, quest:2, birdlog:2 } },
-      seed:  { name:'種子', w:{ growth:35, vinelog:30, soillog:10, plog:6, pmult:4, beelog:4, evtfreq:4, quest:3, offcap:2, birdlog:2 } }
+      bee:   { name:'蜂',   w:{ beelog:40, evtfreq:20, soillog:6, vinelog:6, plog:8, pmult:4, birdlog:4, growth:4, quest:4, diglog:4 } },
+      petal: { name:'花弁', w:{ plog:30, pmult:25, beelog:10, growth:10, evtfreq:8, vinelog:5, soillog:4, quest:3, diglog:3, birdlog:2 } },
+      feather:{ name:'羽根', w:{ quest:35, birdlog:30, evtfreq:10, plog:6, vinelog:5, pmult:4, beelog:3, growth:3, soillog:2, diglog:2 } },
+      dew:   { name:'雫',   w:{ evtfreq:35, diglog:30, soillog:8, plog:6, pmult:5, beelog:5, vinelog:4, growth:3, quest:2, birdlog:2 } },
+      seed:  { name:'種子', w:{ growth:35, vinelog:30, soillog:10, plog:6, pmult:4, beelog:4, evtfreq:4, quest:3, diglog:2, birdlog:2 } }
     },
     fossil: {
-      bird:  { name:'鳥',   w:{ birdlog:40, quest:25, evtfreq:8, plog:6, vinelog:5, pmult:4, growth:4, beelog:3, soillog:3, offcap:2 } },
-      fish:  { name:'魚',   w:{ offcap:35, soillog:30, evtfreq:8, plog:6, pmult:5, beelog:4, vinelog:4, growth:3, quest:3, birdlog:2 } },
-      leaf:  { name:'葉',   w:{ soillog:35, growth:30, vinelog:10, plog:6, beelog:5, pmult:4, evtfreq:4, quest:2, offcap:2, birdlog:2 } },
-      shell: { name:'貝',   w:{ soillog:35, pmult:25, plog:10, offcap:10, beelog:4, vinelog:4, growth:4, evtfreq:3, quest:3, birdlog:2 } },
-      fang:  { name:'牙',   w:{ pmult:35, plog:30, quest:8, growth:8, vinelog:5, beelog:3, birdlog:3, soillog:3, evtfreq:3, offcap:2 } }
+      bird:  { name:'鳥',   w:{ birdlog:40, quest:25, evtfreq:8, plog:6, vinelog:5, pmult:4, growth:4, beelog:3, soillog:3, diglog:2 } },
+      fish:  { name:'魚',   w:{ diglog:35, soillog:30, evtfreq:8, plog:6, pmult:5, beelog:4, vinelog:4, growth:3, quest:3, birdlog:2 } },
+      leaf:  { name:'葉',   w:{ soillog:35, growth:30, vinelog:10, plog:6, beelog:5, pmult:4, evtfreq:4, quest:2, diglog:2, birdlog:2 } },
+      shell: { name:'貝',   w:{ soillog:35, pmult:25, plog:10, diglog:10, beelog:4, vinelog:4, growth:4, evtfreq:3, quest:3, birdlog:2 } },
+      fang:  { name:'牙',   w:{ pmult:35, plog:30, quest:8, growth:8, vinelog:5, beelog:3, birdlog:3, soillog:3, evtfreq:3, diglog:2 } }
     }
   };
   var digUidSeq = 0;
@@ -342,7 +351,8 @@
      the two screens can never disagree. Read-only: the parts
      are the existing aggregates (digPropLogSum / digFactorMult /
      digOffcapSec — and, since alpha.205, digEvtMult for the
-     event-frequency chunk) formatted, nothing is recomputed
+     event-frequency chunk; since alpha.208, digLogMult for the
+     diglog chunk) formatted, nothing is recomputed
      differently. */
   function digEquipTotalsParts(){
     var parts = [];
@@ -357,6 +367,7 @@
     m = digFactorMult('growth');  if(m > 1) parts.push('成長 ×' + fmtMultCore(m));
     m = digFactorMult('quest');   if(m > 1) parts.push('クエ速 ×' + fmtMultCore(m));
     m = digEvtMult();             if(m < 1) parts.push('イベ頻 ×' + fmtMultCore(1 / m));
+    m = digLogMult();             if(m > 1) parts.push('発掘対数 ×' + fmtMultCore(m));
     v = digOffcapSec();           if(v > 0) parts.push('オフ上限 +' + (v >= 3600 ? fmtTime(v) : Math.round(v) + '秒'));
     return parts;
   }
@@ -378,6 +389,23 @@
     var s = digPropLogSum('evtfreq');
     if(!(s > 0)) return 1;
     return 1 - DIG_EVT_SAT * s / (s + DIG_EVT_K);
+  }
+  /* alpha.208: the diglog （発掘対数） aggregate, same grammar
+     as digEvtMult: every equipped diglog value is SUMMED first
+     (digPropLogSum — duplicates count in full), then the sum
+     passes through ONE saturating curve in log space: the
+     effective log is DIG_LOG_SAT * S / (S + K), so the survey
+     multiplier 10^(that) approaches x2.5 (log +0.4) only
+     asymptotically. あけ's guard against mandatory gear: the
+     whole channel stays inside "nice to have, never required",
+     however much diglog a player stacks — no clamp, the curve
+     itself is the ceiling. Identity at S = 0. Both constants
+     are placeholders. */
+  var DIG_LOG_SAT = 0.4, DIG_LOG_K = 3;
+  function digLogMult(){
+    var s = digPropLogSum('diglog');
+    if(!(s > 0)) return 1;
+    return Math.pow(10, DIG_LOG_SAT * s / (s + DIG_LOG_K));
   }
   function digProdSig(){
     if(!state.dig) return '';
@@ -648,6 +676,12 @@
     if(seedM !== 1) inc = bnMulNum(inc, seedM);
     var pasvM = passiveMult('dig');
     if(pasvM !== 1) inc = bnMulNum(inc, pasvM);
+    /* alpha.208: the equipment diglog （発掘対数） joins the
+       same increment as its saturated multiplier (digLogMult).
+       Identity while no diglog is equipped, so every existing
+       save accrues exactly as before. */
+    var dlogM = digLogMult();
+    if(dlogM !== 1) inc = bnMulNum(inc, dlogM);
     d.prog = bnAdd(toBN(d.prog), inc);
     /* alpha.161: the supply share of this accrual — the one
        survey credit site (the offline settlement accrues
@@ -678,8 +712,9 @@
        the rate the survey actually accrues at. alpha.201: the
        composition mirrors digAccrue exactly — the kind factor,
        the basic seed's survey share and the basic harvest
-       passive ride along. */
-    var m = digSurveyConvMult() * digSurveyGainMult() * spKindSurveyMult() * seedChanMult('dig', 'survey') * passiveMult('dig');
+       passive ride along. alpha.208: the equipment diglog's
+       saturated multiplier rides along too. */
+    var m = digSurveyConvMult() * digSurveyGainMult() * spKindSurveyMult() * seedChanMult('dig', 'survey') * passiveMult('dig') * digLogMult();
     if(bnCmp(s, bnFromNumber(1e15)) <= 0) return String(Math.round(bnFloorNumCapped(s, 1e15) * DIG_RATE * m * 100) / 100);
     return fmt(bnMulNum(s, DIG_RATE * m));
   }
@@ -693,7 +728,7 @@
      the rebuild signature. */
   function digSupplyRateText(){
     var s = vine2Strands();
-    var m = digSurveyConvMult() * digSurveyGainMult() * spKindSurveyMult() * seedChanMult('dig', 'survey') * passiveMult('dig') * DIG_SUPPLY_SHARE;
+    var m = digSurveyConvMult() * digSurveyGainMult() * spKindSurveyMult() * seedChanMult('dig', 'survey') * passiveMult('dig') * digLogMult() * DIG_SUPPLY_SHARE;
     if(bnCmp(s, bnFromNumber(1e15)) <= 0) return String(Math.round(bnFloorNumCapped(s, 1e15) * DIG_RATE * m * 100) / 100);
     return fmt(bnMulNum(s, DIG_RATE * m));
   }
@@ -1189,7 +1224,7 @@
     digSig = '';
     return { n: done, pts: pts };
   }
-  var DIG_PROP_SHORT = { plog:'全対数', pmult:'全生産', beelog:'蜂対数', birdlog:'鳥対数', soillog:'腐葉効率', vinelog:'蔦対数', growth:'成長', quest:'クエ速', offcap:'オフ上限', evtfreq:'イベ頻' };
+  var DIG_PROP_SHORT = { plog:'全対数', pmult:'全生産', beelog:'蜂対数', birdlog:'鳥対数', soillog:'腐葉効率', vinelog:'蔦対数', diglog:'発掘', growth:'成長', quest:'クエ速', offcap:'オフ上限', evtfreq:'イベ頻' };
   function digPropShortText(propId, level){
     var v = digPropValue(propId, level);
     switch(propId){
@@ -1199,7 +1234,7 @@
         return DIG_PROP_SHORT[propId] + ' +' + digFmtNum(v);
       case 'pmult': case 'growth': case 'quest':
         return DIG_PROP_SHORT[propId] + ' ×' + (1 + v).toFixed(2);
-      case 'evtfreq':
+      case 'evtfreq': case 'diglog':
         return DIG_PROP_SHORT[propId] + ' +' + digFmtNum(v);
       case 'offcap': return DIG_PROP_SHORT[propId] + ' +' + Math.round(v) + '秒';
     }
@@ -1866,6 +1901,11 @@
        raw summed contribution behind it, for the harness. */
     evtMult: digEvtMult,
     evtFreqSum: function(){ return digPropLogSum('evtfreq'); },
+    /* alpha.208: the saturated diglog aggregate — the survey
+       multiplier itself and the raw summed log behind it, for
+       the harness. */
+    digLogMult: digLogMult,
+    digLogSum: function(){ return digPropLogSum('diglog'); },
     /* alpha.189: the equipment totals chunks, for the harness
        (the stats table and the pane line render the same call) */
     equipTotals: digEquipTotalsParts,
