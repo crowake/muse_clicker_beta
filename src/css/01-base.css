@@ -5,6 +5,7 @@
     --card:#f7fbf1; --card-line:#b9d3a8;
     --emerald:#2e7d4f; --emerald-deep:#1d5c38;
     --gold:#a87f14; --gold-bright:#c9a227;
+    --cap:#b3541e;
     --bubble:#ffffff;
     --shadow:0 18px 40px rgba(29,92,56,.22);
     --btn-disabled:#9db8a2;
@@ -17,6 +18,7 @@
       --card:#12291a; --card-line:#2c5238;
       --emerald:#3f9e66; --emerald-deep:#8fd6ab;
       --gold:#e3c565; --gold-bright:#f0d47a;
+      --cap:#eda15f;
       --bubble:#173420;
       --shadow:0 18px 44px rgba(0,0,0,.5);
       --btn-disabled:#3d5a46;

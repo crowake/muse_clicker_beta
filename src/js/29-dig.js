@@ -326,6 +326,29 @@
     });
     return m;
   }
+  /* alpha.189: the equipped items' combined effect as display
+     chunks — one per property kind actually in force (zero /
+     neutral kinds are not named), shared by the stats table's
+     equipment row and the equipment pane's own totals line so
+     the two screens can never disagree. Read-only: the parts
+     are the existing aggregates (digPropLogSum / digFactorMult /
+     digOffcapSec) formatted, nothing is recomputed differently. */
+  function digEquipTotalsParts(){
+    var parts = [];
+    if(!state.dig) return parts;
+    var v, m;
+    v = digPropLogSum('plog');    if(v > 0) parts.push('全対数 +' + digFmtNum(v));
+    m = digFactorMult('pmult');   if(m > 1) parts.push('全生産 ×' + fmtMultCore(m));
+    v = digPropLogSum('beelog');  if(v > 0) parts.push('蜂対数 +' + digFmtNum(v));
+    v = digPropLogSum('birdlog'); if(v > 0) parts.push('鳥対数 +' + digFmtNum(v));
+    v = digPropLogSum('soillog'); if(v > 0) parts.push('腐葉効率 +' + digFmtNum(v * HUMUS_SOILLOG_YIELD_PER * 100) + '%');
+    v = digPropLogSum('vinelog'); if(v > 0) parts.push('蔦対数 +' + digFmtNum(v));
+    m = digFactorMult('growth');  if(m > 1) parts.push('成長 ×' + fmtMultCore(m));
+    m = digFactorMult('quest');   if(m > 1) parts.push('クエ速 ×' + fmtMultCore(m));
+    m = digFactorMult('evtfreq'); if(m > 1) parts.push('イベ頻 ×' + fmtMultCore(m));
+    v = digOffcapSec();           if(v > 0) parts.push('オフ上限 +' + (v >= 3600 ? fmtTime(v) : Math.round(v) + '秒'));
+    return parts;
+  }
   function digGrowthMult(){ return digFactorMult('growth', false); }
   function digQuestMult(){ return digFactorMult('quest', false); }
   function digEvtMult(){ return digFactorMult('evtfreq', true); }
@@ -1646,6 +1669,13 @@
       e += '<div class="' + contCls + '">';
       eq.forEach(function(it){ e += digItemCellHtml(it, mode); });
       e += '</div>';
+      /* alpha.189: the combined effect of everything equipped,
+         right where the swapping decision is made — the same
+         chunks the stats table prints (digEquipTotalsParts). */
+      var eqTotParts = digEquipTotalsParts();
+      if(eqTotParts.length){
+        e += '<p class="note" style="margin:6px 0 0;">装備の効果合計：' + eqTotParts.join(' ／ ') + '</p>';
+      }
     }else{
       e += '<p class="note">まだ何も装備していないわ。掘れた琥珀や化石を身に着けると、その性能が森に効き始めるの。</p>';
     }
@@ -1726,6 +1756,15 @@
     equipLogSum: digEquipLogSum,
     propLogSum: digPropLogSum,
     offcapSec: digOffcapSec,
+    /* alpha.189: the factor-form aggregate (growth / quest /
+       evtfreq / pmult totals over equipped items), published
+       read-only for the stats table's equipment totals row.
+       The function itself is unchanged; consumers keep reading
+       the same values they always did. */
+    factorMult: digFactorMult,
+    /* alpha.189: the equipment totals chunks, for the harness
+       (the stats table and the pane line render the same call) */
+    equipTotals: digEquipTotalsParts,
     prodLogBoost: prodLogBoost,
     recentFinds: function(){ return digRecentFinds.slice(); },
     /* beta.55: the inventory rework — filter semantics, the
