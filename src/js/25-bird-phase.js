@@ -1080,6 +1080,30 @@
     var pts = Math.floor(Number(bphase().vprog[id]) || 0);
     return Math.max(0, Math.min(cost, pts));
   }
+  /* alpha.199: the one price of a direct improvement, shared by
+     the purchase and the card so the two can never drift apart.
+     The seed price is quoted on the amplified scale （あけ
+     2026-12-05: consumption is calculated with the amplification
+     included, on the same scale as the gain): the shortfall the
+     banked points do not cover is divided by the standing
+     efficiency and rounded up to whole seeds, so the progress
+     the paid seeds land overshoots the level by less than one
+     seed's worth — the carry-over discount the next improvement
+     sees is at most one seed. (alpha.130 amplified only the
+     gain: the seeds were charged at face value, so the whole
+     efficiency surplus — about 15pt a time at an efficiency of
+     1.10 — stayed banked in vprog and kept discounting later
+     improvements in stray single digits.) The banked points
+     themselves still count at face value: they were amplified
+     when they were earned. */
+  function directImprovePrice(id){
+    var cost = directImproveCost(id);
+    var discount = breedPointDiscount(id, cost);
+    var shortfall = cost - discount;
+    var eff = improveEffMult();
+    var seeds = shortfall <= 0 ? 0 : Math.ceil(shortfall / (eff > 0 ? eff : 1));
+    return { cost: cost, discount: discount, seeds: seeds };
+  }
   function breedPayName(){
     return state.settings.breedPay === 'sp' ? '特化型の種' : state.settings.breedPay === 'mix' ? '複合' : '通常の種';
   }
@@ -1087,20 +1111,22 @@
      bird's job — it works even while every bird is busy. The
      cost is the level curve itself, (10 + 6L) for L -> L+1,
      first discounted by the banked improvement points (above);
-     the remaining seed price is paid per settings.breedPay:
-     base seeds only, specialized seeds only, or 複合 — split
-     across both stocks by mixPaySplit. A single-stock mode
-     never touches the other stock. The progress gained is the
-     seed price actually paid, carrying the 改良効率 multiplier
-     (alpha.130: the banked points are already progress and are
-     not amplified a second time), and counts toward the
-     lifetime improvement total at the amount that lands.
+     the remaining shortfall is charged in seeds on the
+     amplified scale (directImprovePrice), paid per
+     settings.breedPay: base seeds only, specialized seeds
+     only, or 複合 — split across both stocks by mixPaySplit.
+     A single-stock mode never touches the other stock. The
+     progress gained is the seed price actually paid, carrying
+     the 改良効率 multiplier (alpha.130: the banked points are
+     already progress and are not amplified a second time), and
+     counts toward the lifetime improvement total at the amount
+     that lands.
      Locked until the reach log hits 180. */
   function directImprove(id){
     if(!birdUnlocked() || !seedTypeKnown(id) || !varietyUnlocked()) return;
-    var cost = directImproveCost(id);
-    var discount = breedPointDiscount(id, cost);
-    var seedCost = cost - discount;
+    var price = directImprovePrice(id);
+    var discount = price.discount;
+    var seedCost = price.seeds;
     var mode = state.settings.breedPay;
     var baseHave = seedStockCount(id), spHave = spStockCount(id);
     var payBase = 0, paySp = 0;
@@ -1141,7 +1167,12 @@
        outright. Now every point is amplified at most once —
        banked points count at face value, paid seeds at the
        efficiency rate — and the surplus that lands is backed
-       by the seeds just paid.) */
+       by the seeds just paid.)
+       alpha.199: the seed price itself now sits on that same
+       amplified scale (directImprovePrice divides the shortfall
+       by the efficiency), so the amplified gain of the paid
+       seeds lands within one seed's worth past the level
+       instead of leaving the whole surplus banked. */
     var gain = seedCost * improveEffMult();
     if(gain > 0){
       addVProgress(id, gain, true);
@@ -1315,7 +1346,6 @@
     SEED_TYPES.forEach(function(def){
       if(!seedTypeVisible(def)) return;
       var lv = varietyLevel(def.id);
-      var cost = directImproveCost(def.id);
       var stock = seedStockCount(def.id);
       var spStock = spStockCount(def.id);
       var costNext = varietyCostToNext(lv);
@@ -1350,9 +1380,12 @@
       head.appendChild(tg);
       body.appendChild(head);
       /* seedCost also drives the 改良する button below, so it is
-         computed whether or not the detail is open */
-      var discount = breedPointDiscount(def.id, cost);
-      var seedCost = cost - discount;
+         computed whether or not the detail is open. alpha.199:
+         the price comes from directImprovePrice — the same
+         function the purchase itself charges by. */
+      var price = directImprovePrice(def.id);
+      var discount = price.discount;
+      var seedCost = price.seeds;
       if(rowOpen){
         var ds = document.createElement('div'); ds.className = 'sdesc';
         var effTxt;
@@ -1376,7 +1409,10 @@
            improveEffMult of progress, the same in every pay
            mode — only WHICH stock the seeds come out of
            changes), and how many seeds the improvement takes
-           (seedCost, the mode's total). */
+           (seedCost, the mode's total). alpha.199: seedCost is
+           quoted on the amplified scale, so seedCost x the rate
+           lands just past the level instead of a whole
+           efficiency surplus beyond it. */
         var perSeed = improveEffMult();
         var perSeedTxt = (perSeed % 1 === 0) ? String(perSeed) : perSeed.toFixed(2);
         ds.textContent = effTxt +
