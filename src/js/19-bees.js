@@ -135,17 +135,48 @@
     saveGame(true);
   }
   function jellyCostBN(id){ return bnFromLog10(jellyLevel(id) * Math.log10(2)); }
+  /* one pour, state only: pays the standing 2^L price and banks
+     the level. Returns the price paid, or null when the pour
+     cannot happen (no queen, a closed field, short stock). The
+     single pour and the bulk pour both run through here, so the
+     two can never price or settle differently. */
+  function pourJellyStep(id){
+    var b = state.bee;
+    if(!b || !b.queen) return null;
+    var f = jellyFieldDef(id);
+    if(!f || !jellyFieldOpen(f)) return null;
+    var cost = jellyCostBN(id);
+    if(bnCmp(b.jelly || BN_ZERO, cost) < 0) return null;
+    b.jelly = bnSub(b.jelly || BN_ZERO, cost);
+    if(!b.jellyLv) b.jellyLv = {};
+    b.jellyLv[id] = jellyLevel(id) + 1;
+    return cost;
+  }
   function buyJellyLevel(id){
+    var b = state.bee;
+    if(pourJellyStep(id) === null) return;
+    var f = jellyFieldDef(id);
+    toast('「' + f.name + '」に王乳を注いだわ <b>' + b.jellyLv[id] + ' 段</b>（' + jellyEffectText(f) + '）', 'ntBeeOp');
+    chime();
+    refresh();
+    saveGame(true);
+  }
+  /* alpha.219: pour until the stock runs dry （あけ approved
+     2026-12-11). The loop is the single pour repeated — same
+     price source, same order — so the outcome is the repeated
+     taps themselves; only the telling is gathered into one
+     toast with the levels gained and the jelly spent. The
+     price doubles every level, so the loop is bounded by the
+     stock's own logarithm and always stops on its own. */
+  function buyJellyLevelMax(id){
     var b = state.bee;
     if(!b || !b.queen) return;
     var f = jellyFieldDef(id);
     if(!f || !jellyFieldOpen(f)) return;
-    var cost = jellyCostBN(id);
-    if(bnCmp(b.jelly || BN_ZERO, cost) < 0) return;
-    b.jelly = bnSub(b.jelly || BN_ZERO, cost);
-    if(!b.jellyLv) b.jellyLv = {};
-    b.jellyLv[id] = jellyLevel(id) + 1;
-    toast('「' + f.name + '」に王乳を注いだわ <b>' + b.jellyLv[id] + ' 段</b>（' + jellyEffectText(f) + '）', 'ntBeeOp');
+    var total = BN_ZERO, n = 0, cost;
+    while((cost = pourJellyStep(id)) !== null){ total = bnAdd(total, cost); n++; }
+    if(!n) return;
+    toast('「' + f.name + '」に王乳をまとめて注いだわ <b>' + jellyLevel(id) + ' 段</b>（' + n + ' 段分・王乳 ' + fmt(total) + ' 個使ったわ）', 'ntBeeOp');
     chime();
     refresh();
     saveGame(true);
@@ -900,6 +931,8 @@
        once, here */
     var ql = $('queenFieldList');
     if(ql) ql.addEventListener('click', function(ev){
+      var mx = ev.target && ev.target.closest ? ev.target.closest('button[data-jellymax]') : null;
+      if(mx){ buyJellyLevelMax(mx.getAttribute('data-jellymax')); return; }
       var btn = ev.target && ev.target.closest ? ev.target.closest('button[data-jelly]') : null;
       if(btn) buyJellyLevel(btn.getAttribute('data-jelly'));
     });
@@ -989,7 +1022,8 @@
              sentence, so neither has to be read out of the text.
              The prose keeps only what the field IS. */
           html += '<div class="setrow qrow"><div class="qmain"><div class="qhead"><div class="sname">' + f.name + ' ' + L + ' 段</div>' +
-            '<div class="seg"><button type="button" data-jelly="' + f.id + '"' + ((open && afford) ? '' : ' disabled') + '>注ぐ</button></div></div>' +
+            '<div class="seg"><button type="button" data-jelly="' + f.id + '"' + ((open && afford) ? '' : ' disabled') + '>注ぐ</button>' +
+            '<button type="button" data-jellymax="' + f.id + '"' + ((open && afford) ? '' : ' disabled') + ' aria-label="' + f.name + 'に注げるだけまとめて注ぐ">まとめて</button></div></div>' +
             '<div class="sdesc">' + (f.job !== null ? '分蜂の分野（' + f.desc + '）。' : '女王の分野。') + f.jdesc + '。</div>' +
             '<div class="qstats"><span class="qchip"><span class="qlab">今の効果</span>' + jellyEffectText(f) + '</span>' +
             '<span class="qchip qcost"><span class="qlab">次の段</span>王乳 ' + fmt(cost) + ' 個</span></div></div></div>';
@@ -998,8 +1032,8 @@
       }else{
         /* the levels are unchanged, so only the buttons'
            affordability can have moved with the stock */
-        list.querySelectorAll('button[data-jelly]').forEach(function(btn){
-          var f = jellyFieldDef(btn.getAttribute('data-jelly'));
+        list.querySelectorAll('button[data-jelly], button[data-jellymax]').forEach(function(btn){
+          var f = jellyFieldDef(btn.getAttribute('data-jelly') || btn.getAttribute('data-jellymax'));
           btn.disabled = !(f && jellyFieldOpen(f) && bnCmp(b.jelly || BN_ZERO, jellyCostBN(f.id)) >= 0);
         });
       }

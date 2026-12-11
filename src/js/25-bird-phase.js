@@ -1313,8 +1313,17 @@
      counts toward the lifetime improvement total at the amount
      that lands.
      Locked until the reach log hits 180. */
-  function directImprove(id){
-    if(!birdUnlocked() || !seedTypeKnown(id) || !varietyUnlocked()) return;
+  /* One direct improvement, state only: prices through the one
+     price source (directImprovePrice), pays from the standing
+     breedPay stock(s), and lands the gain through addVProgress.
+     Returns { payBase, paySp, discount } on success, or
+     { fail: <the refusal wording a single tap would show> }
+     when the standing stock cannot cover this step. The single
+     tap and the bulk runs (alpha.219) both go through here, so
+     a bulk run IS the repeated taps — same prices, same
+     discount consumption, same settle order — and only the
+     telling (say / toast / save) is gathered up by the caller. */
+  function directImproveStep(id){
     var price = directImprovePrice(id);
     var discount = price.discount;
     var seedCost = price.seeds;
@@ -1323,21 +1332,18 @@
     var payBase = 0, paySp = 0;
     if(mode === 'sp'){
       if(spHave < seedCost){
-        toast(spSeedName(id) + 'が足りないわ（改良には ' + seedCost + ' 個いるの。今は ' + spHave + ' 個）', 'ntBirdOp', true);
-        return;
+        return { fail: spSeedName(id) + 'が足りないわ（改良には ' + seedCost + ' 個いるの。今は ' + spHave + ' 個）' };
       }
       paySp = seedCost;
     }else if(mode === 'mix'){
       if(baseHave + spHave < seedCost){
-        toast(seedDef(id).name + 'が足りないわ（改良には通常と特化型を合わせて ' + seedCost + ' 個いるの。今は合わせて ' + (baseHave + spHave) + ' 個）', 'ntBirdOp', true);
-        return;
+        return { fail: seedDef(id).name + 'が足りないわ（改良には通常と特化型を合わせて ' + seedCost + ' 個いるの。今は合わせて ' + (baseHave + spHave) + ' 個）' };
       }
       var split = mixPaySplit(baseHave, spHave, seedCost);
       payBase = split[0]; paySp = split[1];
     }else{
       if(baseHave < seedCost){
-        toast(seedDef(id).name + 'が足りないわ（改良には ' + seedCost + ' 個いるの。今は ' + baseHave + ' 個）', 'ntBirdOp', true);
-        return;
+        return { fail: seedDef(id).name + 'が足りないわ（改良には ' + seedCost + ' 個いるの。今は ' + baseHave + ' 個）' };
       }
       payBase = seedCost;
     }
@@ -1377,12 +1383,46 @@
     }
     lastBreedSig = null;
     lastGardenSig = null;
+    return { payBase: payBase, paySp: paySp, discount: discount };
+  }
+  function directImprove(id){
+    if(!birdUnlocked() || !seedTypeKnown(id) || !varietyUnlocked()) return;
+    var r = directImproveStep(id);
+    if(!r || r.fail){ if(r && r.fail) toast(r.fail, 'ntBirdOp', true); return; }
+    say(seedDef(id).name + 'の品種改良が進んだわ。品種レベル ' + varietyLevel(id) + ' よ。');
+    var parts = [];
+    if(r.payBase > 0) parts.push('通常の種 ×' + r.payBase);
+    if(r.paySp > 0) parts.push('特化型の種 ×' + r.paySp);
+    if(r.discount > 0) parts.push('鳥の改良ポイント ×' + r.discount);
+    toast(seedDef(id).short + 'の品種レベルが <b>' + varietyLevel(id) + '</b> に上がったわ（消費：' + (parts.length ? parts.join('・') : 'なし') + '）', 'ntBirdOp');
+    saveGame(true);
+  }
+  /* alpha.219: the bulk run （あけ approved 2026-12-11) — ×10,
+     or 最大 until the seeds run out. Every step is the single
+     improvement itself (directImproveStep), so prices, the
+     point discount's consumption and the addVProgress settle
+     land exactly as the taps would have landed them; the run
+     stops at the first step the stock cannot cover, and when
+     not even one step runs, the refusal is the single tap's
+     own wording. Termination is structural: each step banks
+     at least one level and the level cost grows by 6 a level,
+     so a finite stock (or a finite point bank) ends the run. */
+  function directImproveBulk(id, n){
+    if(!birdUnlocked() || !seedTypeKnown(id) || !varietyUnlocked()) return;
+    var count = 0, payBase = 0, paySp = 0, discount = 0, failMsg = null;
+    while(count < n){
+      var r = directImproveStep(id);
+      if(!r || r.fail){ failMsg = r ? r.fail : null; break; }
+      count++;
+      payBase += r.payBase; paySp += r.paySp; discount += r.discount;
+    }
+    if(!count){ if(failMsg) toast(failMsg, 'ntBirdOp', true); return; }
     say(seedDef(id).name + 'の品種改良が進んだわ。品種レベル ' + varietyLevel(id) + ' よ。');
     var parts = [];
     if(payBase > 0) parts.push('通常の種 ×' + payBase);
     if(paySp > 0) parts.push('特化型の種 ×' + paySp);
     if(discount > 0) parts.push('鳥の改良ポイント ×' + discount);
-    toast(seedDef(id).short + 'の品種レベルが <b>' + varietyLevel(id) + '</b> に上がったわ（消費：' + (parts.length ? parts.join('・') : 'なし') + '）', 'ntBirdOp');
+    toast(seedDef(id).short + 'の品種レベルが <b>' + varietyLevel(id) + '</b> に上がったわ（まとめて ' + count + ' 回分・消費：' + (parts.length ? parts.join('・') : 'なし') + '）', 'ntBirdOp');
     saveGame(true);
   }
   /* ---- the individual list: one row per bird ----------------
@@ -1657,13 +1697,33 @@
       var fill = document.createElement('div'); fill.style.background = '#57b87e'; fill.style.width = (prog * 100).toFixed(1) + '%';
       bar.appendChild(fill);
       body.appendChild(bar);
+      var cant = state.settings.breedPay === 'sp' ? spStock < seedCost : state.settings.breedPay === 'mix' ? (stock + spStock) < seedCost : stock < seedCost;
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = '改良する';
-      btn.disabled = state.settings.breedPay === 'sp' ? spStock < seedCost : state.settings.breedPay === 'mix' ? (stock + spStock) < seedCost : stock < seedCost;
+      btn.disabled = cant;
       btn.setAttribute('aria-label', def.name + 'を直接改良する（' + breedPayName() + ' ' + seedCost + '個消費）');
       btn.addEventListener('click', function(){ directImprove(def.id); });
-      row.appendChild(ic); row.appendChild(body); row.appendChild(btn);
+      /* alpha.219: the bulk runs ride the same enablement as
+         the single tap — a run that can afford at least one
+         step is offered, and the run itself stops when the
+         stock does. */
+      var btn10 = document.createElement('button');
+      btn10.type = 'button';
+      btn10.textContent = '×10';
+      btn10.disabled = cant;
+      btn10.setAttribute('aria-label', def.name + 'を直接改良する（10回分まとめて）');
+      btn10.addEventListener('click', function(){ directImproveBulk(def.id, 10); });
+      var btnMax = document.createElement('button');
+      btnMax.type = 'button';
+      btnMax.textContent = '最大';
+      btnMax.disabled = cant;
+      btnMax.setAttribute('aria-label', def.name + 'を直接改良する（種が尽きるまでまとめて）');
+      btnMax.addEventListener('click', function(){ directImproveBulk(def.id, Infinity); });
+      var btns = document.createElement('div');
+      btns.className = 'sbtns';
+      btns.appendChild(btn); btns.appendChild(btn10); btns.appendChild(btnMax);
+      row.appendChild(ic); row.appendChild(body); row.appendChild(btns);
       box.appendChild(row);
     });
   }
