@@ -8,7 +8,7 @@
      This constant is the ONLY place the version lives: the settings
      build caption and the definition snapshot for the debug page both
      read it from here, so a version bump touches this one line. */
-  var GAME_VERSION = '3.6.6-beta.131';
+  var GAME_VERSION = '3.6.6-beta.132';
   var UPGRADES = [
     { id:'power', name:'つるの力', desc:'1タップでもらえる花のしずくが +1 増える。', base:15, growth:1.7, max:0,
       icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#2e7d4f" stroke-width="1.8" stroke-linecap="round"><path d="M12 21c0-6 1-10 5-14"/><path d="M12 13C9 13 6.5 11 6 7.5 9.5 7.5 12 9.5 12 13Z" fill="#57b87e" stroke="none"/><path d="M13 8c.3-3 2-5 5-5.5C18 6 16.5 8 13 8Z" fill="#8fd6ab" stroke="none"/></svg>' },
