@@ -1132,7 +1132,14 @@
      The jobs also ride in a dedicated backup save, reconciled
      at load like the bee and fruit gardens' — see
      reconcileBPhaseBackup. */
-  function defaultBPhase(){ return { jobs: [], jobsTouchedAt: 0, levels: emptySeedStock(), vprog: emptySeedStock(), spStock: emptySeedStock(), spPassive: emptySeedStock(), spKinds: {}, spKindStock: {}, spKindPassive: {}, impTotal: 0 }; }
+  function defaultBPhase(){ return { jobs: [], jobsTouchedAt: 0, levels: emptySeedStock(), vprog: emptySeedStock(), spStock: emptySeedStock(), spPassive: emptySeedStock(), spKinds: {}, spKindStock: {}, spKindPassive: {}, parkPool: {}, impTotal: 0 }; }
+  /* alpha.212: the ceiling on one type's banked craft-park
+     credit (see sanitizeBPhase). Real deposits arrive one
+     interrupted cycle at a time — at most one base cycle
+     (21600s) each — so 512 cycles' worth is far beyond any
+     honest accumulation; the cap only fences hand-edited
+     saves. */
+  var PARK_POOL_CAP_SEC = 21600 * 512;
   function sanitizeBPhaseJob(j){
     var o = { job:'idle', type:'all', start:0, stopAfter:false, sp:false, spk:null, park:null };
     if(!j || typeof j !== 'object') return o;
@@ -1149,7 +1156,11 @@
        the default. The type must be a craftable material (dig
        can never be one — tryStartCraft refuses it), and the
        banked elapsed seconds can never exceed one full base
-       cycle, the longest a cycle can ever run. */
+       cycle, the longest a cycle can ever run.
+       alpha.212: parks no longer LIVE on lanes — the parse
+       above is kept only so sanitizeBPhase can fold a legacy
+       lane park into the shared parkPool (and null the field);
+       new saves always carry null here. */
     if(j.park && typeof j.park === 'object' && seedTypeKnown(j.park.type) && j.park.type !== 'dig'){
       var el = Number(j.park.elapsed);
       if(isFinite(el) && el > 0){
@@ -1246,6 +1257,33 @@
        reconcileBPhaseBackup. Old saves have none: 0. */
     var jt = Number(src.jobsTouchedAt);
     if(isFinite(jt) && jt > 0) p.jobsTouchedAt = jt;
+    /* alpha.212: the craft park POOL （作成の預かりプール — one
+       shared pool for the whole flock, keyed by craft material
+       type, holding banked paid-for seconds per type; see
+       25-bird-phase). Sanitized like the other per-type maps:
+       known craftable types only (dig can never be a craft
+       material), positive finite seconds, capped. Old saves
+       have no pool and start empty. */
+    if(src.parkPool && typeof src.parkPool === 'object'){
+      SEED_TYPE_IDS.forEach(function(id){
+        if(id === 'dig') return;
+        var pv = Number(src.parkPool[id]);
+        if(isFinite(pv) && pv > 0) p.parkPool[id] = Math.min(pv, PARK_POOL_CAP_SEC);
+      });
+    }
+    /* alpha.212 MIGRATION: alpha.211 parked an interrupted
+       craft ON its lane (jobs[].park). Those parks fold into
+       the shared pool here — same-type parks stack — and the
+       lane field is then nulled, so the fold happens exactly
+       once per save and every load path (main, import, the
+       bird backup's own sanitize) performs it identically. */
+    p.jobs.forEach(function(j){
+      if(j && j.park){
+        var pt = j.park.type;
+        p.parkPool[pt] = Math.min((Number(p.parkPool[pt]) || 0) + j.park.elapsed, PARK_POOL_CAP_SEC);
+        j.park = null;
+      }
+    });
     return p;
   }
   /* ---- typed seeds: the garden's stock is kept PER SEED TYPE and

@@ -979,51 +979,113 @@
     j.start = at;
     return true;
   }
-  /* alpha.211: the parked craft （作成の預かり）. When a lane's
-     RUNNING craft (material paid, timer under way) is displaced
-     by a switch to another work, the cycle is not thrown away:
-     its material type, its paid-for status and the seconds it
-     had already run are parked on the lane — at most one park
-     per lane, and only ever while the lane is NOT crafting.
-     Resuming restarts the cycle with its start backdated by
-     the banked seconds, so no material is paid twice and the
-     remaining span is re-read live (the duration divisors are
-     the standing live-read ones, exactly as for a running
-     craft). A parked craft does not progress, online or
-     offline: it is not running. Breed jobs are never parked —
-     a five-minute cycle is cheap to lose （あけ決定
-     2026-12-11）. */
-  function craftParkOf(j){
-    if(!j || !j.park || typeof j.park !== 'object') return null;
-    if(!seedTypeKnown(j.park.type) || j.park.type === 'dig') return null;
-    return j.park;
+  /* alpha.212: the craft park POOL （作成の預かりプール）.
+     alpha.211 parked an interrupted craft on its own lane;
+     あけ's ruling (2026-12-11) remade it as ONE pool shared
+     by the whole flock, keyed by craft material type. When a
+     RUNNING craft (material paid, timer under way) is
+     displaced by a switch to another work, the cycle is not
+     thrown away: the seconds it had already run are banked
+     into the pool under its material type — stacking onto
+     any credit that type already holds, never a second
+     entry. The banked seconds are paid-for work (progress
+     only ever enters from a cycle whose material was
+     consumed at its start), so the pool total per type IS
+     that type's prepaid work credit.
+     Starting a craft of a type checks the pool FIRST (see
+     startCraftCycle): while the type holds credit, the cycle
+     starts without paying material, its start backdated by
+     the drawn credit — at most one cycle's duration is drawn
+     at a time, and any surplus stays in the pool for the
+     next cycle of that type, undiminished. Only a start with
+     no credit behind it pays material (in tryStartCraft,
+     still the single consumption point). A banked credit
+     does not progress, online or offline: it is not running.
+     Breed jobs are never banked — a five-minute cycle is
+     cheap to lose （あけ決定 2026-12-11）. Legacy lane parks
+     from alpha.211 saves fold into this pool at load — see
+     sanitizeBPhase in 06-state. */
+  function craftParkPool(){
+    var p = bphase();
+    if(!p.parkPool || typeof p.parkPool !== 'object') p.parkPool = {};
+    return p.parkPool;
   }
-  /* Bank the lane's running craft into its park. Returns true
-     when a park was captured. Only a cycle that actually
-     started (material consumed) can be parked; a craft waiting
-     on material has paid nothing and banked nothing, so there
-     is nothing to keep. */
-  function captureCraftPark(j){
+  function parkPoolCredit(type){
+    if(!seedTypeKnown(type) || type === 'dig') return 0;
+    var v = Number(craftParkPool()[type]);
+    return (isFinite(v) && v > 0) ? v : 0;
+  }
+  /* The types currently holding credit, in seed-definition
+     order — the pool list's display order everywhere. */
+  function parkPoolTypes(){
+    return SEED_TYPES.filter(function(def){ return parkPoolCredit(def.id) > 0; }).map(function(def){ return def.id; });
+  }
+  function parkPoolAdd(type, sec){
+    if(!seedTypeKnown(type) || type === 'dig' || !(sec > 0)) return;
+    var pool = craftParkPool();
+    var cap = (typeof PARK_POOL_CAP_SEC === 'number') ? PARK_POOL_CAP_SEC : 21600 * 512;
+    pool[type] = Math.min(parkPoolCredit(type) + sec, cap);
+  }
+  function parkPoolDraw(type, sec){
+    var pool = craftParkPool();
+    var left = parkPoolCredit(type) - sec;
+    if(left > 0) pool[type] = left; else delete pool[type];
+  }
+  /* Discarding a pool entry is final: the banked progress
+     goes, and the material those cycles were paid with does
+     NOT come back (it was consumed when they started). */
+  function parkPoolDiscard(type){
+    delete craftParkPool()[type];
+  }
+  /* Bank a lane's running craft into the pool. Returns true
+     when progress was banked. Only a cycle that actually
+     started (material consumed) can be banked; a craft
+     waiting on material has paid nothing and banked nothing,
+     so there is nothing to keep. The banked span is clamped
+     to the cycle's current duration — a single cycle can
+     never deposit more work than one cycle holds. */
+  function bankCraftProgress(j){
     if(!j || j.job !== 'craft' || !(j.start > 0)) return false;
     var durSec = birdJobDurationMs(j) / 1000;
     var el = (Date.now() - j.start) / 1000;
     if(!(el > 0)) el = 0;
     if(el > durSec) el = durSec;
-    j.park = { type: j.type, elapsed: el, stopAfter: !!j.stopAfter };
-    return true;
+    if(el > 0) parkPoolAdd(j.type, el);
+    return el > 0;
   }
-  /* The seconds a parked craft still has to run, read against
-     the CURRENT duration (the divisors are live, as always):
-     resume time minus banked time, floored at zero — a park
-     whose span has already been covered completes at once on
-     the next settle, which the brief allows. */
-  function parkRemainingSec(park){
-    var dur = birdJobDurationMs({ job:'craft', type: park.type }) / 1000;
-    var rem = dur - (Number(park.elapsed) || 0);
+  /* Start one craft cycle, pool first: while the type holds
+     banked credit, the cycle is prepaid — no material is
+     consumed, and the start is backdated by the drawn credit
+     (at most one duration's worth; the surplus stays banked
+     for the next cycle). With no credit, the cycle pays its
+     material in tryStartCraft as always, and waits there if
+     the stock is short. Returns false only when the cycle
+     could not start at all (short stock, no credit). */
+  function startCraftCycle(j, at){
+    if(j.type === 'dig') return false;
+    var credit = parkPoolCredit(j.type);
+    if(credit > 0){
+      var durSec = birdJobDurationMs(j) / 1000;
+      var draw = Math.min(credit, durSec);
+      parkPoolDraw(j.type, draw);
+      j.start = at - Math.round(draw * 1000);
+      return true;
+    }
+    return tryStartCraft(j, at);
+  }
+  /* The seconds the NEXT cycle of a type still has to run
+     live, read against the CURRENT duration (the divisors
+     are live, as always): duration minus banked credit,
+     floored at zero — credit covering a whole cycle means
+     the next start completes at once on the next settle. */
+  function poolRemainingSec(type){
+    var dur = birdJobDurationMs({ job:'craft', type: type }) / 1000;
+    var rem = dur - parkPoolCredit(type);
     return rem > 0 ? rem : 0;
   }
-  function parkLabel(park){
-    return seedDef(park.type).name + 'の特化型の作成（あと約 ' + fmtTime(parkRemainingSec(park)) + '）';
+  function parkPoolLabel(type){
+    var rem = poolRemainingSec(type);
+    return seedDef(type).name + 'の特化型の作成（進み ' + fmtTime(parkPoolCredit(type)) + (rem > 0 ? '・あと約 ' + fmtTime(rem) : '・進みだけで次の1回が終わる') + '）';
   }
   /* Settle every working bird's job against the wall clock.
      Timestamp-based like the distant groves, so time away from
@@ -1082,7 +1144,7 @@
           lastBreedSig = null;
         }
       }else if(j.job === 'craft'){
-        if(!(j.start > 0)){ tryStartCraft(j, now); continue; }
+        if(!(j.start > 0)){ startCraftCycle(j, now); continue; }
         var dur = birdJobDurationMs(j);
         var guard = 0;
         while(now - j.start >= dur && guard < 512){
@@ -1100,7 +1162,7 @@
           var nextStart = j.start + dur;
           if(j.stopAfter){ j.job = 'idle'; j.start = 0; j.stopAfter = false; lastBirdListSig = null; break; }
           j.start = 0;
-          if(!tryStartCraft(j, nextStart)){ lastBirdListSig = null; break; }
+          if(!startCraftCycle(j, nextStart)){ lastBirdListSig = null; break; }
         }
         if(guard >= 512 && j.start > 0 && now - j.start >= dur) j.start = now;
       }
@@ -1116,18 +1178,19 @@
     syncBirdJobs();
     var j = p.jobs[idx];
     if(!j) return;
-    /* alpha.211: leaving a running craft for another work
-       parks the cycle instead of discarding it (the apply
-       path pre-captures before its joint type write and
-       zeroes the start, so this only fires for a displacement
-       that did not pass through there). */
-    if(kind !== 'craft') captureCraftPark(j);
+    /* alpha.212: leaving a running craft for another work
+       banks the cycle into the shared pool instead of
+       discarding it (the apply path pre-banks before its
+       joint type write and zeroes the start, so this only
+       fires for a displacement that did not pass through
+       there). */
+    if(kind !== 'craft') bankCraftProgress(j);
     p.jobsTouchedAt = Date.now(); /* deliberate change: the job backup's guards read this */
     j.job = kind;
     j.start = 0;
     if(kind === 'idle') j.stopAfter = false;
     if(kind === 'breed') j.start = Date.now();
-    if(kind === 'craft') tryStartCraft(j, Date.now());
+    if(kind === 'craft') startCraftCycle(j, Date.now());
     lastBirdListSig = null;
     if(!quiet){ renderBirdModal(); saveGame(true); }
   }
@@ -1139,7 +1202,7 @@
     p.jobsTouchedAt = Date.now();
     j.type = typeId;
     if(j.job === 'breed') j.start = Date.now(); /* a new target restarts the cycle */
-    if(j.job === 'craft'){ j.start = 0; tryStartCraft(j, Date.now()); }
+    if(j.job === 'craft'){ j.start = 0; startCraftCycle(j, Date.now()); }
     lastBirdListSig = null;
     if(!quiet){ renderBirdModal(); saveGame(true); }
   }
@@ -1329,22 +1392,54 @@
      churns the rows under the player's finger. */
   var lastBirdListSig = null;
   var birdRowRefs = [];
+  /* alpha.212: the shared park pool's pane section — one row
+     per type holding credit, above the lane list. Rebuilt
+     only when its signature (types + whole-second credit and
+     remaining figures) changes. The resume button opens the
+     suggested lane's modal with the pool entry loaded (the
+     two-stage flow); the modal's own pool section can resume
+     the same entry onto the lane actually open. */
+  var lastParkPoolSig = null;
+  function renderParkPool(){
+    var box = $('birdParkPool');
+    if(!box) return;
+    var types = parkPoolTypes();
+    var sig = types.map(function(t){ return t + ':' + Math.floor(parkPoolCredit(t)) + ':' + Math.floor(poolRemainingSec(t)); }).join(',');
+    if(sig === lastParkPoolSig) return;
+    lastParkPoolSig = sig;
+    box.innerHTML = '';
+    types.forEach(function(t){
+      var row = document.createElement('div'); row.className = 'bpark';
+      var txt = document.createElement('span'); txt.className = 'bpark-txt';
+      txt.textContent = '作成の預かり：' + parkPoolLabel(t);
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'bpark-resume';
+      btn.setAttribute('data-ptype', t);
+      btn.textContent = '再開する';
+      btn.setAttribute('aria-label', seedDef(t).name + 'の預かり中の作成を再開する');
+      btn.addEventListener('click', function(){ openBirdModalParkPool(t); });
+      row.appendChild(txt); row.appendChild(btn);
+      box.appendChild(row);
+    });
+  }
   function renderBirdList(now, vis){
     var box = $('birdList');
     if(!box) return;
     bphase();
     syncBirdJobs();
+    renderParkPool();
     var p = state.bphase, n = birdIndividualCount();
-    var sig = n + '|' + p.jobs.slice(0, n).map(function(j){ return j.job + ':' + j.type + ':' + (j.sp ? 's' : '') + ':' + (j.stopAfter ? 1 : 0) + ':' + (j.job === 'craft' && !(j.start > 0) ? 'w' : '') + ':' + (craftParkOf(j) ? 'P' + j.park.type : ''); }).join(',');
+    var sig = n + '|' + p.jobs.slice(0, n).map(function(j){ return j.job + ':' + j.type + ':' + (j.sp ? 's' : '') + ':' + (j.stopAfter ? 1 : 0) + ':' + (j.job === 'craft' && !(j.start > 0) ? 'w' : ''); }).join(',');
     if(sig !== lastBirdListSig){
       lastBirdListSig = sig;
       box.innerHTML = '';
       birdRowRefs = [];
       for(var i = 0; i < n; i++){
         (function(idx){
-          /* alpha.211: the row is a div with a button role, not
-             a <button> — a lane holding a park needs a real
-             nested button （再開する） of its own. */
+          /* The row is a div with a button role, not a
+             <button> (alpha.211's shape, kept: the markup
+             stays free for nested controls). */
           var row = document.createElement('div');
           row.className = 'bird-row';
           row.setAttribute('role', 'button');
@@ -1359,24 +1454,10 @@
           var fill = document.createElement('div'); fill.style.background = '#7ec3e8';
           bar.appendChild(fill);
           row.appendChild(head); row.appendChild(jb); row.appendChild(bar);
-          var parkRef = null;
-          if(craftParkOf(p.jobs[idx])){
-            var pk = document.createElement('div'); pk.className = 'bpark';
-            var ptxt = document.createElement('span'); ptxt.className = 'bpark-txt';
-            var rbtn = document.createElement('button');
-            rbtn.type = 'button';
-            rbtn.className = 'bpark-resume';
-            rbtn.textContent = '再開する';
-            rbtn.setAttribute('aria-label', '鳥 ' + (idx + 1) + ' の預かり中の作成を再開する');
-            rbtn.addEventListener('click', function(ev){ ev.stopPropagation(); openBirdModalPark(idx); });
-            pk.appendChild(ptxt); pk.appendChild(rbtn);
-            row.appendChild(pk);
-            parkRef = ptxt;
-          }
           row.addEventListener('click', function(){ openBirdModal(idx); });
           row.addEventListener('keydown', function(ev){ if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); openBirdModal(idx); } });
           box.appendChild(row);
-          birdRowRefs.push({ job: jb, bar: fill, time: tm, park: parkRef });
+          birdRowRefs.push({ job: jb, bar: fill, time: tm });
         })(i);
       }
     }
@@ -1398,11 +1479,6 @@
         ref.bar.style.width = Math.min(100, el / dur * 100).toFixed(1) + '%';
         var t = 'あと ' + fmtTime(Math.max(0, (dur - el) / 1000));
         if(ref.time.textContent !== t) ref.time.textContent = t;
-      }
-      if(ref.park){
-        var pkNow = craftParkOf(jj);
-        var pkTxt = pkNow ? '作成の預かり：' + parkLabel(pkNow) : '';
-        if(ref.park.textContent !== pkTxt) ref.park.textContent = pkTxt;
       }
     }
   }
@@ -1620,12 +1696,12 @@
      to discard). Discarding is the default because it is the
      safe side: the running job is never harmed by closing. */
   var birdModalIdx = -1;
-  var birdDraft = null; /* { idx, job, type, sp, spk, stopAfter, fromPark? } */
-  /* alpha.211: the lane whose park-discard button is armed
+  var birdDraft = null; /* { idx, job, type, sp, spk, stopAfter, fromPark?, parkType? } */
+  /* alpha.212: the pool type whose discard button is armed
      (first tap arms, second tap discards — the game's small
      destructive actions confirm in place, never with a native
      dialog). Reset whenever the modal's context changes. */
-  var birdParkArmIdx = -1;
+  var birdParkArmType = null;
   function birdDraftFrom(j, idx){
     return { idx: idx, job: j.job, type: j.type, sp: !!j.sp, spk: j.spk || null, stopAfter: !!j.stopAfter };
   }
@@ -1684,37 +1760,34 @@
     if(fellBack) toast(spKindSeedName(spKindKeyOf(birdDraft.type, birdDraft.spk)) + 'は持っていないから、基本型を増やす仕事にしたわ', 'ntBirdFallback');
     var idx = birdModalIdx;
     var j = bphase().jobs[idx];
-    /* alpha.211: the two-stage resume. When the draft was
-       loaded from the lane's park （再開する） and the player
-       confirms it UNCHANGED, the parked cycle resumes: the
-       job becomes the parked craft with its start backdated
-       by the banked seconds, no material is consumed, and
-       the park is spent. Any change to the loaded settings
-       falls through to the normal apply below, which starts
-       a fresh craft at the normal price and discards the
-       park （あけ's ruling, the supplement）. */
-    var parkNow = j ? craftParkOf(j) : null;
-    if(birdDraft && birdDraft.fromPark && parkNow && birdDraft.job === 'craft' && birdDraft.type === parkNow.type && !!birdDraft.stopAfter === !!parkNow.stopAfter){
-      j.job = 'craft';
-      j.type = parkNow.type;
-      j.stopAfter = !!parkNow.stopAfter;
-      j.start = Date.now() - Math.round((Number(parkNow.elapsed) || 0) * 1000);
-      j.park = null;
-      bphase().jobsTouchedAt = Date.now();
-      lastBirdListSig = null;
-      saveGame(true);
-      return true;
-    }
+    /* alpha.212: there is no separate resume apply any more.
+       A draft loaded from the pool （再開する） confirms
+       through this same generic path: the setters start the
+       craft through startCraftCycle, which checks the pool
+       first and draws the type's banked credit instead of
+       charging material — so an unchanged confirmation IS
+       the resume, on whichever lane the modal is open for.
+       Changing the loaded type simply aims the apply at a
+       different task: that type's own credit (if any) fronts
+       its start, and the originally loaded entry stays in
+       the pool untouched （あけ's pool ruling, 2026-12-11:
+       discarding is an explicit per-entry act, never a side
+       effect of an apply). */
     var f = birdDraftChanges();
     if(!f) return false;
-    /* alpha.211: a job switch away from a running craft parks
-       the cycle. The capture must read the craft BEFORE the
-       joint write below replaces j.type with the new target,
-       so it happens here; zeroing the start marks the cycle
-       as banked, and the job setter's own capture (which
-       needs a live start) then leaves the park alone. */
-    if(j && j.job === 'craft' && j.start > 0 && ('job' in f) && f.job !== 'craft'){
-      if(captureCraftPark(j)) j.start = 0;
+    /* alpha.212: displacing a running craft banks its
+       progress into the pool — on a switch to another work
+       AND on a material switch within craft (the type setter
+       below restarts the cycle either way, so the displaced
+       cycle's paid progress is banked, not lost; this widens
+       alpha.211, which banked only on a work switch). The
+       bank must read the craft BEFORE the joint write below
+       replaces j.type with the new target, so it happens
+       here; zeroing the start marks the cycle as banked, and
+       the job setter's own bank (which needs a live start)
+       then leaves the pool alone. */
+    if(j && j.job === 'craft' && j.start > 0 && ((('job' in f) && f.job !== 'craft') || ('type' in f))){
+      if(bankCraftProgress(j)) j.start = 0;
     }
     if(j && ('job' in f) && ('type' in f)){
       /* Job and target change together: put the new target in
@@ -1733,46 +1806,60 @@
     if('sp' in f) setBirdJobTargetSp(idx, f.sp, true);
     if('spk' in f) setBirdJobKind(idx, f.spk, true);
     if('stopAfter' in f) setBirdStopAfter(idx, f.stopAfter, true);
-    /* alpha.211: a fresh craft assignment spends any park the
-       lane was holding — the resume path above is the only
-       apply that keeps a park, by consuming it. */
-    if(j && ('job' in f) && f.job === 'craft' && j.park) j.park = null;
     saveGame(true);
     return true;
   }
-  /* alpha.211: load the lane's parked craft into the modal
-     draft — the first stage of the two-stage resume. Nothing
-     is applied until the player presses 決定； changing any
-     loaded setting turns the apply back into a fresh start
-     at the normal price (and spends the park). */
-  function loadBirdParkDraft(idx){
+  /* alpha.212: load a pool entry into the modal draft — the
+     first stage of the two-stage resume. Nothing is applied
+     until the player presses 決定. The pool is shared, so
+     the entry can be loaded onto ANY lane; the draft's
+     stopAfter simply follows the lane's current setting
+     (the pool stores progress only, no per-cycle settings). */
+  function loadBirdParkDraft(idx, type){
     var p = bphase();
     syncBirdJobs();
     var j = p.jobs[idx];
-    var park = j ? craftParkOf(j) : null;
-    if(!park) return false;
-    birdDraft = { idx: idx, job:'craft', type: park.type, sp: !!j.sp, spk: null, stopAfter: !!park.stopAfter, fromPark: true };
-    birdParkArmIdx = -1;
+    if(!j || parkPoolCredit(type) <= 0) return false;
+    birdDraft = { idx: idx, job:'craft', type: type, sp: !!j.sp, spk: null, stopAfter: !!j.stopAfter, fromPark: true, parkType: type };
+    birdParkArmType = null;
     renderBirdModal();
     return true;
   }
-  function openBirdModalPark(idx){
-    openBirdModal(idx);
-    loadBirdParkDraft(idx);
-  }
-  /* Discarding a park is final: the banked progress goes,
-     and the material the cycle was paid with does NOT come
-     back (it was consumed when the cycle started). */
-  function discardBirdPark(idx){
+  /* Which lane the pane pool list's 再開する opens: the
+     first lane not running a craft — idle before breeding —
+     so a resume suggested from the pane never has to
+     displace a running craft if a freer lane exists. When
+     every lane is crafting, the first lane serves (applying
+     there banks its cycle into the pool, as always). */
+  function parkResumeLaneIdx(){
     var p = bphase();
     syncBirdJobs();
-    var j = p.jobs[idx];
-    if(!j || !j.park) return;
-    j.park = null;
-    birdParkArmIdx = -1;
-    p.jobsTouchedAt = Date.now();
+    var n = birdIndividualCount();
+    var firstBreed = -1;
+    for(var i = 0; i < n; i++){
+      var j = p.jobs[i];
+      if(!j) continue;
+      if(j.job === 'idle') return i;
+      if(j.job === 'breed' && firstBreed < 0) firstBreed = i;
+    }
+    return firstBreed >= 0 ? firstBreed : 0;
+  }
+  function openBirdModalParkPool(type){
+    var idx = parkResumeLaneIdx();
+    openBirdModal(idx);
+    loadBirdParkDraft(idx, type);
+  }
+  /* Discarding a pool entry is final and per task (type):
+     that type's banked progress goes, and the material the
+     banked cycles were paid with does NOT come back (it was
+     consumed when they started). Other types are untouched. */
+  function discardBirdPark(type){
+    if(parkPoolCredit(type) <= 0) return;
+    parkPoolDiscard(type);
+    birdParkArmType = null;
     lastBirdListSig = null;
-    toast('預かっていた作成を破棄したわ（払った材料は戻らないの）', 'ntBirdOp');
+    lastParkPoolSig = null;
+    toast(seedDef(type).name + 'の預かっていた作成を破棄したわ（払った材料は戻らないの）', 'ntBirdOp');
     renderBirdModal();
     saveGame(true);
   }
@@ -1783,14 +1870,14 @@
     if(birdModalIdx >= 0 && birdModalIdx !== idx && birdDraftChanges()) toast('変更は破棄されたわ', 'ntBirdOp');
     birdModalIdx = idx;
     birdDraft = null;
-    birdParkArmIdx = -1;
+    birdParkArmType = null;
     renderBirdModal();
     openModal('birdModal');
   }
   function closeBirdModal(){
     var discarded = !!birdDraftChanges();
     birdDraft = null;
-    birdParkArmIdx = -1;
+    birdParkArmType = null;
     closeModal('birdModal');
     birdModalIdx = -1;
     if(discarded) toast('変更は破棄されたわ', 'ntBirdOp');
@@ -1798,7 +1885,7 @@
   function decideBirdModal(){
     var applied = applyBirdDraft();
     birdDraft = null;
-    birdParkArmIdx = -1;
+    birdParkArmType = null;
     closeModal('birdModal');
     birdModalIdx = -1;
     if(applied) toast('変更を適用したわ', 'ntBirdOp');
@@ -1821,26 +1908,30 @@
     st.style.marginBottom = '12px';
     st.textContent = '今の仕事：' + birdJobLabel(j) + (j.job !== 'idle' && j.start > 0 ? '（あと ' + fmtTime(Math.max(0, (birdJobDurationMs(j) - (Date.now() - j.start)) / 1000)) + '）' : '');
     body.appendChild(st);
-    /* alpha.211: the park's guidance. A draft loaded from the
-       park （再開する） carries its own notes — resuming as-is
-       is free, changing anything makes the apply a fresh,
-       fully-priced start that spends the park — and the
-       generic pending-changes note steps aside for them. */
-    var parkM = craftParkOf(j);
-    var parkMatch = !!(d.fromPark && parkM && d.job === 'craft' && d.type === parkM.type && !!d.stopAfter === !!parkM.stopAfter);
-    if(parkMatch){
+    /* alpha.212: the pool's guidance. Whenever the draft
+       aims at a craft whose type holds banked credit, the
+       note says the start will draw on the pool instead of
+       charging material — that is the resume, whether the
+       settings were loaded by 再開する or picked by hand.
+       A draft loaded from the pool and then aimed at a type
+       WITHOUT credit gets the changed-settings note instead:
+       a fresh, fully-priced start, with the loaded entry
+       left in the pool. Both step aside for the generic
+       pending-changes note otherwise. */
+    var draftCredit = (d.job === 'craft') ? parkPoolCredit(d.type) : 0;
+    if(draftCredit > 0){
       var pnote = document.createElement('p');
       pnote.className = 'note';
       pnote.id = 'birdParkNote';
       pnote.style.marginBottom = '12px';
-      pnote.textContent = '預かり中の作成を読み出しているわ。「決定」すると、材料を払い直さずに途中から再開するの（' + parkLabel(parkM) + '）。';
+      pnote.textContent = (d.fromPark && d.parkType === d.type ? '預かり中の作成を読み出しているわ。' : '') + '「決定」すると、材料を払い直さずに預かりから始めるの（' + parkPoolLabel(d.type) + '）。';
       body.appendChild(pnote);
-    }else if(d.fromPark && parkM){
+    }else if(d.fromPark){
       var cnote = document.createElement('p');
       cnote.className = 'note';
       cnote.id = 'birdParkNote';
       cnote.style.marginBottom = '12px';
-      cnote.textContent = '読み出した設定が変わっているわ。「決定」すると新規の作成として材料を払って、預かりは破棄されるの。';
+      cnote.textContent = '読み出した預かりとは別の作成ね。「決定」すると新規の作成として材料を払うわ（元の預かりはプールに残るの）。';
       body.appendChild(cnote);
     }else if(birdDraftChanges()){
       var pend = document.createElement('p');
@@ -1850,33 +1941,47 @@
       pend.textContent = '変更はまだ反映されていません。「決定」で反映、「キャンセル」で破棄されます。';
       body.appendChild(pend);
     }
-    if(parkM && !d.fromPark){
+    /* alpha.212: the pool section — every type holding
+       credit, with its own resume (loads the entry into THIS
+       lane's draft) and discard (armed per type). Shown
+       whenever the pool is non-empty, from any lane's modal:
+       the pool belongs to the flock, not to a lane. */
+    var poolTypes = parkPoolTypes();
+    if(poolTypes.length){
       var psec = document.createElement('div'); psec.className = 'bird-modal-sec';
-      var plb = document.createElement('div'); plb.className = 'bm-label'; plb.textContent = '預かり中の作成';
-      var ptxt = document.createElement('p');
-      ptxt.className = 'note';
-      ptxt.style.marginBottom = '8px';
-      var pdur = birdJobDurationMs({ job:'craft', type: parkM.type }) / 1000;
-      var ppct = pdur > 0 ? Math.min(100, Math.floor((Number(parkM.elapsed) || 0) / pdur * 100)) : 0;
-      ptxt.textContent = parkLabel(parkM) + 'を預かっているわ（進み約 ' + ppct + '%）。材料は払い済みだから、再開に払い直しはいらないの。';
-      var prow = document.createElement('div'); prow.className = 'subtabs'; prow.style.marginBottom = '0';
-      var resumeBtn = document.createElement('button');
-      resumeBtn.type = 'button';
-      resumeBtn.id = 'birdParkResume';
-      resumeBtn.textContent = '再開する';
-      resumeBtn.addEventListener('click', function(){ loadBirdParkDraft(birdModalIdx); });
-      var dropBtn = document.createElement('button');
-      dropBtn.type = 'button';
-      dropBtn.id = 'birdParkDiscard';
-      var armed = birdParkArmIdx === birdModalIdx;
-      dropBtn.textContent = armed ? '本当に破棄する？（材料は戻らない）' : '破棄する';
-      if(armed) dropBtn.className = 'active';
-      dropBtn.addEventListener('click', function(){
-        if(birdParkArmIdx === birdModalIdx){ discardBirdPark(birdModalIdx); }
-        else{ birdParkArmIdx = birdModalIdx; renderBirdModal(); }
+      var plb = document.createElement('div'); plb.className = 'bm-label'; plb.textContent = '作成の預かり（プール）';
+      psec.appendChild(plb);
+      var pexpl = document.createElement('p');
+      pexpl.className = 'note';
+      pexpl.style.marginBottom = '8px';
+      pexpl.textContent = '中断した作成の進みは、材料の種類ごとにここへ貯まるわ。材料は払い済みだから、どの鳥からでも払い直しなしで再開できるの。';
+      psec.appendChild(pexpl);
+      poolTypes.forEach(function(t){
+        var ptxt = document.createElement('p');
+        ptxt.className = 'note';
+        ptxt.style.marginBottom = '8px';
+        ptxt.textContent = parkPoolLabel(t);
+        var prow = document.createElement('div'); prow.className = 'subtabs'; prow.style.marginBottom = '8px';
+        var resumeBtn = document.createElement('button');
+        resumeBtn.type = 'button';
+        resumeBtn.className = 'bird-park-resume';
+        resumeBtn.setAttribute('data-ptype', t);
+        resumeBtn.textContent = '再開する';
+        resumeBtn.addEventListener('click', function(){ loadBirdParkDraft(birdModalIdx, t); });
+        var dropBtn = document.createElement('button');
+        dropBtn.type = 'button';
+        dropBtn.className = 'bird-park-discard';
+        dropBtn.setAttribute('data-ptype', t);
+        var armed = birdParkArmType === t;
+        dropBtn.textContent = armed ? '本当に破棄する？（材料は戻らない）' : '破棄する';
+        if(armed) dropBtn.className += ' active';
+        dropBtn.addEventListener('click', function(){
+          if(birdParkArmType === t){ discardBirdPark(t); }
+          else{ birdParkArmType = t; renderBirdModal(); }
+        });
+        prow.appendChild(resumeBtn); prow.appendChild(dropBtn);
+        psec.appendChild(ptxt); psec.appendChild(prow);
       });
-      prow.appendChild(resumeBtn); prow.appendChild(dropBtn);
-      psec.appendChild(plb); psec.appendChild(ptxt); psec.appendChild(prow);
       body.appendChild(psec);
     }
     var mkSeg = function(label, options, current, onPick){

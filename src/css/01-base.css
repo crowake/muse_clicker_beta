@@ -281,6 +281,11 @@
   .bird-row .bpark-txt{font-size:12.5px;color:var(--ink-soft);line-height:1.5;}
   .bird-row .bpark-resume{font-family:inherit;font-size:12.5px;padding:4px 14px;border-radius:999px;border:1px solid var(--emerald);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap;}
   .bird-row .bpark-resume:active{background:var(--emerald);color:#fff;}
+  /* alpha.212: the shared park pool's rows in the bird pane */
+  .bird-park-pool .bpark{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px;}
+  .bird-park-pool .bpark-txt{font-size:12.5px;color:var(--ink-soft);line-height:1.5;}
+  .bird-park-pool .bpark-resume{font-family:inherit;font-size:12.5px;padding:4px 14px;border-radius:999px;border:1px solid var(--emerald);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap;}
+  .bird-park-pool .bpark-resume:active{background:var(--emerald);color:#fff;}
   .bird-modal-sec{margin-bottom:14px;}
   .bird-modal-sec .bm-label{font-size:12.5px;font-weight:700;color:var(--ink-soft);margin-bottom:6px;}
 

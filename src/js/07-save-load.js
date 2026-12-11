@@ -850,6 +850,20 @@
       var touched = Number(d.bphase.jobsTouchedAt) || 0;
       if(touched > 0 && touched >= bpAt - 1000) return;
       d.bphase.jobs = bb.jobs;
+      /* alpha.212: the grafted jobs' legacy lane parks were
+         folded into the backup's parkPool by its sanitize
+         above. Carry that credit across with the jobs, merged
+         per type by MAX: the main save's own fold of the same
+         parks must never be counted twice, while a pool the
+         main save lost entirely still recovers in full. */
+      if(bb.parkPool && typeof bb.parkPool === 'object'){
+        if(!d.bphase.parkPool || typeof d.bphase.parkPool !== 'object') d.bphase.parkPool = {};
+        for(var pt in bb.parkPool){
+          var bv = Number(bb.parkPool[pt]) || 0;
+          var cv = Number(d.bphase.parkPool[pt]) || 0;
+          if(bv > cv) d.bphase.parkPool[pt] = bv;
+        }
+      }
     }catch(e){}
   }
   function exportText(){
