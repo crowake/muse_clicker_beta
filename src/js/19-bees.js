@@ -644,10 +644,19 @@
   }
   /* Hive bulk purchase （巣箱のまとめ買い）— the reward of the
      蜂群 achievement 千匹の羽音 (hive_t1000: a run whose bees pass
-     1,000). Buys hives one at a time while the dew lasts, running
-     the swarm check after each single purchase, so fields open
+     1,000). Buys hives while the dew lasts, with fields opening
      exactly as they would for the same number of individual clicks
-     (one field per purchase event, latched per bought-hive count). */
+     (one field per purchase event, latched per bought-hive count).
+     alpha.221: the old one-by-one loop stopped at 100,000 purchases
+     (the cap alpha.180 removed from the shop's calcBulk never
+     reached this separate path), so a rich balance silently bought
+     fewer hives than it afforded. The purchases are now summed in
+     closed form like calcBulk: while a swarm can still fire, the
+     buying advances in segments that end exactly on the purchase
+     that triggers the next swarm and checkSwarm itself does the
+     firing; once all six fields are open the rest is one pure
+     geometric series (the log-price steps by 0.85 per hive). No
+     loop is proportional to the number of hives bought. */
   /* β cheat override: same arrangement as onceBulkUnlocked — the
      cheat vault can hold this gate open without granting the
      achievement (or its bonus). Inert without the cheat block. */
@@ -666,14 +675,46 @@
   }
   function buyHivesBulk(){
     if(!beeUnlocked() || !hiveBulkUnlocked()) return;
+    var b = state.bee;
+    var pkLog = Math.log10(upgPriceMult());
     var n = 0;
-    while(n < 100000){
-      var c = hiveCost();
-      if(bnCmp(state.dew, c) < 0) break;
-      state.dew = bnSub(state.dew, c);
-      state.bee.hives = (state.bee.hives || 1) + 1;
-      n++;
+    var budgetGone = false;
+    /* Swarm phase: each segment buys exactly up to the purchase
+       on which the next swarm fires (the first bought-count that
+       meets the field threshold 2 + prefix and passes the latch),
+       then lets checkSwarm fire it — fields, free hives and the
+       latch land exactly as one-by-one. Inside a segment no swarm
+       can fire (the bought-count stays below that purchase), so
+       the segment's prices are a pure geometric series. */
+    while(beeFieldCount() < BEE_FIELDS.length){
+      var T = b.hives || 1;
+      var bought = T - Math.floor(b.freeHives || 0);
+      var prefix = 0;
+      if(b.fields) while(prefix < BEE_FIELDS.length && b.fields[BEE_FIELDS[prefix].id]) prefix++;
+      if(prefix >= BEE_FIELDS.length) break;
+      var d = Math.max(2 + prefix, Math.floor(b.swarmLatch || 0) + 1) - bought;
+      if(d < 1) d = 1;
+      var firstLog = 17 + (T - 1) * 0.85 + pkLog;
+      var take = bulkSegFit(firstLog, 0.85, d, state.dew);
+      if(take <= 0){ budgetGone = true; break; }
+      state.dew = bnSub(state.dew, bulkSegSum(firstLog, 0.85, take));
+      b.hives = T + take;
+      n += take;
+      if(take < d){ budgetGone = true; break; }
       checkSwarm();
+    }
+    /* Open phase: with all six fields open, swarming is complete
+       and the remaining purchases are one geometric series with
+       no count cap. */
+    if(!budgetGone && beeFieldCount() >= BEE_FIELDS.length){
+      var T2 = b.hives || 1;
+      var firstLog2 = 17 + (T2 - 1) * 0.85 + pkLog;
+      var take2 = bulkSegFit(firstLog2, 0.85, Infinity, state.dew);
+      if(take2 > 0){
+        state.dew = bnSub(state.dew, bulkSegSum(firstLog2, 0.85, take2));
+        b.hives = T2 + take2;
+        n += take2;
+      }
     }
     if(!n) return;
     say('巣箱を ' + fmt(n) + ' 個、まとめて増やしたわ。蜂たちの家が一気に広がったの。');
