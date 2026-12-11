@@ -1,6 +1,6 @@
 {
   "entry": "index.html",
-  "gameVersion": "3.6.6-beta.128",
+  "gameVersion": "3.6.6-beta.129",
   "line": "beta",
   "css": [
     "src/css/01-base.css",
