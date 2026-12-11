@@ -56,9 +56,18 @@
      with the SVG vine layer; sprites use sprite-in / dancing above. */
 
   .panel{display:flex;flex-direction:column;gap:18px;min-width:0;}
-  .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;}
-  @media (min-width:520px){.stats{grid-template-columns:repeat(3,1fr);}}
-  .stat{background:var(--card);border:1px solid var(--card-line);border-radius:14px;padding:12px 10px;text-align:center;}
+  /* alpha.223: the tracks are minmax(0,1fr) and the tile
+     itself carries min-width:0, so a tile can never be widened by
+     its content. With plain 1fr the track's automatic minimum is
+     the .num string's min-content width, and a long unbreakable
+     number (extreme saves reach 13+ chars, e.g. 2.66e24456620)
+     pushed the whole row past the screen edge, cutting the right
+     column off (Tsugumi's report, 2026-12-11). The .num already
+     clips with overflow:hidden once the tile can actually shrink;
+     full values stay readable in the stats tab. */
+  .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+  @media (min-width:520px){.stats{grid-template-columns:repeat(3,minmax(0,1fr));}}
+  .stat{background:var(--card);border:1px solid var(--card-line);border-radius:14px;padding:12px 10px;text-align:center;min-width:0;}
   .stat .num{font-family:"Kaisei Decol",serif;font-size:clamp(16px,4vw,24px);color:var(--emerald-deep);line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap;word-break:normal;overflow:hidden;}
   .stat .lbl{font-size:12px;color:var(--ink-soft);margin-top:3px;letter-spacing:.06em;}
 
