@@ -162,6 +162,29 @@
       * soilTreeAccelMult() * soilBlessAccelMult() * soilReturnMult() * spKindSoilGrowthMult()
       * ((typeof evtSpeedMult === 'function') ? evtSpeedMult('soil') : 1);
   }
+  /* Remaining REAL seconds until the next layer, given the
+     layer's own length and the credited frac — the one
+     computation behind the soil pane's summary line and the
+     offline report's 次の土壌まで row. Hardened at the extreme
+     end (alpha.225): the accel sum above can overflow the
+     double range to Infinity (a saturated soil passive factor
+     times any other hurrying channel), and the span it credits
+     then leaves the frac at Infinity behind soilAdvance's
+     guard. (finite - Inf) / Inf is NaN, which fmtTime printed
+     as "NaN秒" on a real save at 3.69e9 layers. In both
+     saturated shapes the honest wait is zero — the layer's
+     cost is already covered, or the clock runs unboundedly
+     fast — so every non-positive or non-finite outcome folds
+     to 0 and the result is always a finite number of seconds.
+     Ordinary saves take the identical arithmetic as before. */
+  function soilNextLayerRemainSec(layerSec, frac){
+    var left = layerSec - (frac || 0);
+    if(!(left > 0)) return 0;
+    var accel = soilAccelMult();
+    if(!isFinite(accel)) return 0;
+    var sec = Math.ceil(left / Math.max(accel, 1e-9));
+    return isFinite(sec) ? Math.max(0, sec) : 0;
+  }
   /* Advance the soil by ACCELERATED (effective) seconds: whole
      layers fold into level — each costing its own T(n) — and
      the sub-layer remainder stays in frac, in the same
@@ -736,9 +759,10 @@
     if(sumEl){
       /* remaining REAL seconds at the current acceleration:
          the layer's effective length minus the credited frac,
-         divided back by the accel sum that produced the frac */
-      var accelNow = soilAccelMult();
-      var remain = Math.max(0, Math.ceil((soilLayerSec(lv + 1) - (state.soil.frac || 0)) / Math.max(accelNow, 1e-9)));
+         divided back by the accel sum that produced the frac
+         (soilNextLayerRemainSec keeps the figure finite at the
+         extreme end, where the accel sum / frac can saturate) */
+      var remain = soilNextLayerRemainSec(soilLayerSec(lv + 1), state.soil.frac || 0);
       setTxtIf(sumEl, '土壌 ' + lv + ' 段' + (peak > lv ? '（ピーク ' + peak + ' 段）' : '') + '・次の1段まで あと ' + Math.floor(remain / 60) + '分' + String(remain % 60).padStart(2, '0') + '秒（時間の経過でのみ育つわ・深くなるほど1段が重くなるの・' + ((state.settings && state.settings.offlineEnabled === false) ? 'オフラインプロセスがオフの間は進まないの' : 'オフラインでも進むの') + '）');
     }
     var bar = $('soilBar');

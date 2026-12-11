@@ -33,6 +33,22 @@
   function sanitizeOfflineReport(src){
     if(!src || typeof src !== 'object') return null;
     var num = function(v){ var n = Number(v); return isFinite(n) && n > 0 ? n : 0; };
+    /* The gained amounts that ride as BNs ({ m, e }, dew's
+       shape): a stored BN object passes through, floored; a
+       legacy plain double (the report shape before the BN
+       move) converts at face value — the figure it always
+       displayed, never more. Non-positive / non-finite
+       readings become zero, as num() did for the old fields. */
+    var bnAmt = function(v){
+      if(v && typeof v === 'object'){
+        var b0 = bnFloor(toBN(v));
+        return bnCmp(b0, BN_ZERO) > 0 ? { m: b0.m || 0, e: b0.e || 0 } : { m: 0, e: 0 };
+      }
+      var n = Math.floor(num(v));
+      if(!(n > 0)) return { m: 0, e: 0 };
+      var b1 = bnFromNumber(n);
+      return { m: b1.m || 0, e: b1.e || 0 };
+    };
     var dew = toBN(src.dew);
     var r = {
       at: num(src.at),
@@ -51,15 +67,15 @@
       humusAfter: num(src.humusAfter),
       humusShown: !!src.humusShown,
       vineSteps: Math.floor(num(src.vineSteps)),
-      flowers: Math.floor(num(src.flowers)),
+      flowers: bnAmt(src.flowers),
       fruitReady: !!src.fruitReady,
       grovesMatured: Math.floor(num(src.grovesMatured)),
       plantsReturned: Math.floor(num(src.plantsReturned)),
       plantSeedsReturned: Math.floor(num(src.plantSeedsReturned)),
       beeGained: Math.floor(num(src.beeGained)),
       beeAfter: Math.floor(num(src.beeAfter)),
-      beeHoney: Math.floor(num(src.beeHoney)),
-      beePollinated: Math.floor(num(src.beePollinated)),
+      beeHoney: bnAmt(src.beeHoney),
+      beePollinated: bnAmt(src.beePollinated),
       beeShown: !!src.beeShown,
       /* alpha.118: the vine work quests the absence settled —
          completion count and the headline rewards they paid */
@@ -84,7 +100,7 @@
     var ptickTotal = 0;
     for(var ptk in ptick) ptickTotal += ptick[ptk];
     for(var ptkS in ptickSp) ptickTotal += ptickSp[ptkS];
-    if(r.elapsed <= 0 && r.soilGained <= 0 && r.humusGained <= 0 && !r.dew.m && r.vineSteps <= 0 && r.beeGained <= 0 && r.beeHoney <= 0 && r.beePollinated <= 0 && r.plantsReturned <= 0 && r.vineQuests <= 0 && ptickTotal <= 0) return null;
+    if(r.elapsed <= 0 && r.soilGained <= 0 && r.humusGained <= 0 && !r.dew.m && r.vineSteps <= 0 && r.beeGained <= 0 && !r.beeHoney.m && !r.beePollinated.m && r.plantsReturned <= 0 && r.vineQuests <= 0 && ptickTotal <= 0) return null;
     return r;
   }
   function renderOfflineReport(r){
@@ -100,7 +116,7 @@
          the REAL remaining time at the current acceleration
          (the frac is in effective seconds against this layer's
          own length, so it is divided back by the accel sum) */
-      rows.push(['次の土壌まで', 'あと ' + fmtTime(Math.max(0, Math.ceil((soilLayerSec(r.soilAfter + 1) - (r.soilFrac || 0)) / Math.max(soilAccelMult(), 1e-9)))) + '（この段の進み ' + Math.min(99, Math.floor((r.soilFrac || 0) / soilLayerSec(r.soilAfter + 1) * 100)) + '%）']);
+      rows.push(['次の土壌まで', 'あと ' + fmtTime(soilNextLayerRemainSec(soilLayerSec(r.soilAfter + 1), r.soilFrac || 0)) + '（この段の進み ' + Math.min(99, Math.floor((r.soilFrac || 0) / soilLayerSec(r.soilAfter + 1) * 100)) + '%）']);
       if(r.soilAfter > 0) rows.push(['土の力', '全生産 ×' + fmtMultCoreBN(bnFromLog10(soilBoostLog())) + '（土壌の底上げ）']);
     }
     if(r.humusShown && r.humusGained > 0){
@@ -114,10 +130,10 @@
       if(r.vineQuestDepth > 0) vqParts.push('発掘の深さ +' + r.vineQuestDepth);
       rows.push(['巡る蔦のクエスト', r.vineQuests + ' 件達成' + (vqParts.length ? '（' + vqParts.join('・') + '）' : '')]);
     }
-    if(r.flowers > 0) rows.push(['咲いた花', '+' + fmt(r.flowers) + ' 輪']);
+    if(bnCmp(r.flowers, BN_ZERO) > 0) rows.push(['咲いた花', '+' + fmt(r.flowers) + ' 輪']);
     if(r.beeGained > 0) rows.push(['蜂', '+' + fmt(r.beeGained) + ' 匹（今は ' + fmt(r.beeAfter) + ' 匹）']);
-    if(r.beeHoney > 0) rows.push(['蜂蜜', '+' + fmt(r.beeHoney) + ' 個（在庫に貯まった分）']);
-    if(r.beePollinated > 0) rows.push(['受粉した花', '+' + fmt(r.beePollinated) + ' 輪']);
+    if(bnCmp(r.beeHoney, BN_ZERO) > 0) rows.push(['蜂蜜', '+' + fmt(r.beeHoney) + ' 個（在庫に貯まった分）']);
+    if(bnCmp(r.beePollinated, BN_ZERO) > 0) rows.push(['受粉した花', '+' + fmt(r.beePollinated) + ' 輪']);
     if(r.grovesMatured > 0) rows.push(['遠方の株', r.grovesMatured + ' 株が成熟したわ（種が戻る）']);
     if(r.plantsReturned > 0) rows.push(['区画の株', r.plantsReturned + ' 株が実りを終えたわ（同じ種類の種が ' + r.plantSeedsReturned + ' 個戻ってきた）']);
     if(r.passiveTick) SEED_TYPES.forEach(function(d){ var pv = Number(r.passiveTick[d.id]) || 0; if(pv > 0) rows.push(['時間経過の回収', d.short + ' +' + fmtPt(pv) + 'pt']); });
@@ -448,20 +464,24 @@
           humusFeedBurst(elapsed);
           humusGained = (state.humus ? (state.humus.total || 0) : 0) - humusBefore;
           var segGained = (state.segments || 0) - segBefore;
-          /* alpha.83: the offline report's flower delta is the
-             BN difference read back as a floored double,
-             saturating at DBL_MAX (the report's own numeric
-             shape is unchanged; in the finite range the delta
-             is the old integer difference). */
-          var flowersGained = bnFloorNumCapped(bnSub(state.run ? (state.run.flowers || BN_ZERO) : BN_ZERO, flowersBefore), DBL_MAX);
+          /* alpha.225: the report's gained amounts (flowers /
+             honey / pollinated) ride as BNs now, like dew — the
+             alpha.79/83 readback as floored doubles saturating
+             at DBL_MAX is retired for the report too. The stocks
+             themselves were BN all along (alpha.79); only the
+             report's display saturated, pinning a broken save's
+             honey gain at exactly +1.80e308 while more had
+             really arrived. Display only: the settlement and
+             the stocks are untouched. */
+          var repDiffBN = function(after, before){
+            var d = bnSub(after || BN_ZERO, before || BN_ZERO);
+            return bnCmp(d, BN_ZERO) > 0 ? bnFloor(d) : BN_ZERO;
+          };
+          var flowersGained = repDiffBN(state.run ? (state.run.flowers || BN_ZERO) : BN_ZERO, flowersBefore);
           var beeGained = beeSnap ? Math.max(0, Math.floor(state.bee.bees || 0) - Math.floor(beeSnap.bees)) : 0;
           var beeAfter = beeSnap ? Math.floor(state.bee.bees || 0) : 0;
-          /* alpha.79: the bee stocks are BNs — the report's
-             deltas are their BN differences read back as
-             floored doubles, saturating at DBL_MAX (the
-             report's own numeric shape is unchanged). */
-          var beeHoney = beeSnap ? bnFloorNumCapped(bnSub(state.bee.honey || BN_ZERO, beeSnap.honey), DBL_MAX) : 0;
-          var beePollinated = beeSnap ? bnFloorNumCapped(bnSub(state.bee.pollinated || BN_ZERO, beeSnap.pollinated), DBL_MAX) : 0;
+          var beeHoney = beeSnap ? repDiffBN(state.bee.honey, beeSnap.honey) : BN_ZERO;
+          var beePollinated = beeSnap ? repDiffBN(state.bee.pollinated, beeSnap.pollinated) : BN_ZERO;
           /* distant groves whose time ran out during the absence
              (birdWork returns their seeds on the next tick) */
           var grovesMatured = 0;
@@ -469,7 +489,7 @@
             var nowMs = Date.now();
             state.bird.groves.forEach(function(g){ if(g.u <= nowMs) grovesMatured++; });
           }
-          if(reportOwed && (bnCmp(gained, BN_ZERO) > 0 || soilGained > 0 || segGained > 0 || beeGained > 0 || beeHoney > 0 || beePollinated > 0 || (vineQuestRes && vineQuestRes.quests > 0) || (bootPlantReturn && bootPlantReturn.plants > 0) || passiveTickTotal(bootPassiveTickGain) > 0)){
+          if(reportOwed && (bnCmp(gained, BN_ZERO) > 0 || soilGained > 0 || segGained > 0 || beeGained > 0 || bnCmp(beeHoney, BN_ZERO) > 0 || bnCmp(beePollinated, BN_ZERO) > 0 || (vineQuestRes && vineQuestRes.quests > 0) || (bootPlantReturn && bootPlantReturn.plants > 0) || passiveTickTotal(bootPassiveTickGain) > 0)){
             fresh = {
               at: Date.now(),
               elapsed: elapsed,
@@ -490,7 +510,7 @@
               humusAfter: state.humus ? (state.humus.total || 0) : 0,
               humusShown: soilUnlocked(),
               vineSteps: segGained,
-              flowers: flowersGained,
+              flowers: { m: flowersGained.m || 0, e: flowersGained.e || 0 },
               fruitReady: !!(typeof fruitUnlocked === 'function' && fruitUnlocked() && fruitReady()),
               grovesMatured: grovesMatured,
               plantsReturned: bootPlantReturn ? bootPlantReturn.plants : 0,
@@ -499,8 +519,8 @@
               passiveTickSp: bootSpPassiveTickGain || {},
               beeGained: beeGained,
               beeAfter: beeAfter,
-              beeHoney: beeHoney,
-              beePollinated: beePollinated,
+              beeHoney: { m: beeHoney.m || 0, e: beeHoney.e || 0 },
+              beePollinated: { m: beePollinated.m || 0, e: beePollinated.e || 0 },
               beeShown: !!beeSnap,
               vineQuests: vineQuestRes ? vineQuestRes.quests : 0,
               vineQuestGrowth: vineQuestRes ? vineQuestRes.growth : 0,
@@ -528,11 +548,11 @@
       pending.vineQuestGrowth = Math.round(((pending.vineQuestGrowth || 0) + (fresh.vineQuestGrowth || 0)) * 10) / 10;
       pending.vineQuestCycleLog = (pending.vineQuestCycleLog || 0) + (fresh.vineQuestCycleLog || 0);
       pending.vineQuestDepth = (pending.vineQuestDepth || 0) + (fresh.vineQuestDepth || 0);
-      pending.flowers += fresh.flowers;
+      pending.flowers = bnAdd(pending.flowers, fresh.flowers);
       pending.beeGained += fresh.beeGained;
       pending.beeAfter = fresh.beeAfter;
-      pending.beeHoney += fresh.beeHoney;
-      pending.beePollinated += fresh.beePollinated;
+      pending.beeHoney = bnAdd(pending.beeHoney, fresh.beeHoney);
+      pending.beePollinated = bnAdd(pending.beePollinated, fresh.beePollinated);
       pending.beeShown = pending.beeShown || fresh.beeShown;
       pending.fruitReady = pending.fruitReady || fresh.fruitReady;
       pending.grovesMatured += fresh.grovesMatured;
