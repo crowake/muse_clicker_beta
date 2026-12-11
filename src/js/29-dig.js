@@ -581,9 +581,11 @@
      harvest path (alpha.201) alone now; points already
      granted through the supply line are kept (the pools
      record no provenance, so no clawback is possible). */
-  function digSurveyAccrue(sec){
-    if(!digUnlocked() || !(sec > 0)) return;
-    var d = dig();
+  /* alpha.221: the survey increment over a span, composed
+     exactly as the accrual lands it — factored out of
+     digSurveyAccrue so the rate-limit tier below reads the
+     same formula the game itself accrues by, never a copy. */
+  function digSurveyIncrement(sec){
     /* alpha.90: the progress stock is BN, so it grows past the
        old double ceiling instead of overflowing into Infinity.
        alpha.91: the strand count is a BN now too (the 1e15
@@ -632,8 +634,42 @@
        save accrues exactly as before. */
     var dlogM = digLogMult();
     if(dlogM !== 1) inc = bnMulNum(inc, dlogM);
-    d.prog = bnAdd(toBN(d.prog), inc);
+    return inc;
+  }
+  function digSurveyAccrue(sec){
+    if(!digUnlocked() || !(sec > 0)) return;
+    var d = dig();
+    d.prog = bnAdd(toBN(d.prog), digSurveyIncrement(sec));
     digProcessFinds();
+  }
+  /* alpha.221: one nominal tick of survey. The main loop runs
+     on a 250ms grid and the offline settlement counts ticks at
+     the same 0.25s (digOfflineSettle's allowance), so this is
+     the gain a single online tick actually lands. */
+  function digSurveyPerTick(){ return digSurveyIncrement(0.25); }
+  /* alpha.221: the rate-limit tier （律速深度） — the deepest
+     tier whose find cost (digReqBN) fits inside one tick of
+     survey, so at that tier a find completes on every tick.
+     Solved from the game's own formulas: the requirement
+     grows x3 per tier, so the boundary is estimated in log
+     space off tier 1's real (discounted) requirement and then
+     corrected against digReqBN itself, the way
+     digFloorDivCapped corrects its estimates — the returned
+     tier is exact, not an approximation. 0 when even tier 1
+     costs more than a tick brings (no boundary exists). The
+     tier is NOT clamped to the reached depth here; the
+     button clamps its destination to digTierMax(). */
+  function digRateLimitTier(){
+    var gain = digSurveyPerTick();
+    if(!gain || !gain.m) return 0;
+    if(bnCmp(digReqBN(1), gain) > 0) return 0;
+    var est = Math.floor((bnLog10(gain) - bnLog10(digReqBN(1))) / Math.log10(3)) + 1;
+    if(!(est >= 1)) est = 1;
+    var guard = 0;
+    while(bnCmp(digReqBN(est + 1), gain) <= 0 && guard++ < 16) est++;
+    guard = 0;
+    while(est > 1 && bnCmp(digReqBN(est), gain) > 0 && guard++ < 16) est--;
+    return est;
   }
   /* alpha.91: the survey readouts' strand count and rate, as
      text. In the old double range both are the exact strings
@@ -1344,6 +1380,19 @@
     el = $('digDugTxt'); if(el) setTxtIf(el, String(d.totalDug || 0));
     el = $('digFoundTxt'); if(el) setTxtIf(el, String(d.totalFound || 0));
     el = $('digPtsTxt'); if(el) setTxtIf(el, (d.points || 0) + ' pt');
+    /* alpha.221: the rate-limit button is a volatile readout
+       too — the survey rate moves with the strand count and
+       the multipliers, so the boundary tier (and whether the
+       player already sits at it) is re-read every pass by
+       text/disabled diff on the stable id, never by rebuild. */
+    el = $('digRateTierBtn');
+    if(el){
+      var rtNow = digRateLimitTier();
+      var rtTgt = rtNow > 0 ? Math.min(rtNow, digTierMax()) : 0;
+      setTxtIf(el, rtNow > 0 ? '律速深度 ' + rtTgt + ' へ' : '律速深度なし');
+      var rtDis = !(rtTgt > 0) || tier === rtTgt;
+      if(el.disabled !== rtDis) el.disabled = rtDis;
+    }
     el = $('digRecentBox');
     if(el){ var rh = digRecentHtml(); if(rh !== digRecentShown){ digRecentShown = rh; el.innerHTML = rh; } }
   }
@@ -1771,6 +1820,12 @@
        the session draft (digTierDraft), restored after any
        rebuild so typing survives finds landing. */
     var tierMaxNow = digTierMax();
+    /* alpha.221: the rate-limit button's first paint — the
+       deepest tier one tick of survey can pay for, clamped to
+       the reached depth. digVolatileSync keeps the label and
+       the disabled state live as the survey rate moves. */
+    var rateTierNow = digRateLimitTier();
+    var rateTgtNow = rateTierNow > 0 ? Math.min(rateTierNow, tierMaxNow) : 0;
     var bandSel = digBandFor(tier);
     h += '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">'
       + '<span style="font-weight:700;font-size:13px;color:var(--ink-soft);">深さ</span>'
@@ -1782,6 +1837,13 @@
          opens (no unlock, no new state: it is digSetTier to
          the max, nothing more). */
       + '<button type="button" data-digact="tiermax" style="' + DIG_BTN + '"' + (tier >= tierMaxNow ? ' disabled' : '') + '>最深部</button>'
+      /* alpha.221 (Ake): the rate-limit button — one tap to
+         the deepest tier a find still completes at on every
+         tick. The label carries the computed tier; with no
+         boundary (tier 1 alone outruns a tick) it reads
+         律速深度なし and stays disabled, as it does while the
+         player already sits at the target. */
+      + '<button type="button" id="digRateTierBtn" data-digact="tierrate" style="' + DIG_BTN + '"' + (rateTgtNow > 0 && tier !== rateTgtNow ? '' : ' disabled') + '>' + (rateTierNow > 0 ? '律速深度 ' + rateTgtNow + ' へ' : '律速深度なし') + '</button>'
       + '<span class="note" style="margin:0;">（調査 ' + digNumText(req) + 'pt・Lv' + bandSel[0] + '〜' + bandSel[1] + '）／ 深さ ' + tierMaxNow + ' まで</span>'
       + '</div>';
     /* beta.72: the deepest-follow row, directly under the
@@ -1974,6 +2036,10 @@
     reroll: digReroll,
     points: function(){ return dig().points || 0; },
     setTier: digSetTier,
+    /* alpha.221: the rate-limit tier and the per-tick survey
+       gain it is solved from, for the harness */
+    rateLimitTier: digRateLimitTier,
+    surveyPerTick: digSurveyPerTick,
     itemName: digItemName,
     dismantleYield: function(uid){ var it = digItemByUid(uid); return it ? digDismantleYield(it) : null; },
     rerollCost: function(uid, lockedIdx){ var it = digItemByUid(uid); return it ? digRerollCost(it, (lockedIdx || []).length) : null; },
@@ -2088,6 +2154,15 @@
          Landing on the max never disturbs the follow
          preference (digSetTier only drops it below the max). */
       digSetTier(digTierMax());
+    }
+    else if(act === 'tierrate'){
+      /* alpha.221: the rate-limit button — digSetTier to the
+         boundary tier, recomputed at click time and clamped
+         to the reached depth like every manual path. No
+         boundary (or a rate that dropped since the paint)
+         simply does nothing. */
+      var rtClick = digRateLimitTier();
+      if(rtClick > 0) digSetTier(Math.min(rtClick, digTierMax()));
     }
     else if(act === 'tierfollow'){
       /* beta.72: the follow toggle. The unlock is re-checked
