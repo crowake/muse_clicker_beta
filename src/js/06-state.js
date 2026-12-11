@@ -672,7 +672,7 @@
   /* alpha.90: prog is a BN { m, e } (see digProgBN below), so
      the default carries the BN zero shape, like the bee / bird
      stock defaults. */
-  function defaultDig(){ return { v:1, tier:1, depth:1, prog:{ m:0, e:0 }, items:[], equipped:[], points:0, slotsBonus:0, totalFound:0, totalDug:0, tierFollow:false, spAssign:'', autoFilter: defaultDigFilter() }; }
+  function defaultDig(){ return { v:1, tier:1, depth:1, prog:{ m:0, e:0 }, items:[], equipped:[], points:0, slotsBonus:0, totalFound:0, totalDug:0, tierFollow:false, autoFilter: defaultDigFilter() }; }
   /* beta.55: the equipment filter shape, shared by the three
      filter systems (display / bulk-select / auto-dismantle).
      Only the auto-dismantle rule is stored (on state.dig, via
@@ -830,16 +830,9 @@
        application, so an imported flag without the achievement
        behind it is inert. */
     if(src.tierFollow === true) d.tierFollow = true;
-    /* alpha.161: the dig specialized-kind supply assignment
-       (spAssign). Only one of the four dig kind keys survives;
-       anything else — including every save written before
-       alpha.161, which carries no such field — sanitises to
-       '' (unassigned), and unassigned is exactly the
-       pre-alpha.161 behaviour: no supply flows. */
-    if(typeof src.spAssign === 'string' && typeof spKindDef === 'function'){
-      var askd = spKindDef(src.spAssign);
-      if(askd && askd.type === 'dig') d.spAssign = src.spAssign;
-    }
+    /* alpha.220: src.spAssign (the removed alpha.161 supply
+       assignment) is deliberately no longer carried over —
+       the field simply disappears on load. */
     d.prog = digProgBN(src.prog);
     ['points','slotsBonus','totalFound','totalDug'].forEach(function(k){ var v = Math.floor(Number(src[k]) || 0); if(v > 0) d[k] = v; });
     if(Array.isArray(src.items)){

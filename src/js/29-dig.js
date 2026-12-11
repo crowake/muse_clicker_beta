@@ -524,7 +524,6 @@
     if(autoWhy){
       var ay = digDismantleYield(it);
       d.points = (d.points || 0) + ay;
-      digSupplyAmt(ay); /* alpha.161: auto-dismantle credit site */
       d.totalFound = (d.totalFound || 0) + 1;
       digNoteFind(digItemName(it) + '（' + DIG_RARITY_NAMES[it.rarity] + '・Lv' + it.level + '）→ ' + autoWhy + ' +' + ay + 'pt');
       v2FindNotify('発掘 <b>' + digItemName(it) + '</b>（' + DIG_RARITY_NAMES[it.rarity] + '・Lv' + it.level + '）は' + autoWhy + 'で <b>' + ay + ' pt</b> に変えたわ');
@@ -575,62 +574,13 @@
     }
     v2BatchEnd();
   }
-  /* alpha.161: the dig specialized kinds' supply line
-     (PROPOSAL — Muse's design, awaiting あけ's review; the
-     four dig kinds' pools had no supply path at all, so every
-     dig-kind effect sat at the identity). The player assigns
-     ONE dig kind in the dig pane (state.dig.spAssign, free to
-     change, no cost); from then on, a fixed share of every
-     survey-point and dismantle-point gain flows into that
-     kind's specialized pool through addSpKindPt — the one
-     deposit function, so the alpha.155 passive split (the
-     same kind's passive pool at PASSIVE_SHARE) rides along
-     by construction. Unassigned ('' — every pre-alpha.161
-     save) nothing flows and dig plays exactly as before.
-     The share and the per-deposit cap are PROVISIONAL
-     constants on the tight side: the share is a plain
-     fraction of the gain (never a multiplier on it), and a
-     single deposit is capped at the pools' own sanitize cap
-     (1e12), so no single accrual can overflow a pool past
-     what a load would keep anyway. */
-  var DIG_SUPPLY_SHARE = 0.25;
-  var DIG_SUPPLY_CAP = 1e12;
-  function digSpAssign(){
-    var a = dig().spAssign;
-    if(typeof a !== 'string' || !a) return '';
-    var kd = (typeof spKindDef === 'function') ? spKindDef(a) : null;
-    return (kd && kd.type === 'dig') ? a : '';
-  }
-  function digSetSpAssign(key){
-    var kd = (typeof spKindDef === 'function') ? spKindDef(key) : null;
-    if(!kd || kd.type !== 'dig') return;
-    var d = dig();
-    if(d.spAssign === key){
-      d.spAssign = '';
-      toast('特化種への供給を止めたわ', 'ntDigOp');
-    }else{
-      d.spAssign = key;
-      toast('調査と分解で得た pt の一部を「' + kd.name + '」へ流すわ', 'ntDigOp');
-    }
-  }
-  /* the dismantle-side supply: amt is plain points just
-     credited to d.points (manual / bulk / auto dismantle and
-     the offline bulk conversion all call this at their one
-     credit site each) */
-  function digSupplyAmt(amt){
-    var key = digSpAssign();
-    if(!key || !(amt > 0)) return;
-    addSpKindPt(key, Math.min(amt * DIG_SUPPLY_SHARE, DIG_SUPPLY_CAP));
-  }
-  /* the survey-side supply: inc is the BN increment about to
-     land in d.prog, read back unfloored (per-tick increments
-     are often fractional) and saturating at the deposit cap
-     instead of overflowing */
-  function digSupplySurvey(inc){
-    var key = digSpAssign();
-    if(!key || bnCmp(inc, BN_ZERO) <= 0) return;
-    addSpKindPt(key, bnNumCapped(bnMulNum(inc, DIG_SUPPLY_SHARE), DIG_SUPPLY_CAP));
-  }
+  /* alpha.220: the alpha.161 dig-kind supply assignment
+     (spAssign / DIG_SUPPLY_SHARE — a proposal that shipped
+     unreviewed) was removed in full at あけ's decision
+     (2026-12-11). The dig kinds' pools are fed by the
+     harvest path (alpha.201) alone now; points already
+     granted through the supply line are kept (the pools
+     record no provenance, so no clawback is possible). */
   function digSurveyAccrue(sec){
     if(!digUnlocked() || !(sec > 0)) return;
     var d = dig();
@@ -683,10 +633,6 @@
     var dlogM = digLogMult();
     if(dlogM !== 1) inc = bnMulNum(inc, dlogM);
     d.prog = bnAdd(toBN(d.prog), inc);
-    /* alpha.161: the supply share of this accrual — the one
-       survey credit site (the offline settlement accrues
-       through this same function, so both flows are covered) */
-    digSupplySurvey(inc);
     digProcessFinds();
   }
   /* alpha.91: the survey readouts' strand count and rate, as
@@ -717,26 +663,6 @@
     var m = digSurveyConvMult() * digSurveyGainMult() * spKindSurveyMult() * seedChanMult('dig', 'survey') * passiveMult('dig') * digLogMult();
     if(bnCmp(s, bnFromNumber(1e15)) <= 0) return String(Math.round(bnFloorNumCapped(s, 1e15) * DIG_RATE * m * 100) / 100);
     return fmt(bnMulNum(s, DIG_RATE * m));
-  }
-  /* alpha.161: the supply line's readouts. The rate text
-     mirrors digRateText's composition exactly, with the
-     supply share folded in — it is the survey inflow the
-     assignment currently earns, before the dismantle side's
-     per-event share. The line itself is a volatile readout
-     (stable id, refreshed by digVolatileSync): the survey
-     rate moves with the strand count, so it must never join
-     the rebuild signature. */
-  function digSupplyRateText(){
-    var s = vine2Strands();
-    var m = digSurveyConvMult() * digSurveyGainMult() * spKindSurveyMult() * seedChanMult('dig', 'survey') * passiveMult('dig') * digLogMult() * DIG_SUPPLY_SHARE;
-    if(bnCmp(s, bnFromNumber(1e15)) <= 0) return String(Math.round(bnFloorNumCapped(s, 1e15) * DIG_RATE * m * 100) / 100);
-    return fmt(bnMulNum(s, DIG_RATE * m));
-  }
-  function digAssignText(){
-    var key = digSpAssign();
-    if(!key) return '特化種への供給は未設定。調査と分解で得た pt の ' + Math.round(DIG_SUPPLY_SHARE * 100) + '% を、選んだ発掘の特化種へ流せるわ。';
-    var kd = spKindDef(key);
-    return '供給先は「' + (kd ? kd.name : key) + '」（現在のプール ' + fmt(spKindPt(key)) + ' pt）。調査から約 ' + digSupplyRateText() + ' pt/秒と、分解ポイントの ' + Math.round(DIG_SUPPLY_SHARE * 100) + '% が流れ込むわ。';
   }
   function digTick(dt){
     if(!digUnlocked() || !(dt > 0)) return;
@@ -844,7 +770,6 @@
       var eYield = (esum / wsum) * (t + 3.5) * 2;
       var bulkPts = Math.round(itemFinds * eYield);
       d.points = (Number(d.points) || 0) + bulkPts;
-      digSupplyAmt(bulkPts); /* alpha.161: offline bulk-conversion credit site */
       d.totalFound = (d.totalFound || 0) + itemCount;
       v2FindNotifyBulk(itemCount);
     }
@@ -910,7 +835,6 @@
     var y = digDismantleYield(d.items[idx]);
     d.items.splice(idx, 1);
     d.points = (d.points || 0) + y;
-    digSupplyAmt(y); /* alpha.161: the dismantle credit site (manual / bulk / modal all funnel here) */
     if(digRerollUid === uid) digRerollUid = null;
     digSig = '';
     return y;
@@ -1420,7 +1344,6 @@
     el = $('digDugTxt'); if(el) setTxtIf(el, String(d.totalDug || 0));
     el = $('digFoundTxt'); if(el) setTxtIf(el, String(d.totalFound || 0));
     el = $('digPtsTxt'); if(el) setTxtIf(el, (d.points || 0) + ' pt');
-    el = $('digAssignTxt'); if(el) setTxtIf(el, digAssignText());
     el = $('digRecentBox');
     if(el){ var rh = digRecentHtml(); if(rh !== digRecentShown){ digRecentShown = rh; el.innerHTML = rh; } }
   }
@@ -1815,12 +1738,7 @@
          row can never render stale. digMaxTier moves only when
          a new deepest tier is dug, so this costs no churn. */
       d.tierFollow ? 'fol' : '', digFollowUnlocked() ? 'folok' : '',
-      (state.stats && state.stats.digMaxTier) || 0,
-      /* alpha.161: the supply assignment is skeleton content
-         (the four buttons show which kind is lit), so it
-         belongs to the signature; the inflow line under it
-         stays volatile (digAssignTxt, digVolatileSync) */
-      d.spAssign || ''];
+      (state.stats && state.stats.digMaxTier) || 0];
     var sig = sigParts.join('|');
     if(sig === digSig || !renderStdGate('dig', force)){
       /* no rebuild this pass: either nothing the skeleton
@@ -1886,22 +1804,6 @@
     h += '<p class="note" style="margin-bottom:4px;">調査の進み <b id="digProgTxt">' + digNumText(d.prog) + ' / ' + digNumText(req) + ' pt</b>（深さ' + tier + '）・調査速度 <b id="digRateTxt">' + digRateText() + ' pt/秒</b>（蔦 <span id="digStrandTxt">' + digStrandText() + '</span> 本 × ' + DIG_RATE + '）</p>';
     h += '<div class="pbar" aria-hidden="true"><div id="digSurveyFill" style="width:' + pct.toFixed(1) + '%;background:#6b8f4e;"></div></div>';
     h += '<p class="note" style="margin:6px 0 0;">調査回数 <b id="digDugTxt">' + (d.totalDug || 0) + '</b>・発掘数 <b id="digFoundTxt">' + (d.totalFound || 0) + '</b>（琥珀と化石の合計）</p>';
-    /* alpha.161: the specialized-kind supply assignment —
-       one button per dig kind (the seed-planting choice in
-       dig's own grammar), lit while assigned; tapping the
-       lit one again unassigns. Changing is free and instant.
-       The status line under the buttons is the volatile
-       readout (digAssignTxt). */
-    var assignNow = digSpAssign();
-    var assignBtns = '';
-    spKindsOfType('dig').forEach(function(kd){
-      assignBtns += '<button type="button" data-digact="spassign" data-digkind="' + kd.key + '" style="' + (assignNow === kd.key ? DIG_BTN_ON : DIG_BTN) + '">' + kd.name + '</button>';
-    });
-    h += '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:10px 0 4px;">'
-      + '<span style="font-weight:700;font-size:13px;color:var(--ink-soft);">特化種への供給</span>'
-      + assignBtns
-      + '</div>';
-    h += '<p class="note" id="digAssignTxt" style="margin:0 0 4px;">' + digAssignText() + '</p>';
     h += '<div id="digRecentBox">' + digRecentHtml() + '</div>';
     /* beta.63: harvest the depth input's live text BEFORE the
        rebuild destroys it, and guard the swap itself: the
@@ -2071,10 +1973,6 @@
     dismantle: digDismantle,
     reroll: digReroll,
     points: function(){ return dig().points || 0; },
-    /* alpha.161: the specialized-kind supply assignment, for
-       the harness (the pane buttons ride the same setter) */
-    spAssign: function(){ return digSpAssign(); },
-    setSpAssign: digSetSpAssign,
     setTier: digSetTier,
     itemName: digItemName,
     dismantleYield: function(uid){ var it = digItemByUid(uid); return it ? digDismantleYield(it) : null; },
@@ -2185,7 +2083,6 @@
       var tcur = Math.min(digTierMax(), Math.max(1, Math.floor(Number(dig().tier) || 1)));
       digSetTier(tcur + (act === 'tiernext' ? 1 : -1));
     }
-    else if(act === 'spassign'){ digSetSpAssign(b.getAttribute('data-digkind')); }
     else if(act === 'tiermax'){
       /* beta.72: the deepest button — digSetTier to the max.
          Landing on the max never disturbs the follow
