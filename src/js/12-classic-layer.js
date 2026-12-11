@@ -258,16 +258,26 @@
     rfSpawnFlower(px, py, r * 1.6 * (0.72 + Math.random() * 0.75));
   }
   var sinceFlower = 0;
-  /* Ceiling hold: until the primal discovery is made （原初の恵み
-     bought, stats.primalBought) — and until the limit break that
-     follows it — a run simply stops AT the old ceiling instead of
-     being swallowed by it. The cap remains as a safety valve
-     against runaway numbers, but no forced ascension (and no
-     limit break) can fire before the discovery: doCap is gated
-     on primalBought, and every dew gain flows through gainDew,
-     which trims each gain to the headroom left under the cap. */
+  /* Ceiling hold: until the limit break itself, a run simply
+     stops AT the old ceiling instead of being swallowed by it.
+     The cap remains as a safety valve against runaway numbers,
+     but no forced ascension (and no limit break) can fire before
+     the discovery: doCap is gated on primalBought, and every dew
+     gain flows through gainDew, which trims each gain to the
+     headroom left under the cap.
+     alpha.216 (bug fix, Ake's ruling 2026-12-11): the hold used
+     to release the moment 原初の恵み was bought (primalBought),
+     leaving the run uncapped for the whole re-arm window before
+     doCap could fire (up to CAP_REARM_S = 300s) — a thick save's
+     production blew its run dew to e10275 inside that gap. The
+     ceiling now lifts ONLY at the limit break (state.limitBroken:
+     the primal tree's entry node, or doCap's second-ascension
+     path). The discovery sequence is unaffected: with the hold
+     standing, gainDew's trim pins run.dew exactly AT CAP_BN,
+     which satisfies doCap's bnCmp(run.dew, CAP_BN) >= 0 trigger
+     at equality. */
   function ceilingHoldActive(){
-    return !state.limitBroken && !(state.stats && state.stats.primalBought);
+    return !state.limitBroken;
   }
   /* Normalise a state that is already past the ceiling while the
      hold is active (an older save, an imported one): the run's
