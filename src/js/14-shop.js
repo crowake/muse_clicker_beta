@@ -209,7 +209,7 @@
        価格チェックより前に置く：ボタンが押せる時点で価格は
        足りているので、弾く理由は常に「根の力」になる。 */
     if(def.primal && !rootTreeComplete()){
-      toast('何かが足りなくて手が届かない。自然の力である根の力を先に制覇するべきかもしれない', 'ntShop');
+      toast('何かが足りなくて手が届かない。自然の力である根の力を先に制覇するべきかもしれない', 'ntShop', true);
       return;
     }
     if(bnCmp(state.dew, onceCost(def)) < 0) return;

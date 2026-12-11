@@ -216,7 +216,7 @@
       chime();
     }else{
       say('前回の構成で植え直そうとしたけれど、今は種の在庫も空き区画も足りないみたい。');
-      toast('前回の構成では <b>1株も植えられなかった</b>（在庫・区画不足）', 'ntFruitPlant');
+      toast('前回の構成では <b>1株も植えられなかった</b>（在庫・区画不足）', 'ntFruitPlant', true);
     }
     renderFruit();
     refresh();

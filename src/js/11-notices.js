@@ -66,7 +66,7 @@
     var q = capSilenceQueue; capSilenceQueue = [];
     q.forEach(function(item){
       if(item.kind === 'say') sayPriority(item.text);
-      else toast(item.html, item.type);
+      else toast(item.html, item.type, item.fb);
     });
     if(capFanfareQueued){ capFanfareQueued = false; fanfare(); }
   }
@@ -88,10 +88,10 @@
      only an actual toast swallows the tap). settings.toastLines
      clamps long texts; settings.toastPos moves the whole stack
      via applyToastPos(). At most three toasts show at once. */
-  function toast(html, type){
+  function toast(html, type, fb){
     /* beta.69: typed toasts queue behind the cap presentation's
        silence; untyped (warning) toasts are never held */
-    if(capSilenceOn && type){ capSilenceQueue.push({ kind:'toast', html:html, type:type }); return; }
+    if(capSilenceOn && type){ capSilenceQueue.push({ kind:'toast', html:html, type:type, fb:!!fb }); return; }
     if(type && !notifyOn(type)) return;
     /* alpha.130: while the panel drawer is open, toasts take
        the drawer path below — the normal stack would lie over
@@ -109,12 +109,12 @@
        never muted. */
     if(toastDrawerOpen()){
       if(type && toastDrawerMuted()) return;
-      drawerToastPush(html, type); return;
+      drawerToastPush(html, type, fb); return;
     }
     var box = $('toasts');
     var t = document.createElement('div');
     t.className = 'toast'; t.innerHTML = named(html);
-    t.__html = html; t.__type = type;
+    t.__html = html; t.__type = type; t.__fb = !!fb;
     var st = (typeof state !== 'undefined' && state && state.settings) ? state.settings : null;
     var lines = st ? (Number(st.toastLines) || 0) : 0;
     if(lines > 0){
@@ -133,7 +133,16 @@
     t.addEventListener('click', dismiss);
     box.appendChild(t);
     t.__timer = setTimeout(dismiss, toastMsOf(st));
-    while(box.children.length > 3) box.removeChild(box.firstChild);
+    /* alpha.214: over the cap, the oldest NON-feedback toast
+       leaves first — a refusal answering the player's own tap
+       must not be washed out by a burst of ambient notices.
+       Only when every toast on show is feedback does the
+       oldest of those leave (the cap of three is unchanged). */
+    while(box.children.length > 3){
+      var victim = null;
+      for(var ci = 0; ci < box.children.length; ci++){ if(!box.children[ci].__fb){ victim = box.children[ci]; break; } }
+      (victim || box.firstChild).remove();
+    }
   }
   /* ---------- alpha.130: drawer toast mode ----------
      The toast stack rides above the panel drawer (z-index 140
@@ -196,13 +205,13 @@
     var box = $('toasts');
     if(box && !drawerToastEl && !drawerToastQueue.length) box.classList.remove('over-drawer');
   }
-  function showDrawerToast(html, type){
+  function showDrawerToast(html, type, fb){
     var box = $('toasts');
     if(!box) return;
     box.classList.add('over-drawer');
     var t = document.createElement('div');
     t.className = 'toast drawer-toast'; t.innerHTML = named(html);
-    t.__html = html; t.__type = type; t.__drawer = true;
+    t.__html = html; t.__type = type; t.__drawer = true; t.__fb = !!fb;
     var st = (typeof state !== 'undefined' && state && state.settings) ? state.settings : null;
     var lines = st ? (Number(st.toastLines) || 0) : 0;
     if(lines > 0){
@@ -221,11 +230,11 @@
     if(drawerToastEl){ drawerToastEl.remove(); drawerToastEl = null; }
     if(toastDrawerOpen()){
       var next = drawerToastQueue.shift();
-      if(next){ showDrawerToast(next.html, next.type); return; }
+      if(next){ showDrawerToast(next.html, next.type, next.fb); return; }
     }
     syncDrawerToastBox();
   }
-  function drawerToastPush(html, type){
+  function drawerToastPush(html, type, fb){
     if(!type){
       /* warnings preempt the queue's current toast */
       if(drawerToastTimer){ clearTimeout(drawerToastTimer); drawerToastTimer = 0; }
@@ -233,9 +242,40 @@
       showDrawerToast(html, type);
       return;
     }
-    if(!drawerToastEl){ showDrawerToast(html, type); return; }
-    drawerToastQueue.push({ html: html, type: type });
-    while(drawerToastQueue.length > 4) drawerToastQueue.shift();
+    fb = !!fb;
+    /* alpha.214: feedback toasts (fb — a refusal or shortfall
+       answering the player's own tap) are exempt from the
+       queue's drop-oldest cap. During a vine-quest chain the
+       queue is refilled every tick, and the shop's refusal
+       ("何かが足りなくて手が届かない…") was shifted out
+       before its turn ever came — at best it waited five
+       display durations. A feedback toast instead waits at
+       the head of the queue: behind feedback already waiting
+       (FIFO among themselves), ahead of every ordinary
+       notice, and the same text never stacks twice (neither
+       on show nor queued). The ordinary side keeps its own
+       cap of four, counted without the feedback entries. */
+    if(fb){
+      if(drawerToastEl && drawerToastEl.__fb && drawerToastEl.__html === html) return;
+      for(var di = 0; di < drawerToastQueue.length; di++){
+        if(drawerToastQueue[di].fb && drawerToastQueue[di].html === html) return;
+      }
+    }
+    if(!drawerToastEl){ showDrawerToast(html, type, fb); return; }
+    if(fb){
+      var at = 0;
+      while(at < drawerToastQueue.length && drawerToastQueue[at].fb) at++;
+      drawerToastQueue.splice(at, 0, { html: html, type: type, fb: true });
+      return;
+    }
+    drawerToastQueue.push({ html: html, type: type, fb: false });
+    var envLeft = 4, kept = [];
+    for(var qi = drawerToastQueue.length - 1; qi >= 0; qi--){
+      var qe = drawerToastQueue[qi];
+      if(qe.fb){ kept.unshift(qe); continue; }
+      if(envLeft > 0){ envLeft--; kept.unshift(qe); }
+    }
+    drawerToastQueue = kept;
   }
   /* called from openPanel() once the drawer carries .open:
      toasts already on screen move into the drawer queue, in
@@ -246,16 +286,22 @@
     var adopted = [];
     box.querySelectorAll('.toast:not(.drawer-toast)').forEach(function(t){
       if(t.__timer) clearTimeout(t.__timer);
-      adopted.push({ html: t.__html != null ? t.__html : t.innerHTML, type: t.__type });
+      adopted.push({ html: t.__html != null ? t.__html : t.innerHTML, type: t.__type, fb: !!t.__fb });
       t.remove();
     });
     /* alpha.140: under the drawer mute the adopted toasts
        are dropped with the rest of the drawer display
        instead of being queued into it */
-    if(adopted.length && !toastDrawerMuted()) drawerToastQueue = adopted.concat(drawerToastQueue);
+    if(adopted.length && !toastDrawerMuted()){
+      /* alpha.214: the merge keeps the queue's feedback-first
+         order — a stable partition, so arrival order survives
+         inside each side */
+      var merged = adopted.concat(drawerToastQueue);
+      drawerToastQueue = merged.filter(function(e){ return e.fb; }).concat(merged.filter(function(e){ return !e.fb; }));
+    }
     if(!drawerToastEl && drawerToastQueue.length){
       var next = drawerToastQueue.shift();
-      showDrawerToast(next.html, next.type);
+      showDrawerToast(next.html, next.type, next.fb);
     }
     syncDrawerToastBox();
   }
@@ -264,14 +310,14 @@
      through the normal path, in order */
   function toastDrawerFlush(){
     var pending = [];
-    if(drawerToastEl) pending.push({ html: drawerToastEl.__html, type: drawerToastEl.__type });
+    if(drawerToastEl) pending.push({ html: drawerToastEl.__html, type: drawerToastEl.__type, fb: !!drawerToastEl.__fb });
     pending = pending.concat(drawerToastQueue);
     if(drawerToastTimer){ clearTimeout(drawerToastTimer); drawerToastTimer = 0; }
     if(drawerToastEl){ drawerToastEl.remove(); drawerToastEl = null; }
     drawerToastQueue = [];
     var box = $('toasts');
     if(box) box.classList.remove('over-drawer');
-    pending.forEach(function(item){ toast(item.html, item.type); });
+    pending.forEach(function(item){ toast(item.html, item.type, item.fb); });
   }
   function applyToastPos(){
     var box = $('toasts');
@@ -333,6 +379,8 @@
         open: toastDrawerOpen(),
         showing: !!drawerToastEl,
         queued: drawerToastQueue.length,
+        fbQueued: drawerToastQueue.filter(function(e){ return e.fb; }).length,
+        fbShowing: !!(drawerToastEl && drawerToastEl.__fb),
         overDrawer: !!(box && box.classList.contains('over-drawer'))
       };
     },

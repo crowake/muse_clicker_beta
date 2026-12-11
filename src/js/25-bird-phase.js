@@ -1323,20 +1323,20 @@
     var payBase = 0, paySp = 0;
     if(mode === 'sp'){
       if(spHave < seedCost){
-        toast(spSeedName(id) + 'が足りないわ（改良には ' + seedCost + ' 個いるの。今は ' + spHave + ' 個）', 'ntBirdOp');
+        toast(spSeedName(id) + 'が足りないわ（改良には ' + seedCost + ' 個いるの。今は ' + spHave + ' 個）', 'ntBirdOp', true);
         return;
       }
       paySp = seedCost;
     }else if(mode === 'mix'){
       if(baseHave + spHave < seedCost){
-        toast(seedDef(id).name + 'が足りないわ（改良には通常と特化型を合わせて ' + seedCost + ' 個いるの。今は合わせて ' + (baseHave + spHave) + ' 個）', 'ntBirdOp');
+        toast(seedDef(id).name + 'が足りないわ（改良には通常と特化型を合わせて ' + seedCost + ' 個いるの。今は合わせて ' + (baseHave + spHave) + ' 個）', 'ntBirdOp', true);
         return;
       }
       var split = mixPaySplit(baseHave, spHave, seedCost);
       payBase = split[0]; paySp = split[1];
     }else{
       if(baseHave < seedCost){
-        toast(seedDef(id).name + 'が足りないわ（改良には ' + seedCost + ' 個いるの。今は ' + baseHave + ' 個）', 'ntBirdOp');
+        toast(seedDef(id).name + 'が足りないわ（改良には ' + seedCost + ' 個いるの。今は ' + baseHave + ' 個）', 'ntBirdOp', true);
         return;
       }
       payBase = seedCost;

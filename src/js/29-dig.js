@@ -2204,12 +2204,12 @@
         digSig = '';
       }
     }
-    else if(act === 'equip'){ if(!digEquip(uid)) toast('装備枠がいっぱいよ', 'ntDigOp'); }
+    else if(act === 'equip'){ if(!digEquip(uid)) toast('装備枠がいっぱいよ', 'ntDigOp', true); }
     else if(act === 'unequip') digUnequip(uid);
     else if(act === 'dismantle'){
       var y = digDismantle(uid);
       if(y !== false) toast('分解して <b>' + y + ' pt</b> を得たわ', 'ntDigOp');
-      else { var lit = digItemByUid(uid); if(lit && lit.lock) toast('保護中は分解できないわ', 'ntDigOp'); }
+      else { var lit = digItemByUid(uid); if(lit && lit.lock) toast('保護中は分解できないわ', 'ntDigOp', true); }
     }
     else if(act === 'lockitem') toast(digToggleLock(uid) ? '保護したわ。自動分解でも一括分解でも守られるの' : '保護を外したわ', 'ntDigOp');
     else if(act === 'rerollopen'){ digRerollUid = (digRerollUid === uid) ? null : uid; if(digRerollUid && !digLocks[uid]) digLocks[uid] = []; }
@@ -2221,7 +2221,7 @@
         it.props.forEach(function(p, i){ if(lk[i]) locked.push(i); });
         var c = digReroll(uid, locked);
         if(c !== false) toast('リロールしたわ（' + c + ' pt）', 'ntDigOp');
-        else toast('ポイントが足りないか、全部固定されているわ', 'ntDigOp');
+        else toast('ポイントが足りないか、全部固定されているわ', 'ntDigOp', true);
       }
     }
     else if(act === 'cell'){
