@@ -279,7 +279,7 @@
     if(!state.fruit || !state.fruit.plants) return false;
     for(var i = 0; i < state.fruit.plants.length; i++){
       var p = state.fruit.plants[i];
-      if(p.sp && spKindKeyOf(p.t, p.spk) === key) return true;
+      if(p && p.sp && spKindKeyOf(p.t, p.spk) === key) return true;
     }
     return false;
   }

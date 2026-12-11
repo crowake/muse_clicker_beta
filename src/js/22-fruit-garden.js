@@ -21,7 +21,7 @@
     var cycle = beeTimerDurationMs(fruitCycleMs());
     if(!(cycle > 0)) return;
     state.fruit.plants.forEach(function(p){
-      if(p.m == null || p.u <= p.m) return;
+      if(!p || p.m == null || p.u <= p.m) return;
       var cap = Math.min(now, p.u);
       var guard = 0;
       while(p.r <= cap && guard < 10000){
@@ -41,14 +41,14 @@
   function ripePlantCount(now){
     if(!state.fruit || !state.fruit.plants) return 0;
     var n = 0;
-    state.fruit.plants.forEach(function(p){ if(p.f && p.u > now) n++; });
+    state.fruit.plants.forEach(function(p){ if(p && p.f && p.u > now) n++; });
     return n;
   }
   function firstRipePlantIdx(now){
     if(!state.fruit || !state.fruit.plants) return -1;
     for(var i = 0; i < state.fruit.plants.length; i++){
       var p = state.fruit.plants[i];
-      if(p.f && p.u > now) return i;
+      if(p && p.f && p.u > now) return i;
     }
     return -1;
   }
@@ -114,13 +114,14 @@
     settleExpiredPlants(now, false);
     if(!state.fruit.plants) state.fruit.plants = [];
     if(seedStockCount(typeId) <= 0) return;
-    if(state.fruit.plants.length >= fruitSlots()) return;
+    var slot = firstFreePlot();
+    if(slot < 0) return;
     addSeedStock(typeId, -1);
-    state.fruit.plants.push(makePlant(typeId, now));
+    state.fruit.plants[slot] = makePlant(typeId, now);
     state.fruit.clearedAt = 0;
     var def = seedDef(typeId);
     say(def.name + 'を植えたわ。まずは成熟の時間——' + fmtTime(beeTimerDurationMs(maturationMs()) / 1000) + 'ほど静かに育って、それから' + def.target + 'を押し上げながら実り始めるわ。');
-    toast(def.name + 'を植えた <b>区画 ' + state.fruit.plants.length + ' / ' + fruitSlots() + '</b>（成熟まで ' + fmtTime(beeTimerDurationMs(maturationMs()) / 1000) + '・全体の寿命 ' + fmtTime((beeTimerDurationMs(maturationMs()) + productionDurationMs()) / 1000) + '）', 'ntFruitPlant');
+    toast(def.name + 'を植えた <b>区画 ' + plantCount() + ' / ' + fruitSlots() + '</b>（成熟まで ' + fmtTime(beeTimerDurationMs(maturationMs()) / 1000) + '・全体の寿命 ' + fmtTime((beeTimerDurationMs(maturationMs()) + productionDurationMs()) / 1000) + '）', 'ntFruitPlant');
     chime();
     renderFruit();
     refresh();
@@ -152,18 +153,19 @@
     settleExpiredPlants(now, false);
     if(!state.fruit.plants) state.fruit.plants = [];
     if(kk ? spKindStockCount(kk) <= 0 : spStockCount(typeId) <= 0) return;
-    if(state.fruit.plants.length >= fruitSlots()) return;
+    var slot = firstFreePlot();
+    if(slot < 0) return;
     if(kk) addSpKindStock(kk, -1); else addSpStock(typeId, -1);
     var pl = makePlant(typeId, now);
     pl.sp = 1;
     if(kk) pl.spk = kk;
-    state.fruit.plants.push(pl);
+    state.fruit.plants[slot] = pl;
     state.fruit.clearedAt = 0;
     var nm2 = kk ? spKindSeedName(kk) : spSeedName(typeId);
     /* alpha.201: a dig kind's seed was dug up, not bird-made —
        the planting line names its real source. */
     say(nm2 + 'を植えたわ。' + (kd && kd.type === 'dig' ? '発掘で見つけた種よ' : '鳥たちが遠方で仕上げてきた種よ') + '——まずは成熟の時間、静かに育つのを見守りましょ。');
-    toast(nm2 + 'を植えた <b>区画 ' + state.fruit.plants.length + ' / ' + fruitSlots() + '</b>（成熟まで ' + fmtTime(beeTimerDurationMs(maturationMs()) / 1000) + '・全体の寿命 ' + fmtTime((beeTimerDurationMs(maturationMs()) + productionDurationMs()) / 1000) + '）', 'ntFruitPlant');
+    toast(nm2 + 'を植えた <b>区画 ' + plantCount() + ' / ' + fruitSlots() + '</b>（成熟まで ' + fmtTime(beeTimerDurationMs(maturationMs()) / 1000) + '・全体の寿命 ' + fmtTime((beeTimerDurationMs(maturationMs()) + productionDurationMs()) / 1000) + '）', 'ntFruitPlant');
     chime();
     renderFruit();
     refresh();
@@ -195,17 +197,19 @@
       if(e.sp){
         var lk = spKindKeyOf(e.t, e.spk);
         if(lk ? spKindStockCount(lk) <= 0 : spStockCount(e.t) <= 0){ skipped++; return; }
-        if(state.fruit.plants.length >= fruitSlots()){ skipped++; return; }
+        var slotL = firstFreePlot();
+        if(slotL < 0){ skipped++; return; }
         if(lk) addSpKindStock(lk, -1); else addSpStock(e.t, -1);
         var pl = makePlant(e.t, now);
         pl.sp = 1;
         if(lk) pl.spk = lk;
-        state.fruit.plants.push(pl);
+        state.fruit.plants[slotL] = pl;
       }else{
         if(seedStockCount(e.t) <= 0){ skipped++; return; }
-        if(state.fruit.plants.length >= fruitSlots()){ skipped++; return; }
+        var slotM = firstFreePlot();
+        if(slotM < 0){ skipped++; return; }
         addSeedStock(e.t, -1);
-        state.fruit.plants.push(makePlant(e.t, now));
+        state.fruit.plants[slotM] = makePlant(e.t, now);
       }
       planted++;
     });
@@ -251,8 +255,9 @@
      pays seeds out (harvestFruit), and silently beside the
      expiry settles (the per-second loop, the boot settle),
      where it only ever updates the panel note below. Plot i is
-     occupied exactly while i < the plantings' length: a plot
-     whose株 survived the turn of the wheel (beta.31) is
+     occupied exactly while a株 stands in it (alpha.218: plants
+     hold stable plot numbers, null = the plot stands empty): a
+     plot whose株 survived the turn of the wheel (beta.31) is
      therefore NEVER planted into. Returns null when nothing
      was attempted; otherwise { plantedBy, planted, missed },
      both tallies keyed '種ID' / '種ID:s', missed holding the
@@ -264,11 +269,10 @@
     if(!state.fruit || !state.fruit.started) return null;
     if(!replantAnyOn()) return null;
     if(!state.fruit.plants) state.fruit.plants = [];
-    var occupied = state.fruit.plants.length;
     var plantedBy = {}, planted = 0, missed = {};
     var slots = fruitSlots();
     for(var i = 0; i < slots; i++){
-      if(i < occupied) continue; /* a株 stands here — never double-plant */
+      if(state.fruit.plants[i]) continue; /* a株 stands in this plot — never double-plant */
       var cfg = replantCfgAt(i);
       if(!cfg || !cfg.on || !seedTypeKnown(cfg.t)) continue;
       var key = cfg.t + (cfg.sp ? ':s' : '');
@@ -279,7 +283,7 @@
       else addSeedStock(cfg.t, -1);
       var pl = makePlant(cfg.t, now);
       if(cfg.sp){ pl.sp = 1; if(ak) pl.spk = ak; }
-      state.fruit.plants.push(pl);
+      state.fruit.plants[i] = pl;
       plantedBy[key] = (plantedBy[key] || 0) + 1;
       planted++;
     }
@@ -295,16 +299,21 @@
   }
   /* 間引き: pull a growing株 up at will, freeing its plot. The
      seed is NOT returned — thinning is the release valve next to
-     the ascension reset, for re-composing the garden by hand. */
+     the ascension reset, for re-composing the garden by hand.
+     alpha.218: the plot itself stays behind as an empty plot
+     (null) with its number intact — the株 in later plots keep
+     their numbers and their own replant configs, and the next
+     seed planted takes this freed plot first. */
   function thinPlant(idx){
     if(!state.fruit || !state.fruit.plants) return;
     var now = Date.now();
     settleExpiredPlants(now, false);
-    var alive = state.fruit.plants.slice();
-    if(idx < 0 || idx >= alive.length) return;
-    var removed = alive[idx];
-    state.fruit.plants = alive.filter(function(p, i){ return i !== idx; });
-    if(!state.fruit.plants.length) state.fruit.clearedAt = Date.now();
+    if(idx < 0 || idx >= state.fruit.plants.length) return;
+    var removed = state.fruit.plants[idx];
+    if(!removed) return;
+    state.fruit.plants[idx] = null;
+    trimPlantTail();
+    if(!plantCount()) state.fruit.clearedAt = Date.now();
     var def = seedDef(removed.t);
     say(def.fruitName + 'の株を間引いたわ。区画が空いたから、別の種を植えられるわよ。');
     toast(def.name + 'の株を間引いた（種は戻らないわ）', 'ntFruitPlant');
@@ -533,10 +542,20 @@
     if(!box || !fruitUnlocked()) return;
     if(!force && !paneOpen('fruit')) return;
     var now = Date.now();
-    var alive = (state.fruit.plants || []).filter(function(p){ return p.u > now; });
+    /* alpha.218: the garden is drawn BY PLOT — one signature
+       segment per plot ('.' while the plot stands empty), so a
+       株 keeps its cell and its plot number across thinnings and
+       expiries instead of every later株 sliding one cell up */
+    var slotSeg = [];
+    var aliveCount = 0;
+    for(var sgi = 0; sgi < fruitSlots(); sgi++){
+      var sgp = (state.fruit.plants || [])[sgi];
+      if(sgp && sgp.u > now) aliveCount++;
+      slotSeg.push(sgp ? sgp.t + (sgp.sp ? 's' : '') + (sgp.spk || '') + ':' + Math.floor(sgp.m / 60000) + ':' + Math.floor(sgp.u / 60000) + ':' + Math.floor(sgp.r / 60000) + ':' + (sgp.f ? 1 : 0) : '.');
+    }
     var groves = (state.bird && state.bird.groves ? state.bird.groves : []).filter(function(g){ return g.u > now; });
     var sig = seedStockTotal() + '|' + SEED_TYPE_IDS.map(function(id){ return seedStockCount(id); }).join(',') + '|' +
-      alive.map(function(p){ return p.t + (p.sp ? 's' : '') + (p.spk || '') + ':' + Math.floor(p.m / 60000) + ':' + Math.floor(p.u / 60000) + ':' + Math.floor(p.r / 60000) + ':' + (p.f ? 1 : 0); }).join(',') + '|' +
+      slotSeg.join(',') + '|' +
       groves.map(function(g){ return g.t + Math.floor(g.u / 60000); }).join(',') + '|' + fruitSlots() + '|' + orchardG() + '|' + plantMult() + '|' + lastPlantReturnNote + '|' +
       SEED_TYPE_IDS.map(function(id){ return Math.floor(passivePt(id) * 10); }).join(',') + '|' +
       SP_KIND_DEFS.map(function(kd){ return Math.floor(spKindPt(kd.key) * 10) + ':' + spKindStockCount(kd.key) + ':' + Math.floor(spKindPassivePt(kd.key) * 10); }).join(',') + '|' + Math.floor(spPassivePt('all') * 10) + '|' +
@@ -549,7 +568,7 @@
     if(sig === lastGardenSig && box.children.length) return;
     lastGardenSig = sig;
     box.innerHTML = '';
-    var full = alive.length >= fruitSlots();
+    var full = aliveCount >= fruitSlots();
     var G = orchardG();
     var gLine = document.createElement('div');
     gLine.className = 'grove-line';
@@ -828,7 +847,7 @@
         if(!byKey[k]){ byKey[k] = { t: e.t, sp: e.sp ? 1 : 0, spk: kk3, n: 0 }; keyOrder.push(k); }
         byKey[k].n++;
       });
-      var freePlots = fruitSlots() - alive.length;
+      var freePlots = fruitSlots() - aliveCount;
       var simStock = {}, simSp = {}, plantable = 0;
       SEED_TYPE_IDS.forEach(function(id){ simStock[id] = seedStockCount(id); });
       SP_KIND_DEFS.forEach(function(kd){ simSp[kd.key] = spKindStockCount(kd.key); });
@@ -984,11 +1003,31 @@
     });
     box.appendChild(stockBox);
     var h2 = document.createElement('h3');
-    h2.textContent = '区画（' + alive.length + ' / ' + fruitSlots() + '）';
+    h2.textContent = '区画（' + aliveCount + ' / ' + fruitSlots() + '）';
     box.appendChild(h2);
     var grid = document.createElement('div');
     grid.className = 'plot-grid';
-    alive.forEach(function(p, idx){
+    /* alpha.218: cells are built in PLOT order — an empty plot
+       renders its vacant cell in place, between its neighbours,
+       so the grid the player reads is the plot layout itself */
+    var slotList = [];
+    for(var sli = 0; sli < fruitSlots(); sli++) slotList.push(sli);
+    slotList.forEach(function(idx){
+      var p = (state.fruit.plants || [])[idx];
+      if(!p || p.u <= now){
+        var vac = document.createElement('div');
+        vac.className = 'plot-cell vacant pickable';
+        vac.setAttribute('role', 'button');
+        vac.setAttribute('tabindex', '0');
+        vac.setAttribute('aria-label', '空き区画：タップで植える種を選ぶ');
+        var vacT = document.createElement('div'); vacT.textContent = '空き区画';
+        var vacH = document.createElement('div'); vacH.className = 'pick-hint'; vacH.textContent = 'タップで種を選んで植える';
+        vac.appendChild(vacT); vac.appendChild(vacH);
+        vac.addEventListener('click', openPlantModal);
+        vac.addEventListener('keydown', function(ev){ if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); openPlantModal(); } });
+        grid.appendChild(vac);
+        return;
+      }
       var def = seedDef(p.t);
       var cell = document.createElement('div');
       cell.className = 'plot-cell';
@@ -1025,19 +1064,6 @@
       cell.appendChild(th);
       grid.appendChild(cell);
     });
-    for(var e = alive.length; e < fruitSlots(); e++){
-      var vac = document.createElement('div');
-      vac.className = 'plot-cell vacant pickable';
-      vac.setAttribute('role', 'button');
-      vac.setAttribute('tabindex', '0');
-      vac.setAttribute('aria-label', '空き区画：タップで植える種を選ぶ');
-      var vacT = document.createElement('div'); vacT.textContent = '空き区画';
-      var vacH = document.createElement('div'); vacH.className = 'pick-hint'; vacH.textContent = 'タップで種を選んで植える';
-      vac.appendChild(vacT); vac.appendChild(vacH);
-      vac.addEventListener('click', openPlantModal);
-      vac.addEventListener('keydown', function(ev){ if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); openPlantModal(); } });
-      grid.appendChild(vac);
-    }
     box.appendChild(grid);
     if(groves.length){
       var gl = document.createElement('div');

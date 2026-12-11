@@ -211,6 +211,7 @@
     if(state.fruit){
       if(state.fruit.nextAt > 0) state.fruit.nextAt += shift;
       if(state.fruit.plants) state.fruit.plants.forEach(function(p){
+        if(!p) return; /* alpha.218: an empty plot has no anchors */
         if(p.m > 0) p.m += shift;
         if(p.u > 0) p.u += shift;
         if(p.r > 0) p.r += shift;

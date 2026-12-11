@@ -496,6 +496,7 @@
     if(state.fruit){
       if(state.fruit.nextAt > 0) state.fruit.nextAt += spanMs;
       if(state.fruit.plants) state.fruit.plants.forEach(function(p){
+        if(!p) return; /* alpha.218: an empty plot has no anchors */
         if(p.m > 0) p.m += spanMs;
         if(p.u > 0) p.u += spanMs;
         if(p.r > 0) p.r += spanMs;

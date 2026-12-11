@@ -145,7 +145,7 @@
   function shortenMaturation(ms, now){
     if(!(ms > 0) || !state.fruit || !state.fruit.plants) return;
     state.fruit.plants.forEach(function(p){
-      if(p.m == null || p.m <= now) return;
+      if(!p || p.m == null || p.m <= now) return;
       var d = Math.min(ms, p.m - now);
       p.m -= d; p.u -= d; p.r -= d;
     });
@@ -186,7 +186,7 @@
   function shortenRipening(ms, now){
     if(!(ms > 0) || !state.fruit || !state.fruit.plants) return;
     state.fruit.plants.forEach(function(p){
-      if(p.m == null || p.m > now || p.u <= now) return;
+      if(!p || p.m == null || p.m > now || p.u <= now) return;
       if(p.f) return;
       if(p.r == null || p.r <= now) return;
       p.r = Math.max(now, p.r - ms);
@@ -313,7 +313,7 @@
        they are tallied separately by spSeedCountOf and lift
        their channel through the specialized bonus instead, so
        a specialized株 never inflates the BASE株 count. */
-    if(state.fruit && state.fruit.plants) state.fruit.plants.forEach(function(p){ if(p.t === id && !p.sp && p.m <= now && p.u > now) n++; });
+    if(state.fruit && state.fruit.plants) state.fruit.plants.forEach(function(p){ if(p && p.t === id && !p.sp && p.m <= now && p.u > now) n++; });
     if(state.bird && state.bird.groves) state.bird.groves.forEach(function(g){ if(g.t === id && g.u > now) n++; });
     return n;
   }
@@ -322,7 +322,7 @@
      — the same occupancy rule as base株. */
   function spSeedCountOf(id, now){
     var n = 0;
-    if(state.fruit && state.fruit.plants) state.fruit.plants.forEach(function(p){ if(p.t === id && p.sp && p.m <= now && p.u > now) n++; });
+    if(state.fruit && state.fruit.plants) state.fruit.plants.forEach(function(p){ if(p && p.t === id && p.sp && p.m <= now && p.u > now) n++; });
     return n;
   }
   /* Orchard multiplier G: one factor on the BONUS part of every

@@ -46,7 +46,7 @@
          MTREE-origin nodes, exactly what state.mtree used to add */
       treeCount: costCountTrue(state.tree) + costCountTrue(state.ceiltree) + (function(){ var n = 0; if(state.primal) for(var pk in state.primal){ if(state.primal[pk] && MTREE_BY_ID[pk]) n++; } return n; })(),
       achCount: costCountTrue(state.ach),
-      plants: state.fruit && state.fruit.plants ? state.fruit.plants.length : 0,
+      plants: state.fruit && state.fruit.plants ? state.fruit.plants.filter(function(p){ return !!p; }).length : 0,
       tickMs: 250,
       saveIntervalMs: 10000,
       offlineCapHours: offlineCapSec() / 3600,

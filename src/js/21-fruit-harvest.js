@@ -136,7 +136,7 @@
        seedCountOf's: base plants in their production span plus
        living groves, specialized plants excluded. */
     var counts = { all:0, tsuru:0, spirit:0, flower:0, bee:0, soil:0, bird:0, tsuta:0 };
-    if(state.fruit && state.fruit.plants) state.fruit.plants.forEach(function(p){ if(!p.sp && p.m <= now && p.u > now && counts[p.t] !== undefined) counts[p.t]++; });
+    if(state.fruit && state.fruit.plants) state.fruit.plants.forEach(function(p){ if(p && !p.sp && p.m <= now && p.u > now && counts[p.t] !== undefined) counts[p.t]++; });
     if(state.bird && state.bird.groves) state.bird.groves.forEach(function(g){ if(g.u > now && counts[g.t] !== undefined) counts[g.t]++; });
     return SEED_TYPE_IDS.map(function(id){ return counts[id]; }).join(',');
   }
@@ -235,7 +235,44 @@
   }
   function activePlants(now){
     if(!state.fruit || !state.fruit.plants) return 0;
-    return state.fruit.plants.filter(function(p){ return p.u > now; }).length;
+    return state.fruit.plants.filter(function(p){ return p && p.u > now; }).length;
+  }
+  /* alpha.218: plants live in STABLE PLOTS. state.fruit.plants[i]
+     is the株 standing in plot i+1, or null while that plot stands
+     empty — thinning a株 or an expiry without a successor frees
+     ITS plot and no株 ever slides into a neighbour's number
+     （ツグミ report, 2026-12-11: the packed queue slid the株
+     after a thinned one into its plot, so the per-plot replant
+     config of the freed plot — addressed by index — landed on
+     the wrong株 and the wrong seed came back in its place; the
+     same slide hid inside natural expiries without a replant).
+     The array never carries trailing nulls: its length is the
+     highest standing plot, so a length of 0 still means an empty
+     garden everywhere that reads it that way, and a packed save
+     from before this change IS a valid slot layout unchanged
+     (its株 stand in plots 1..N, the rest empty) — the load-side
+     sanitize keeps every entry at its own index, so the move
+     needs no migration latch and re-sanitizing is idempotent. */
+  function plantCount(){
+    if(!state.fruit || !state.fruit.plants) return 0;
+    var n = 0;
+    for(var i = 0; i < state.fruit.plants.length; i++) if(state.fruit.plants[i]) n++;
+    return n;
+  }
+  /* The first plot (lowest number) with no株 standing in it, or
+     -1 when every plot is occupied. Planting always takes this
+     plot, so a seed planted after a thinning lands in the plot
+     the thinning freed. */
+  function firstFreePlot(){
+    if(!state.fruit || !state.fruit.plants) return -1;
+    var slots = fruitSlots();
+    for(var i = 0; i < slots; i++) if(!state.fruit.plants[i]) return i;
+    return -1;
+  }
+  function trimPlantTail(){
+    if(!state.fruit || !state.fruit.plants) return;
+    var a = state.fruit.plants;
+    while(a.length && !a[a.length - 1]) a.pop();
   }
   function plantBoostLog(){
     /* Only 全増加の種 feeds the all-production layer log now (the
@@ -552,6 +589,7 @@
     if(!state.fruit || !state.fruit.plants || !state.fruit.plants.length) return;
     var G = orchardG();
     state.fruit.plants.forEach(function(p){
+      if(!p) return; /* alpha.218: an empty plot pays nothing */
       if(p.tp == null || !isFinite(Number(p.tp)) || Number(p.tp) < 0){
         /* a株 without a usable counter (a save from before the
            supply existed, reached without sanitize): start from
@@ -598,12 +636,22 @@
          and is settled on its own m/u by the next pass of this
          loop, exactly like the株 it replaced. */
       settlePassiveTicks(now);
-      var alive = [], done = [];
-      /* each finished株 keeps its index from BEFORE this split:
-         the per-plot replant config is addressed by that index */
-      state.fruit.plants.forEach(function(p, idx){ if(p.u > now) alive.push(p); else done.push({ p: p, idx: idx }); });
+      /* alpha.218: the split is per PLOT. A finished株 leaves its
+         own plot empty (null) and every survivor keeps its plot
+         number — the per-plot replant config is addressed by that
+         number, so no株 may ever slide across configs. (Before
+         this change the survivors were compacted into a packed
+         array and the replants merged back in pre-split order —
+         the 2026-12-02 fix — which kept an EXPIRY's own replant
+         on its config but still slid every later株 one plot down
+         whenever a株 left without a successor, and manual
+         thinning slid them too: the株 that slid into a freed
+         plot was then succeeded by that plot's configured seed
+         instead of its own. ツグミ report, 2026-12-11.) */
+      var done = [];
+      state.fruit.plants.forEach(function(p, idx){ if(p && p.u <= now) done.push({ p: p, idx: idx }); });
       if(!done.length) break;
-      state.fruit.plants = alive;
+      done.forEach(function(d){ state.fruit.plants[d.idx] = null; });
       var byType = {}, seeds = 0, spReturned = 0;
       done.forEach(function(d){
         var p = d.p;
@@ -637,11 +685,10 @@
          the next loop pass, exactly like the株 it replaced. */
       if(replantActive()){
         var planted = 0;
-        var replants = {}; /* pre-split plot index -> the株 planted back into that plot */
         done.forEach(function(d){
           var cfg = replantCfgAt(d.idx);
           if(!cfg || !cfg.on || !seedTypeKnown(cfg.t)) return;
-          if(alive.length + planted >= fruitSlots()) return;
+          if(plantCount() >= fruitSlots()) return;
           var ck = cfg.sp ? spKindKeyOf(cfg.t, cfg.spk) : null;
           if(cfg.sp){ if(ck ? spKindStockCount(ck) <= 0 : spStockCount(cfg.t) <= 0) return; }
           else if(seedStockCount(cfg.t) <= 0) return;
@@ -649,43 +696,25 @@
           else addSeedStock(cfg.t, -1);
           var pl = makePlant(cfg.t, d.p.u);
           if(cfg.sp){ pl.sp = 1; if(ck) pl.spk = ck; }
-          replants[d.idx] = pl;
+          /* the successor goes back INTO the plot that freed it —
+             with stable plots that is simply its own index, and
+             no merge is needed to keep the lineage on its config */
+          state.fruit.plants[d.idx] = pl;
           var key = cfg.t + (cfg.sp ? ':s' : '');
           total.replantedBy[key] = (total.replantedBy[key] || 0) + 1;
           planted++;
         });
-        if(planted){
-          /* A replanted株 goes back INTO the plot it freed, never
-             onto the end of the array: the plants array is a FIFO
-             queue (株 are only ever appended, and removal compacts
-             it), so appending here meant nearly every expiry took
-             the株 at index 0 and replanted it with PLOT 1's config
-             — the garden converged to that one seed no matter what
-             the other plots were set to （ツグミ report, 2026-12-02,
-             reproduced in replant-bug-verification). Merging the
-             survivors and the replants back in pre-split index
-             order keeps every plot's lineage on its own config. */
-          var merged = [];
-          var ai = 0;
-          var doneIdx = {};
-          done.forEach(function(d){ doneIdx[d.idx] = true; });
-          var total0 = alive.length + done.length;
-          for(var oi = 0; oi < total0; oi++){
-            if(doneIdx[oi]){ if(replants[oi]) merged.push(replants[oi]); }
-            else merged.push(alive[ai++]);
-          }
-          state.fruit.plants = merged;
-        }
         total.replanted += planted;
         if(!planted) break;
       }else break;
     }
+    trimPlantTail();
     /* record the emptying honestly: a garden whose last株 ended
        (or was replanted past) is a legitimate state, so the
        fruit backup follows it; a garden that still grows clears
        any older record */
     if(total){
-      if(state.fruit.plants.length) state.fruit.clearedAt = 0;
+      if(plantCount()) state.fruit.clearedAt = 0;
       else state.fruit.clearedAt = now;
     }
     return total;

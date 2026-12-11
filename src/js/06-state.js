@@ -1370,37 +1370,44 @@
     }
     if(Array.isArray(src.plants)){
       var migNow = Date.now();
-      src.plants.forEach(function(p){
+      /* alpha.218: every entry is rebuilt AT ITS OWN INDEX. A
+         plot's number is its株's address (see plantCount in
+         21-fruit-harvest): an entry that does not survive —
+         an empty plot (null), a malformed record — leaves that
+         plot empty instead of sliding every later株 one plot
+         down. A packed pre-218 array therefore sanitizes to
+         itself, and re-sanitizing a holed array is idempotent;
+         no migration latch is needed for the shape change. */
+      src.plants.forEach(function(p, pi){
+        var np = null;
         if(typeof p === 'number'){
           if(isFinite(p) && p > 0){
-            var np0 = { t:'all', m: Math.min(migNow, p), u: p, r: Math.min(p, migNow + 900000), f: 0 };
-            np0.tp = plantPaidTicks(null, np0.m, np0.u, migNow);
-            f.plants.push(np0);
+            np = { t:'all', m: Math.min(migNow, p), u: p, r: Math.min(p, migNow + 900000), f: 0 };
+            np.tp = plantPaidTicks(null, np.m, np.u, migNow);
           }
-          return;
-        }
-        if(p && typeof p === 'object'){
+        }else if(p && typeof p === 'object'){
           var u = Number(p.u != null ? p.u : p.until);
-          if(!isFinite(u) || u <= 0) return;
-          var t = seedTypeKnown(p.t) ? p.t : 'all';
-          var m = Number(p.m);
-          if(isFinite(m) && m > 0){
-            var r = Number(p.r);
-            var np1 = { t: t, m: m, u: u, r: (isFinite(r) && r > 0) ? r : u, f: p.f ? 1 : 0 };
-            if(p.sp) np1.sp = 1; /* 特化型の株： the specialized flag survives the round trip */
-            if(p.sp && typeof p.spk === 'string' && p.spk) np1.spk = p.spk; /* alpha.148: the plant's specialized kind rides along */
-            np1.tp = plantPaidTicks(p.tp, np1.m, np1.u, migNow);
-            f.plants.push(np1);
-          }else{
-            /* legacy single-phase plant: resume in production */
-            var np2 = { t: t, m: Math.min(migNow, u), u: u, r: Math.min(u, migNow + 900000), f: 0 };
-            if(p.sp) np2.sp = 1;
-            if(p.sp && typeof p.spk === 'string' && p.spk) np2.spk = p.spk;
-            np2.tp = plantPaidTicks(p.tp, np2.m, np2.u, migNow);
-            f.plants.push(np2);
+          if(isFinite(u) && u > 0){
+            var t = seedTypeKnown(p.t) ? p.t : 'all';
+            var m = Number(p.m);
+            if(isFinite(m) && m > 0){
+              var r = Number(p.r);
+              np = { t: t, m: m, u: u, r: (isFinite(r) && r > 0) ? r : u, f: p.f ? 1 : 0 };
+              if(p.sp) np.sp = 1; /* 特化型の株： the specialized flag survives the round trip */
+              if(p.sp && typeof p.spk === 'string' && p.spk) np.spk = p.spk; /* alpha.148: the plant's specialized kind rides along */
+              np.tp = plantPaidTicks(p.tp, np.m, np.u, migNow);
+            }else{
+              /* legacy single-phase plant: resume in production */
+              np = { t: t, m: Math.min(migNow, u), u: u, r: Math.min(u, migNow + 900000), f: 0 };
+              if(p.sp) np.sp = 1;
+              if(p.sp && typeof p.spk === 'string' && p.spk) np.spk = p.spk;
+              np.tp = plantPaidTicks(p.tp, np.m, np.u, migNow);
+            }
           }
         }
+        f.plants[pi] = np;
       });
+      while(f.plants.length && !f.plants[f.plants.length - 1]) f.plants.pop();
     }
     var pl = Math.floor(Number(src.plots) || 0);
     if(pl > 0) f.plots = pl;
