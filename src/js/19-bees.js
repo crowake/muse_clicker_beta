@@ -984,11 +984,11 @@
              chips under the prose instead of hiding inside the
              sentence, so neither has to be read out of the text.
              The prose keeps only what the field IS. */
-          html += '<div class="setrow"><div><div class="sname">' + f.name + ' ' + L + ' 段</div>' +
+          html += '<div class="setrow qrow"><div class="qmain"><div class="qhead"><div class="sname">' + f.name + ' ' + L + ' 段</div>' +
+            '<div class="seg"><button type="button" data-jelly="' + f.id + '"' + ((open && afford) ? '' : ' disabled') + '>注ぐ</button></div></div>' +
             '<div class="sdesc">' + (f.job !== null ? '分蜂の分野（' + f.desc + '）。' : '女王の分野。') + f.jdesc + '。</div>' +
-            '<div class="qstats"><span class="qchip"><span class="qlab">今</span>' + jellyEffectText(f) + '</span>' +
-            '<span class="qchip qcost"><span class="qlab">次</span>王乳 ' + fmt(cost) + ' 個</span></div></div>' +
-            '<div class="seg"><button type="button" data-jelly="' + f.id + '"' + ((open && afford) ? '' : ' disabled') + '>注ぐ</button></div></div>';
+            '<div class="qstats"><span class="qchip"><span class="qlab">今の効果</span>' + jellyEffectText(f) + '</span>' +
+            '<span class="qchip qcost"><span class="qlab">次の段</span>王乳 ' + fmt(cost) + ' 個</span></div></div></div>';
         });
         list.innerHTML = html;
       }else{

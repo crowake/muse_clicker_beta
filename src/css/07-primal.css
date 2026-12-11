@@ -202,6 +202,14 @@
   .qchip{display:inline-flex;gap:6px;align-items:baseline;border:1px solid var(--card-line);background:var(--card);border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;}
   .qchip .qlab{font-size:11px;color:var(--ink-soft);}
   .qchip.qcost{color:var(--gold);}
+  /* alpha.213: a queen field row stacks vertically — the pour
+     button is pinned to the right end of the heading line
+     (field name + level) and the description and chips sit
+     below it, so the button's place is the same on every row
+     however the chips happen to wrap. */
+  .setrow.qrow{flex-direction:column;align-items:stretch;flex-wrap:nowrap;}
+  .qrow .qhead{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+  .qrow .qhead .seg{flex:none;}
   .btn.primary{background:var(--emerald);color:#fff;border-color:var(--emerald);}
   .btn.danger{color:#b03a2e;border-color:#b03a2e;}
   textarea.savebox{width:100%;min-height:92px;font-family:ui-monospace,monospace;font-size:11px;border:1px solid var(--card-line);border-radius:10px;padding:10px;background:var(--bg);color:var(--ink);resize:vertical;word-break:break-all;}
