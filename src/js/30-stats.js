@@ -220,7 +220,10 @@
         }
       }
       var plbEnv = state.vine2 ? (Number(state.vine2.envLog) || 0) : 0;
-      var plbCyc = state.vine2 ? (Number(state.vine2.cycleLog) || 0) : 0;
+      /* alpha.215: the cycle part is the EFFECTIVE blessing
+         (vine2CycleLogEff), so the named parts still sum to
+         the total the row reports */
+      var plbCyc = state.vine2 ? vine2CycleLogEff(state.vine2) : 0;
       var plbAmp = 0;
       if(state.vine2 && state.vine2.skills){
         if(state.vine2.skills.sk_bloom) plbAmp += skillAmpLog('bloom');

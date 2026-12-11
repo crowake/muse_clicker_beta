@@ -352,7 +352,7 @@
      BigNumber { m, e } now, not a plain double. The log shelves
      (cycleLog / layerLog / envLog) and tapBank keep their shapes —
      they are Phase 3 / out-of-scope respectively. */
-  function defaultVine2(){ return { v:3, growth:{ m:0, e:0 }, quests:{}, frames:{}, skills:{}, pendingSkill:null, bonusSkill:null, milestonesHit:0, envLog:0, layerLog:{ flower:0, bee:0, bird:0, seed:0, soil:0 }, chan:{ flower:{ bloom:0 }, bee:{ grow:0, poll:0, honey:0, hbuff:0 }, bird:{ work:0, breed:0, craft:0, improve:0 }, seed:{ gain:0, passive:0 }, soil:{ steps:0, time:0 } }, collapsed:{}, selfPow:0, questPow:0, retPow:0, rewardPow:0, eventPower:0, evtBoost:{ dew:0, bloom:0, song:0, sign:0, soil:0, fever:0, rush:0, bonus:0 }, oqFlags:{}, parallelBonus:0, tapBank:0, lastSeg:0, evtBuff:null, evtTimer:0, evtNext:0, evtHistory:[], cycleLog:0, cycleTurns:0 }; }
+  function defaultVine2(){ return { v:3, growth:{ m:0, e:0 }, quests:{}, frames:{}, skills:{}, pendingSkill:null, bonusSkill:null, milestonesHit:0, envLog:0, layerLog:{ flower:0, bee:0, bird:0, seed:0, soil:0 }, chan:{ flower:{ bloom:0 }, bee:{ grow:0, poll:0, honey:0, hbuff:0 }, bird:{ work:0, breed:0, craft:0, improve:0 }, seed:{ gain:0, passive:0 }, soil:{ steps:0, time:0 } }, collapsed:{}, selfPow:0, questPow:0, retPow:0, rewardPow:0, eventPower:0, evtBoost:{ dew:0, bloom:0, song:0, sign:0, soil:0, fever:0, rush:0, bonus:0 }, oqFlags:{}, parallelBonus:0, tapBank:0, lastSeg:0, evtBuff:null, evtTimer:0, evtNext:0, evtHistory:[], cycleLog:0, cycleLogCyc:0, cycleTurns:0 }; }
   function sanitizeVine2(src, segNow){
     var v2 = defaultVine2();
     var segN = Number(segNow) || 0;
@@ -494,6 +494,29 @@
           }
           break;
         }
+      }
+    }
+    /* alpha.215 migration: the cycleLog split. Before this
+       build the capstone's grants banked into the same single
+       cycleLog total as MQ15's one-time +10, at the old rate
+       of exactly +1 per completion with the reward multiplier
+       exempt — so the cycle-derived part of a stored total is
+       EXACTLY the capstone's completion count, and the split
+       is lossless. A save that already carries cycleLogCyc
+       (this build or later) stores the two buckets separately
+       and is read as-is; the field's presence is the marker,
+       which makes the migration idempotent. The capstone's
+       count rides the sanitised quest entry above (finite-
+       guarded like every other field here). */
+    if(src && typeof src === 'object' && 'cycleLogCyc' in src){
+      var ccv = Number(src.cycleLogCyc);
+      if(isFinite(ccv) && ccv > 0) v2.cycleLogCyc = ccv;
+    }else{
+      var cycEntry = v2.quests && v2.quests.cycle1;
+      var cycPart = Math.min(v2.cycleLog || 0, (cycEntry && cycEntry.count) || 0);
+      if(cycPart > 0){
+        v2.cycleLogCyc = cycPart;
+        v2.cycleLog = (v2.cycleLog || 0) - cycPart;
       }
     }
     /* beta.21 questPow family merge: 節を増やして手を増やす

@@ -182,7 +182,20 @@
            this session, a pre-alpha.91 save mid-flight) is
            lifted through toBN first; sanitize converts on
            load. */
-        if(bnCmp(effStrands, BN_ZERO) > 0) s.prog = bnAdd(toBN(s.prog), bnMulNum(effStrands, dt * qm * (q.kind === 'main' ? VINE2_MAIN_PROG_MULT : 1)));
+        if(bnCmp(effStrands, BN_ZERO) > 0){
+          var inflow = bnMulNum(effStrands, dt * qm * (q.kind === 'main' ? VINE2_MAIN_PROG_MULT : 1));
+          /* alpha.215: a REPEATABLE's inflow is divided by the
+             minimum completion time (vine2CapRepeatInflow) —
+             one round takes at least VINE2_REPEAT_MIN_SECONDS
+             of inflow, however large the strand stock grows,
+             so the progress bar visibly fills over the minute
+             instead of the quest refiring every tick. The
+             divided-away share is not credited anywhere (the
+             strands are a share, never consumed), the same
+             discard philosophy as the completion overflow
+             below. */
+          s.prog = bnAdd(toBN(s.prog), vine2CapRepeatInflow(q, inflow, dt));
+        }
         if(bnCmp(toBN(s.prog), bnFromNumber(vine2ReqOf(q))) >= 0){
           /* At most ONE completion per quest per tick, for every
              quest kind. Any overflow past the requirement is
@@ -335,7 +348,10 @@
     if(!(N > 0)) return;
     var v2 = vine2();
     var r = q.reward || {};
-    var effRm = (q.dir !== 'cycle') ? rm : 1;
+    /* alpha.215: the capstone's rm exemption is gone online
+       (see vine2CompleteQuest), so the bank applies the same
+       rm to it here — offline must land where online lands */
+    var effRm = rm;
     if(r.growth) v2.growth = bnAdd(v2.growth || BN_ZERO, bnFromNumber(r.growth * effRm * N));
     if(r.envLog){
       if(q.layer) vine2ApplyEnvRewardN(q.layer, r.envLog * effRm, N);
@@ -350,12 +366,17 @@
       if(!v2.evtBoost || typeof v2.evtBoost !== 'object') v2.evtBoost = {};
       for(var bk in r.evtBoost) v2.evtBoost[bk] = (Number(v2.evtBoost[bk]) || 0) + r.evtBoost[bk] * effRm * N;
     }
-    if(r.cycleLog) v2.cycleLog = (v2.cycleLog || 0) + r.cycleLog * effRm * N;
+    /* alpha.215: the capstone's grants bank into the cycle
+       bucket, as the online completion path banks them */
+    if(r.cycleLog){
+      if(q.dir === 'cycle') v2.cycleLogCyc = (v2.cycleLogCyc || 0) + r.cycleLog * effRm * N;
+      else v2.cycleLog = (v2.cycleLog || 0) + r.cycleLog * effRm * N;
+    }
     if(r.cycleTurn) v2.cycleTurns = (v2.cycleTurns || 0) + r.cycleTurn * N;
     s.count = (s.count || 0) + N;
     v2OfflineRounds += N;
     if(v2BatchDepth > 0 && v2BatchQuests && v2FindNotifyOn()){
-      v2BatchQuests.push({ name:q.name, growth:(r.growth || 0) * N, cycleLog:(r.cycleLog || 0) * N, depth:(r.depth || 0) * N });
+      v2BatchQuests.push({ name:q.name, growth:(r.growth || 0) * N, cycleLog:(q.dir === 'cycle' ? (r.cycleLog || 0) * effRm : (r.cycleLog || 0)) * N, depth:(r.depth || 0) * N });
     }
     vine2CheckMilestones();
   }
@@ -421,6 +442,10 @@
       var a = bnCmp(strands, BN_ZERO) > 0
         ? bnMulNum(strands, 0.25 * qm * (q.kind === 'main' ? VINE2_MAIN_PROG_MULT : 1))
         : BN_ZERO;
+      /* alpha.215: the repeatable division applies here too —
+         the settlement solves the tick recurrence, so it must
+         solve it with the tick's capped inflow */
+      a = vine2CapRepeatInflow(q, a, 0.25);
       var job = { q:q, s:s, a:a, k1:Infinity };
       if(q.kind !== 'repeat'){
         var reqBN0 = bnFromNumber(vine2ReqOf(q));
@@ -466,6 +491,14 @@
       var aNow = bnCmp(strandsNow, BN_ZERO) > 0
         ? bnMulNum(strandsNow, 0.25 * qm * (qq.kind === 'main' ? VINE2_MAIN_PROG_MULT : 1))
         : BN_ZERO;
+      /* alpha.215: capped for repeatables, as in the plan pass
+         above — roots1's closed-form jumps below inherit the
+         cap through this same per-tick inflow (its cap is read
+         at the segment's standing requirement; the requirement
+         only grows with its own count, so the segment's cap is
+         the conservative side, the same one-segment lag the
+         settlement already accepts for strand reads) */
+      aNow = vine2CapRepeatInflow(qq, aNow, 0.25);
       if(qq.id === 'roots1'){ vine2OfflineRoots(qq, ss, aNow, segTicks); continue; }
       if(qq.kind === 'repeat'){
         var span = v2OffRepeatSpan(ss.prog, aNow, bnFromNumber(vine2ReqOf(qq)), segTicks);
@@ -547,7 +580,11 @@
     v2OfflineBaseLanded = BN_ZERO;
     var growthBefore = { m: (v2.growth || BN_ZERO).m || 0, e: (v2.growth || BN_ZERO).e || 0 };
     var doneBefore = vine2DoneCount();
-    var cycleBefore = v2.cycleLog || 0;
+    /* alpha.215: the report's cycle gain is the RAW gain over
+       both buckets (the base bucket and the cycle bucket) —
+       the saturation lives in the production read, not in
+       what the wheel banked while away */
+    var cycleBefore = (v2.cycleLog || 0) + (v2.cycleLogCyc || 0);
     var depthBefore = digDepth();
     var hitsBefore = v2.milestonesHit || 0;
     v2BatchBegin();
@@ -592,7 +629,7 @@
     return {
       quests: completions,
       growth: Math.round(rgNum * 10) / 10,
-      cycleLog: Math.max(0, (v2.cycleLog || 0) - cycleBefore),
+      cycleLog: Math.max(0, ((v2.cycleLog || 0) + (v2.cycleLogCyc || 0)) - cycleBefore),
       depth: Math.max(0, digDepth() - depthBefore),
       guardTrips: v2OfflineGuardTrips
     };
@@ -747,7 +784,13 @@
         if(isFinite(amt) && amt) parts.push((VINE2_EVTBOOST_NAME[k] || k) + ' +' + v2Pct(amt) + '%');
       });
     }
-    if(r.cycleLog) parts.push('輪の恵み（生産対数 +' + v2Dec(r.cycleLog) + '）');
+    /* alpha.215: the capstone's reward line shows the amount a
+       completion pays right now — the micro base times the
+       current reward multiplier — in the micro format; every
+       other cycleLog reward (MQ15's +10) keeps the plain read */
+    if(r.cycleLog) parts.push(q && q.dir === 'cycle'
+      ? '輪の恵み（生産対数 +' + v2CycleLogText(r.cycleLog * vine2RewardMult()) + '）'
+      : '輪の恵み（生産対数 +' + v2Dec(r.cycleLog) + '）');
     if(r.cycleTurn) parts.push('輪の回数 +' + r.cycleTurn);
     if(r.parallel) parts.push('並列枠 +' + r.parallel);
     if(r.equipSlot) parts.push('装備枠 +' + r.equipSlot);
@@ -778,8 +821,15 @@
     if(!(rq > 0)) return false;
     if(vine2TierLocked(q) || !vine2QuestActive(q)) return false;
     /* alpha.91: the per-tick inflow is a BN now — the judgement
-       is the same >= the old double comparison made, in BN */
-    return bnCmp(bnMulNum(vine2QuestStrands(q.id), vine2QuestMult() * 0.25), bnFromNumber(rq)) >= 0;
+       is the same >= the old double comparison made, in BN.
+       alpha.215: the judgement reads the CAPPED inflow (the
+       division by the minimum completion time), like the tick
+       itself — a repeatable's credited inflow can no longer
+       cover its requirement in one tick, so this state is
+       unreachable for repeatables now and the plain progress
+       readout always renders. The judgement stays as the
+       arithmetic truth of the capped flow. */
+    return bnCmp(vine2CapRepeatInflow(q, bnMulNum(vine2QuestStrands(q.id), vine2QuestMult() * 0.25), 0.25), bnFromNumber(rq)) >= 0;
   }
   /* alpha.123: the saturation display latch. vine2PerTickDone
      above is the instantaneous arithmetic judgement; rendered
@@ -804,7 +854,11 @@
     if(!q || q.kind !== 'repeat' || q.reqType !== 'work') return false;
     var rq = vine2ReqOf(q);
     if(!(rq > 0) || vine2TierLocked(q) || !vine2QuestActive(q)){ v2SatLatch[q.id] = false; return false; }
-    var inflow = bnMulNum(vine2QuestStrands(q.id), vine2QuestMult() * 0.25);
+    /* alpha.215: the latch judges the capped inflow too (see
+       vine2PerTickDone) — with the division in force the latch
+       simply never sets, and a latch held from before the
+       change releases on the first render */
+    var inflow = vine2CapRepeatInflow(q, bnMulNum(vine2QuestStrands(q.id), vine2QuestMult() * 0.25), 0.25);
     if(v2SatLatch[q.id]){
       if(bnCmp(inflow, bnFromNumber(rq * V2_SAT_HYST_RATIO)) < 0) v2SatLatch[q.id] = false;
     }else if(bnCmp(inflow, bnFromNumber(rq)) >= 0){
@@ -1130,7 +1184,7 @@
        Math.floor(total x 20) and the 1e15-capped growth term
        both froze past the old boundary. */
     var sigParts = [v2NumBN(bnMulNum(total, 20)), v2IntBN(strands), wT, v2.eventPower || 0, Math.round((v2.rewardPow || 0) * 1e6), v2NumBN(bnMulNum(v2.growth || BN_ZERO, 20)),
-      Math.round((v2.cycleLog || 0) * 100), v2.cycleTurns || 0,
+      Math.round(vine2CycleLogEff(v2) * 100), Math.round((v2.cycleLogCyc || 0) * 1e6), v2.cycleTurns || 0,
       v2.milestonesHit || 0, (v2.pendingSkill || []).join(','), (v2.bonusSkill || []).join(','), vine2ProgCount(), vine2ParallelMax(),
       main ? main.id : 'none', vine2SideUnlocked() ? 1 : 0, Math.round((v2.questPow || 0) * 1000),
       v2.evtBuff ? (v2.evtBuff.kind + ':' + v2.evtBuff.mult + ':' + Math.max(0, Math.ceil((v2.evtBuff.until - Date.now()) / 1000))) : 'nobuff',
@@ -1241,7 +1295,7 @@
         VINE_QUESTS.forEach(function(q){ if(q.kind === 'repeat' && q.dir === 'cycle' && vine2QuestVisible(q)) cycRows += vine2QuestRow(q); });
         if(cycRows){
           hBody += v2SectionHead('cycle', '循環（閉じた輪）', 'font-weight:700;font-size:13px;color:var(--emerald-deep);margin:10px 0 4px;');
-          if(!vine2Collapsed('cycle')) hBody += '<p class="note" style="margin-bottom:6px;">輪の恵み <b>+' + (Math.round((v2.cycleLog || 0) * 10) / 10) + '</b>（生産対数）・輪が閉じた回数 <b>' + (v2.cycleTurns || 0) + ' 回</b>。輪を回すたび、恵みが少しずつ積み上がるわ。</p>' + cycRows;
+          if(!vine2Collapsed('cycle')) hBody += '<p class="note" style="margin-bottom:6px;">輪の恵み <b>+' + (Math.round(vine2CycleLogEff(v2) * 10) / 10) + '</b>（生産対数）・輪が閉じた回数 <b>' + (v2.cycleTurns || 0) + ' 回</b>。輪を回すたび、恵みが少しずつ積み上がるわ。' + ((v2.cycleLogCyc || 0) > 0 ? '巡りの積み上げは +' + (Math.round((v2.cycleLogCyc || 0) * 10) / 10) + '、効きは積み上がるほど緩やかになって、最大で +' + VINE2_CYCLE_LOG_CAP + ' までよ。' : '') + '</p>' + cycRows;
         }
         /* beta.51: the root-digging repeatable gets its own
            section once excavation is open (before that it is
@@ -1273,7 +1327,7 @@
       hFoot += '<div style="font-weight:700;font-size:13px;color:var(--ink-soft);margin:12px 0 6px;">巡りの記録</div>'
         + '<p class="note">総延長 ' + v2NumBN(total) + ' m ・ 総成長 ' + v2NumBN(v2.growth || BN_ZERO) + ' m ・ 達成クエスト数 ' + vine2DoneCount() + ' ・ 兆しの力 ' + (v2.eventPower || 0) + ' ・ 環境の積み上げ（生産対数）+' + (Math.round((v2.envLog || 0) * 10) / 10)
         + ((vine2LayerLog('flower') + vine2LayerLog('bee') + vine2LayerLog('bird') + vine2LayerLog('seed') + vine2LayerLog('soil')) > 0 ? ' ・ 層別の積み上げ（生産対数）花 +' + (Math.round(vine2LayerLog('flower') * 1000) / 1000) + '／蜂 +' + (Math.round(vine2LayerLog('bee') * 1000) / 1000) + '／鳥 +' + (Math.round(vine2LayerLog('bird') * 1000) / 1000) + '／種 +' + (Math.round(vine2LayerLog('seed') * 1000) / 1000) + '／土壌 +' + (Math.round(vine2LayerLog('soil') * 1000) / 1000) : '')
-        + ((v2.cycleTurns || 0) > 0 ? ' ・ 輪の恵み：輪は ' + v2.cycleTurns + ' 回まわり、生産対数 +' + (Math.round((v2.cycleLog || 0) * 10) / 10) : '') + '</p>';
+        + ((v2.cycleTurns || 0) > 0 ? ' ・ 輪の恵み：輪は ' + v2.cycleTurns + ' 回まわり、生産対数 +' + (Math.round(vine2CycleLogEff(v2) * 10) / 10) : '') + '</p>';
     }
     /* alpha.126: the three parts live in persistent containers
        inside the box; a part's innerHTML is reassigned only
@@ -1358,7 +1412,10 @@
     saturated: function(id){ var q = VINE_QUEST_BY_ID[id]; return q ? vine2Saturated(q) : false; },
     quests: VINE_QUEST_BY_ID,
     questList: VINE_QUESTS,
-    cycle: function(){ var v2 = vine2(); return { log: v2.cycleLog || 0, turns: v2.cycleTurns || 0 }; },
+    /* alpha.215: log is the EFFECTIVE blessing production
+       reads (base + saturated cycle bucket); base / cyc expose
+       the two stored buckets for verification */
+    cycle: function(){ var v2 = vine2(); return { log: vine2CycleLogEff(v2), base: v2.cycleLog || 0, cyc: v2.cycleLogCyc || 0, turns: v2.cycleTurns || 0 }; },
     skills: VINE_SKILLS,
     milestones: VINE2_MILESTONES,
     vineBoostLog: vineBoostLog,

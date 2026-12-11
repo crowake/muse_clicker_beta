@@ -129,9 +129,23 @@
        Unlocked only once MQ15 has closed the wheel (gateQuest).
        Like every repeatable its requirement never changes; each
        completion turns the wheel once more — cycleTurns +1 and
-       a small FIXED cycleLog add. Additive only, never a
-       compounding multiplier. */
-    { id:'cycle1', kind:'repeat', reqType:'work', dir:'cycle', fam:'輪', name:'輪を回す', req:20000000000, reward:{ growth:50, cycleLog:1, cycleTurn:1 }, gateQuest:'mq15',
+       a cycleLog add. Additive only, never a compounding
+       multiplier.
+       alpha.215 (step-2 main flight, あけ's decision
+       2026-12-11): the cycleLog add is reworked. The old flat
+       +1 per completion — exempt from the reward multiplier
+       and read into production unsaturated — was the runaway's
+       engine (a fixed requirement the grown strand stock
+       trivialised, completions pinned at the per-tick cap,
+       +1,608 production log in nine measured minutes). The
+       base is now MICRO (1e-6, PROVISIONAL), premised on the
+       reward multiplier applying to it like every other
+       repeatable's reward (the rm exemption is gone), and what
+       it banks lands in the cycle bucket (cycleLogCyc), whose
+       production read saturates (see vine2CycleLogEff). No
+       strength tiers: the requirement and the base stay fixed,
+       exactly as a capstone should. */
+    { id:'cycle1', kind:'repeat', reqType:'work', dir:'cycle', fam:'輪', name:'輪を回す', req:20000000000, reward:{ growth:50, cycleLog:0.000001, cycleTurn:1 }, gateQuest:'mq15',
       desc:'閉じた輪は、回し続けてこそ輪であり続ける。落ちたものを還し続けていく。' },
     /* ---- beta.51: the root-digging repeatable ----
        「根を伸ばす」 takes over the name and role of the retired
@@ -1223,7 +1237,17 @@
     var g = toBN(x.growth);
     return g.m ? '（蔦の成長 +' + fmt(g) + 'm）' : '';
   }
-  function v2QuestToastHtml(x){ return 'クエスト達成 <b>' + x.name + '</b>' + v2NoticeGrowth(x) + (x.cycleLog ? '（輪の恵み 生産対数 +' + x.cycleLog + '）' : '') + (x.depth ? '（発掘の深さ +' + x.depth + '）' : ''); }
+  /* alpha.215: a cycleLog amount as toast text. Whole and
+     ordinary values print as before (MQ15's +10 stays "+10");
+     the capstone's micro grants print at three significant
+     digits instead of a raw double tail. */
+  function v2CycleLogText(x){
+    var v = Number(x) || 0;
+    if(v === Math.floor(v)) return String(v);
+    if(Math.abs(v) >= 0.001) return String(Math.round(v * 1000) / 1000);
+    return String(Number(v.toPrecision(3)));
+  }
+  function v2QuestToastHtml(x){ return 'クエスト達成 <b>' + x.name + '</b>' + v2NoticeGrowth(x) + (x.cycleLog ? '（輪の恵み 生産対数 +' + v2CycleLogText(x.cycleLog) + '）' : '') + (x.depth ? '（発掘の深さ +' + x.depth + '）' : ''); }
   function v2BatchEnd(){
     if(v2BatchDepth > 0) v2BatchDepth--;
     if(v2BatchDepth > 0 || !v2BatchQuests) return;
@@ -1245,7 +1269,7 @@
     else if(qs.length > 1){
       var gSum = BN_ZERO, cSum = 0, dSum = 0;
       qs.forEach(function(x){ gSum = bnAdd(gSum, toBN(x.growth || 0)); cSum += x.cycleLog || 0; dSum += x.depth || 0; });
-      toast('<b>クエストを ' + qs.length + ' つ達成</b>' + (gSum.m ? '（蔦の成長 +' + fmt(gSum) + 'm）' : '') + (cSum ? '（輪の恵み 生産対数 +' + cSum + '）' : '') + (dSum ? '（発掘の深さ +' + dSum + '）' : ''), 'questNotify');
+      toast('<b>クエストを ' + qs.length + ' つ達成</b>' + (gSum.m ? '（蔦の成長 +' + fmt(gSum) + 'm）' : '') + (cSum ? '（輪の恵み 生産対数 +' + v2CycleLogText(cSum) + '）' : '') + (dSum ? '（発掘の深さ +' + dSum + '）' : ''), 'questNotify');
     }
     if(finds === 1) toast(findHtml, 'ntFind');
     else if(finds > 1) toast('<b>発掘で ' + finds + ' 件の発見</b>があったわ', 'ntFind');
@@ -1297,13 +1321,75 @@
        an external, plant-bounded factor of the same frame */
     return eff * seedChanMult('tsuta', 'reward');
   }
+  /* alpha.215 (step-2 main flight, あけ's decisions
+     2026-12-11): the two shackles on the repeatable economy.
+     Both constants live here, in one named place, so the
+     primal tree can loosen them later — the runaway is the
+     endgame's treat, and these are the releases it will be
+     handed back through. Nothing primal-side reads them yet.
+     - VINE2_REPEAT_MIN_SECONDS: the minimum time one round of
+       a REPEATABLE quest takes to fill. It is applied as a
+       DIVISION on the inflow (vine2CapRepeatInflow): a
+       repeatable's progress gain over dt seconds never exceeds
+       req x dt / T, so however large the strand stock grows,
+       the bar takes at least T seconds to fill and the fill is
+       visible. The strands themselves are not consumed by
+       quests (the apportionment is a share, recomputed every
+       tick), so the divided-away inflow is simply not
+       credited — the same discard philosophy as the existing
+       completion overflow. Main and one-time quests are NOT
+       divided: they are finite, and the spine keeps its own
+       pace.
+     - VINE2_CYCLE_LOG_CAP: the asymptote of the cycle
+       bucket's production read (vine2CycleLogEff). */
+  var VINE2_REPEAT_MIN_SECONDS = 60; /* PROVISIONAL (alpha.215) */
+  var VINE2_CYCLE_LOG_CAP = 50; /* PROVISIONAL (alpha.215) */
+  /* The cycle bucket's effective production log: the house
+     rational saturation, CAP x t / (t + CAP) — at t = CAP it
+     reads CAP / 2, and it approaches CAP without ever passing
+     it. */
+  function vine2CycleLogSat(t){
+    var x = Number(t) || 0;
+    if(!isFinite(x) || x <= 0) return 0;
+    return VINE2_CYCLE_LOG_CAP * x / (x + VINE2_CYCLE_LOG_CAP);
+  }
+  /* The whole of the closed cycle's blessing as production
+     reads it: the base bucket (MQ15's +10 and anything else
+     that is not the capstone's own turning) passes through at
+     face value; only the cycle-derived bucket saturates.
+     Takes the vine2 state object (or anything falsy) so every
+     reader — production, the panel, the stats screen — lands
+     on the same number. */
+  function vine2CycleLogEff(v2){
+    if(!v2 || typeof v2 !== 'object') return 0;
+    var base = Number(v2.cycleLog) || 0;
+    if(!isFinite(base) || base < 0) base = 0;
+    return base + vine2CycleLogSat(v2.cycleLogCyc);
+  }
+  /* The division cap on one repeatable's progress inflow over
+     dt seconds, as a BN: its (possibly dynamic) requirement
+     spread over the minimum completion time. */
+  function vine2RepeatInflowCapBN(q, dt){
+    var req = vine2ReqOf(q);
+    if(!(req > 0) || !(dt > 0)) return BN_ZERO;
+    return bnFromNumber(req * (dt / VINE2_REPEAT_MIN_SECONDS));
+  }
+  /* Apply the division: for a repeatable, the inflow BN is
+     clamped to the cap; every other quest kind passes through
+     untouched. Used by the online tick, the offline
+     settlement and the panel's per-tick judgements alike, so
+     all three always agree on how fast a repeatable can fill. */
+  function vine2CapRepeatInflow(q, inflowBN, dt){
+    if(!q || q.kind !== 'repeat') return inflowBN;
+    var cap = vine2RepeatInflowCapBN(q, dt);
+    return bnCmp(inflowBN, cap) > 0 ? cap : inflowBN;
+  }
   function vine2CompleteQuest(q){
     var v2 = vine2();
     var s = vine2QuestState(q.id);
     var r = q.reward || {};
-    /* beta.19: on a REPEATABLE completion (the cycle capstone
-       excluded — it is a capstone, not a repeatable earner), the
-       reward multiplier scales every numeric part of the reward
+    /* beta.19: on a REPEATABLE completion, the reward
+       multiplier scales every numeric part of the reward
        — the growth grant and every banked stack alike — computed
        from the rewardPow held BEFORE this completion banks its
        own share. Main and one-time quests never see it (rm = 1,
@@ -1312,8 +1398,12 @@
        (parallel / flag / equipSlot / skillChoice / depth) are
        never scaled; among repeatables only roots1 carries one
        (depth), and its growth side-grant below IS scaled like
-       every other repeatable's growth. */
-    var rm = (q.kind === 'repeat' && q.dir !== 'cycle') ? vine2RewardMult() : 1;
+       every other repeatable's growth.
+       alpha.215: the cycle capstone's old exemption from rm is
+       REMOVED (あけ's decision 2026-12-11). Its cycleLog base
+       is micro now precisely because the multiplier applies;
+       see the def's note. */
+    var rm = (q.kind === 'repeat') ? vine2RewardMult() : 1;
     /* beta.51: roots1's growth grant is priced by the depth held
        BEFORE this completion's own depth grant lands */
     var rootsDepthBefore = (q.dynReq === 'roots') ? digDepth() : 0;
@@ -1364,9 +1454,19 @@
     }
     /* STAGE 4: the cycle's blessing — a plain additive log
        accumulation plus a count of how many times the wheel has
-       closed / turned. Nothing here scales with anything (the
-       capstone is dir 'cycle', so rm is always 1 for it). */
-    if(r.cycleLog) v2.cycleLog = (v2.cycleLog || 0) + r.cycleLog * rm;
+       closed / turned.
+       alpha.215: the accumulation is TWO buckets now. The
+       capstone's own grants (dir 'cycle') bank into
+       cycleLogCyc, the raw total whose production read
+       saturates (vine2CycleLogEff); every other cycleLog
+       grant — MQ15's +10 above all — banks into the base
+       cycleLog bucket and passes through at face value. The
+       split is what lets the reader close on the farmed part
+       without touching the one-time milestone's gift. */
+    if(r.cycleLog){
+      if(q.dir === 'cycle') v2.cycleLogCyc = (v2.cycleLogCyc || 0) + r.cycleLog * rm;
+      else v2.cycleLog = (v2.cycleLog || 0) + r.cycleLog * rm;
+    }
     if(r.cycleTurn) v2.cycleTurns = (v2.cycleTurns || 0) + r.cycleTurn;
     if(r.skillChoice) vine2GrantSkillChoice();
     if(r.parallel) v2.parallelBonus = (v2.parallelBonus || 0) + r.parallel;
@@ -1401,6 +1501,10 @@
        depth-priced growth grant and the depth itself); every
        other quest notifies with its defined reward as before */
     if(q.dynReq === 'roots') v2QuestNotify(q, { growth: rootsGrowth, cycleLog: 0, depth: r.depth || 0 });
+    /* alpha.215: the capstone's toast reports the amount that
+       actually landed (micro base x the reward multiplier) —
+       the defined 1e-6 alone would read as nothing at all */
+    else if(q.dir === 'cycle') v2QuestNotify(q, { growth: r.growth || 0, cycleLog: (r.cycleLog || 0) * rm, depth: 0 });
     else v2QuestNotify(q, r);
     /* beta.51: mq8 opens excavation — Muse marks the moment
        (the dig section itself stays inside the soil pane; the

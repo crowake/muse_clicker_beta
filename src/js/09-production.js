@@ -48,7 +48,7 @@
          prodLogBoost, so they belong in this fingerprint too —
          otherwise a vine2-only change would serve a stale
          per-second value until some other input happened to move */
-      state.vine2 ? ((state.vine2.envLog || 0) + '/' + (state.vine2.cycleLog || 0) + '/' + (state.vine2.layerLog ? ((state.vine2.layerLog.flower || 0) + ',' + (state.vine2.layerLog.bee || 0) + ',' + (state.vine2.layerLog.bird || 0) + ',' + (state.vine2.layerLog.seed || 0) + ',' + (state.vine2.layerLog.soil || 0)) : '') + '/' + own(state.vine2.skills) + '/' + own(state.vine2.oqFlags) + '/' + (state.vine2.evtBuff && state.vine2.evtBuff.until > now ? state.vine2.evtBuff.kind + ':' + state.vine2.evtBuff.mult : '') + '/' + vine2ChanSig()) : '',
+      state.vine2 ? ((state.vine2.envLog || 0) + '/' + (vine2CycleLogEff(state.vine2)) + '/' + (state.vine2.layerLog ? ((state.vine2.layerLog.flower || 0) + ',' + (state.vine2.layerLog.bee || 0) + ',' + (state.vine2.layerLog.bird || 0) + ',' + (state.vine2.layerLog.seed || 0) + ',' + (state.vine2.layerLog.soil || 0)) : '') + '/' + own(state.vine2.skills) + '/' + own(state.vine2.oqFlags) + '/' + (state.vine2.evtBuff && state.vine2.evtBuff.until > now ? state.vine2.evtBuff.kind + ':' + state.vine2.evtBuff.mult : '') + '/' + vine2ChanSig()) : '',
       /* equipped dig items feed production (prodLogBoost and the
          layer aggregates), so their signature — uid, level and
          property ids per equipped slot — belongs in this

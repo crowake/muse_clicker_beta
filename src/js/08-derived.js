@@ -234,8 +234,14 @@
       /* STAGE 4: the closed cycle's blessing （輪の恵み） folds
          into this same aggregate as a plain log add — the roots
          return what fell, and the whole forest produces a little
-         more for it. Additive only; nothing scales with it. */
-      if(vv2.cycleLog) L += vv2.cycleLog;
+         more for it. Additive only; nothing scales with it.
+         alpha.215: the fold reads the EFFECTIVE blessing
+         (vine2CycleLogEff) — the base bucket (MQ15's gift) at
+         face value, the capstone's own farmed bucket through
+         its saturation. The stored totals themselves are never
+         rewritten by the read. */
+      var cycEff = vine2CycleLogEff(vv2);
+      if(cycEff) L += cycEff;
       if(vv2.oqFlags && vv2.oqFlags.oq2) L += 8;
       if(vv2.oqFlags && vv2.oqFlags.oq9) L += Math.log10(2);
       if(vv2.oqFlags && vv2.oqFlags.oq13) L += 10;

@@ -110,7 +110,7 @@
     if(r.vineQuests > 0){
       var vqParts = [];
       if(r.vineQuestGrowth > 0) vqParts.push('蔦の成長 +' + (r.vineQuestGrowth >= 10000 ? fmt(r.vineQuestGrowth) : String(Math.round(r.vineQuestGrowth * 10) / 10)) + ' m');
-      if(r.vineQuestCycleLog > 0) vqParts.push('輪の恵み 生産対数 +' + r.vineQuestCycleLog);
+      if(r.vineQuestCycleLog > 0) vqParts.push('輪の恵み 生産対数 +' + v2CycleLogText(r.vineQuestCycleLog));
       if(r.vineQuestDepth > 0) vqParts.push('発掘の深さ +' + r.vineQuestDepth);
       rows.push(['巡る蔦のクエスト', r.vineQuests + ' 件達成' + (vqParts.length ? '（' + vqParts.join('・') + '）' : '')]);
     }
