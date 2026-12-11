@@ -77,10 +77,11 @@
     /* ---- bees: natural growth, deterministic work on bloomed
        flowers, and the auto-click job ---- */
     if(beeUnlocked()){ beeGrow(dt); beeWork(dt); beeAutoTap(dt); checkSwarm(); }
-    /* alpha.196: the queen's birth watch — a one-way latch on
-       the deepest run's reach (e180), independent of the bee
-       garden's own unlock state */
-    checkQueenBirth();
+    /* alpha.217: no per-tick queen watch remains — the birth
+       is judged with the reach achievements (checkAchievements,
+       13-achievements.js), prompted at the record's own update
+       point in gainDew. The periodic checkAchievements sweep
+       below stays as a backstop. */
     /* ---- soil (time itself), birds (gather / chirp / carry),
        vines (the web spreads over the other layers) ---- */
     soilSync();

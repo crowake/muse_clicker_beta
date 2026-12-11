@@ -60,6 +60,20 @@
     return a.reward ? a.reward : ((a.bonus.type === 'all' ? '全生産' : a.bonus.type === 'click' ? 'タップ' : a.bonus.type === 'auto' ? '自動生産' : '花ボーナス') + ' +' + a.bonus.pct + '%');
   }
   function checkAchievements(){
+    /* alpha.217 （あけ design): the queen's birth rides this
+       evaluation. The birth condition reads only the deepest
+       reach (maxRunLogOf) — the same record the reach ladder's
+       metrics read — so the judgment lives where the reach
+       achievements are judged, not on a per-tick watch (the
+       watch is abolished; see 40-main-loop.js). Every caller
+       of this function is an evaluation point the birth
+       shares: the gainDew band triggers at the moment the
+       record moves, the boot tail's closing evaluation, the
+       import restore, shop / ceiling / event actions, and the
+       main loop's periodic sweep. It runs first, in the order
+       the boot tail always used (birth, then grants), so any
+       queen-dependent metric sees her within the same pass. */
+    checkQueenBirth();
     var newly = [];
     ACHS.forEach(function(a){
       if(!state.ach[a.id] && a.metric(state) >= a.threshold){

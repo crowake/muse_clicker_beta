@@ -75,6 +75,13 @@
       renderStageList();
       checkStage();
       refresh();
+      /* alpha.217: an import is a load that skips init, so it
+         owes the same closing evaluation init runs — the reach
+         achievements re-grant from the imported record here,
+         and the queen's birth (which rides that evaluation)
+         fires for an imported forest already past e180,
+         instead of waiting for the next periodic sweep. */
+      checkAchievements();
       if(savedOk){
         if(saveSizeOver) setSaveMsg('復元できたわ。おかえりなさい、' + playerName() + '。ただ、保存データが大きくなっているから、書き出しで控えを取っておいてね。');
         else setSaveMsg('復元できたわ。おかえりなさい、' + playerName() + '。');

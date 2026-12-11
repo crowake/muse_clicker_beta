@@ -116,6 +116,9 @@
     b.jelly = bnAdd(b.jelly || BN_ZERO, bnMulNum(units, jellyPerUnit()));
   }
   function checkQueenBirth(){
+    /* the birth is a real-world event (a save and a presentation);
+       it must never fire on the cost probe's measurement clone */
+    if(COST_DRYRUN) return;
     var b = state.bee;
     if(!b || b.queen) return;
     if(maxRunLogOf(state.stats) < QUEEN_BIRTH_LOG) return;

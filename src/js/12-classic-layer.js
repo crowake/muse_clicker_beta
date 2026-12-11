@@ -316,6 +316,15 @@
     if(rl >= 17 && !(state.ach && state.ach.reach_t17)) checkAchievements();
     else if(rl >= 50 && !(state.ach && state.ach.reach_t50)) checkAchievements();
     else if(rl >= 125 && !(state.ach && state.ach.reach_t125)) checkAchievements();
+    /* alpha.217: the e180 band is the queen's birth band
+       (QUEEN_BIRTH_LOG, 19-bees.js). The birth judgment rides
+       checkAchievements, so the record's crossing is evaluated
+       here, at the moment it moves — the same promptness the
+       cap breaks get — online, inside applyOffline's gains,
+       and inside the resume-gap settlement alike. The latch
+       is the queen herself: the first evaluation past the
+       band births her and the rung goes quiet. */
+    else if(rl >= 180 && state.bee && !state.bee.queen) checkAchievements();
   }
   function bloomAt(x, y, big){
     addFlower(x, y, big);
