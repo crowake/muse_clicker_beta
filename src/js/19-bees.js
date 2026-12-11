@@ -135,6 +135,9 @@
     saveGame(true);
   }
   function jellyCostBN(id){ return bnFromLog10(jellyLevel(id) * Math.log10(2)); }
+  /* The same price at an arbitrary level (jellyCostBN is this
+     at the field's standing level). */
+  function jellyCostAtLevel(lv){ return bnFromLog10(lv * Math.log10(2)); }
   /* one pour, state only: pays the standing 2^L price and banks
      the level. Returns the price paid, or null when the pour
      cannot happen (no queen, a closed field, short stock). The
@@ -161,33 +164,84 @@
     refresh();
     saveGame(true);
   }
+  /* How many pours, starting at the field's standing level,
+     leave the stock bit-identical? bnSub (02-numbers) returns
+     the minuend itself when the exponent gap exceeds 16 — the
+     subtrahend is below the stock's own resolution — and the
+     affordability check passes trivially at that distance, so
+     while the price's exponent stays 17+ below the stock's,
+     a pour moves ONLY the level counter. The count falls out
+     of the exponents alone: the price's exponent grows by
+     log10(2) a level, so the first level whose price exponent
+     reaches (stock.e - 16) ends the run; the estimate from the
+     logarithms is then nudged exact against the game's own
+     price function (a bounded number of evaluations — float
+     dust at the boundary only). The stock the count reads is
+     the one the caller has already canonicalised through a
+     real pour, i.e. the same value the sequential run holds. */
+  function jellyHeadPours(id){
+    var b = state.bee;
+    var stock = (b && b.jelly) || BN_ZERO;
+    if(!stock.m) return 0;
+    var lv = jellyLevel(id);
+    var thresh = stock.e - 16;
+    var c = Math.log10(2);
+    var h = Math.ceil((thresh - lv * c) / c);
+    if(!(h > 0)) h = 0;
+    var guard = 0;
+    while(h > 0 && jellyCostAtLevel(lv + h - 1).e >= thresh && ++guard <= 32) h--;
+    guard = 0;
+    while(jellyCostAtLevel(lv + h).e < thresh && ++guard <= 32) h++;
+    return h;
+  }
   /* alpha.219: pour until the stock runs dry （あけ approved
      2026-12-11). The loop is the single pour repeated — same
      price source, same order — so the outcome is the repeated
      taps themselves; only the telling is gathered into one
-     toast with the levels gained and the jelly spent. The
-     price doubles every level, so the loop is bounded by the
-     stock's own logarithm and always stops on its own.
-     alpha.227: one press also stops at JELLY_BULK_POUR_LIMIT
-     pours. The logarithm bound is real but not small: a jelly
-     stock of 1e300000 already means ~1e6 pours (measured
-     ~0.9s of pure pouring), and a stock amassed from an
-     astronomical honey offering would mean tens of millions.
-     The limit is a runaway guard, not a balance cap — 100,000
-     pours is a stock of 2^100000, far past any holding the
-     game can produce today — and a cut-short run has simply
-     paused: the telling says so, and the next press continues
-     from the same state. */
-  var JELLY_BULK_POUR_LIMIT = 100000;
+     toast with the levels gained and the jelly spent.
+     alpha.227: one press also stopped at JELLY_BULK_POUR_LIMIT
+     pours — the logarithm bound is real but not small (a 1e300000
+     stock means ~1e6 pours). alpha.228 replaces the bounded
+     loop with the closed form the price curve always allowed:
+     the price is a pure geometric (2^L) with no feedback, and
+     the run splits in two. The HEAD — every pour whose price
+     sits 17+ orders below the stock — cannot move the stock
+     at all (jellyHeadPours), so it is counted, not stepped.
+     The TAIL — the last few dozen pours, where the price has
+     climbed close enough to bite — still runs pourJellyStep
+     itself, so the stock's landing is the sequential landing
+     by construction. The spent total over the head is the
+     geometric sum's closed form on the game's own price curve
+     (price(L+h) - price(L)); only the toast reads it, and only
+     its last mantissa digits can differ from the sequential
+     accumulation. JELLY_TAIL_POUR_LIMIT is a paranoia bound on
+     the tail loop alone (the tail is ~100 pours by the exponent
+     arithmetic); a run it ever cut would have simply paused,
+     exactly as the alpha.227 telling said. */
+  var JELLY_TAIL_POUR_LIMIT = 1000000;
   function buyJellyLevelMax(id){
     var b = state.bee;
     if(!b || !b.queen) return;
     var f = jellyFieldDef(id);
     if(!f || !jellyFieldOpen(f)) return;
     var total = BN_ZERO, n = 0, cost;
-    while(n < JELLY_BULK_POUR_LIMIT && (cost = pourJellyStep(id)) !== null){ total = bnAdd(total, cost); n++; }
-    if(!n) return;
-    var more = n >= JELLY_BULK_POUR_LIMIT && bnCmp(b.jelly || BN_ZERO, jellyCostBN(id)) >= 0;
+    /* One real pour first: it canonicalises the stock through
+       bnSub itself, so the head count reads the same stock the
+       sequential run would be holding. */
+    cost = pourJellyStep(id);
+    if(cost === null) return;
+    total = bnAdd(total, cost); n = 1;
+    var head = jellyHeadPours(id);
+    if(head > 0){
+      var lvFrom = jellyLevel(id);
+      if(!b.jellyLv) b.jellyLv = {};
+      b.jellyLv[id] = lvFrom + head;
+      total = bnAdd(total, bnSub(jellyCostAtLevel(lvFrom + head), jellyCostAtLevel(lvFrom)));
+      n += head;
+    }
+    var tail = 0;
+    while(tail < JELLY_TAIL_POUR_LIMIT && (cost = pourJellyStep(id)) !== null){ total = bnAdd(total, cost); n++; tail++; }
+    var more = tail >= JELLY_TAIL_POUR_LIMIT && bnCmp(b.jelly || BN_ZERO, jellyCostBN(id)) >= 0;
     toast('「' + f.name + '」に王乳をまとめて注いだわ <b>' + jellyLevel(id) + ' 段</b>（' + n + ' 段分・王乳 ' + fmt(total) + ' 個使ったわ）' + (more ? ' まだ王乳が残っているわ。一度に注げるのはここまで——もう一度押せば、続きから注ぐわ。' : ''), 'ntBeeOp');
     chime();
     refresh();

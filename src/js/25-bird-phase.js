@@ -1451,6 +1451,101 @@
     toast(seedDef(id).short + 'の品種レベルが <b>' + varietyLevel(id) + '</b> に上がったわ（消費：' + (parts.length ? parts.join('・') : 'なし') + '）', 'ntBirdOp');
     saveGame(true);
   }
+  /* The total split of c unit payments under the mix mode's
+     walk (mixPaySplit at c = 1, applied step by step): the
+     larger stock pays until the two stocks draw level, then
+     the payments alternate base-first. Closed form of that
+     walk, exact in integer arithmetic: the lead drains the
+     difference, the rest splits with the odd seed on the base
+     stock — the same landing as paying one seed at a time. */
+  function mixPaySplitTotal(a, b, c){
+    var pa = 0, pb = 0, rest = c, d = a - b;
+    if(d > 0){ var t = Math.min(d, rest); pa += t; rest -= t; }
+    else if(d < 0){ var t2 = Math.min(-d, rest); pb += t2; rest -= t2; }
+    if(rest > 0){ var fromBase = Math.ceil(rest / 2); pa += fromBase; pb += rest - fromBase; }
+    return [pa, pb];
+  }
+  /* alpha.228: the pinned regime, counted instead of stepped.
+     When the standing efficiency covers the whole level cost
+     (cost(L) <= eff), the point discount leaves a shortfall of
+     at most one seed's worth — so EVERY step of the stretch
+     costs exactly one seed and banks exactly eff progress, and
+     the only unknown is how many steps the stretch runs. A
+     step is pinned exactly while it STARTS at a level whose
+     cost the efficiency still covers; with Phi = S(L) + vprog
+     (S the level curve's arithmetic sum, vprogSettleSum), the
+     pinned steps are those starting below S(Lbar + 1), where
+     Lbar is the last covered level, and their count is one
+     division, nudged exact against S itself. The stretch also
+     ends at the stock (one seed a step, in whichever stock
+     the standing breedPay mode reads) and at the caller's own
+     count. Returns 0 when the stretch does not apply: bank not
+     settled below the cost (a sequential step settles it
+     first), efficiency non-finite or below the standing cost,
+     or nothing pinned ahead. */
+  function pinnedImproveSteps(id, want){
+    var p = bphase();
+    var lv = varietyLevel(id);
+    var v = Number(p.vprog[id]) || 0;
+    if(!(v >= 0) || v >= varietyCostToNext(lv)) return 0;
+    var eff = improveEffMult();
+    if(!isFinite(eff) || eff < varietyCostToNext(lv)) return 0;
+    /* The stretch banks m * eff in one landing, so the
+       efficiency must be the same at every step it replaces.
+       Its inputs are all still during a press — achievements
+       are not checked, the vine channels and the improvement
+       kind's pt pools do not move — EXCEPT seedMult('bird'),
+       which reads the bird type's own variety level whenever
+       bird seeds stand planted: improving 'bird' itself would
+       reprice every step as its level climbs. That one case
+       stays sequential (the sequential steps reprice as they
+       go, which is exactly their semantics). */
+    if(id === 'bird'){
+      var nowB = Date.now();
+      if(seedCountOf('bird', nowB) > 0 || spSeedCountOf('bird', nowB) > 0) return 0;
+    }
+    var lbar = Math.floor((eff - BPHASE.DIRECT_COST_BASE) / BPHASE.DIRECT_COST_PER_LEVEL);
+    if(lv > lbar) return 0;
+    var target = vprogSettleSum(0, lbar + 1);
+    var phi = vprogSettleSum(0, lv) + v;
+    var m = Math.ceil((target - phi) / eff);
+    if(!(m > 0)) return 0;
+    var mode = state.settings.breedPay;
+    var stock = mode === 'sp' ? spStockCount(id) : mode === 'mix' ? seedStockCount(id) + spStockCount(id) : seedStockCount(id);
+    if(m > stock) m = stock;
+    else {
+      var guard = 0;
+      while(m > 0 && phi + (m - 1) * eff >= target && ++guard <= 8) m--;
+      guard = 0;
+      while(phi + m * eff < target && ++guard <= 8) m++;
+    }
+    if(m > want) m = want;
+    if(!isFinite(m)) return 0;
+    return m > 0 ? Math.floor(m) : 0;
+  }
+  /* Apply m pinned steps at once: m seeds out of the standing
+     mode's stock(s) (the mix mode's total split is the unit
+     walk's closed form above; the specialized drain keeps its
+     definition-order walk over the kind stocks, which a total
+     drain lands identically), and the m steps' progress —
+     m * eff, counted — through addVProgress, whose own settle
+     lands the pooled progress on the level curve. What the
+     sequential steps would have summed per step for the
+     telling (the point discount) has no closed form over a
+     stretch; the caller phrases a calculated run without it. */
+  function pinnedImproveApply(id, m){
+    var mode = state.settings.breedPay;
+    var payBase = 0, paySp = 0;
+    if(mode === 'sp'){ paySp = m; }
+    else if(mode === 'mix'){ var split = mixPaySplitTotal(seedStockCount(id), spStockCount(id), m); payBase = split[0]; paySp = split[1]; }
+    else { payBase = m; }
+    if(payBase > 0) addSeedStock(id, -payBase);
+    if(paySp > 0){ if(id === 'all') addSpStock('all', -paySp); else paySpKindStock(id, paySp); }
+    addVProgress(id, m * improveEffMult(), true);
+    lastBreedSig = null;
+    lastGardenSig = null;
+    return { payBase: payBase, paySp: paySp };
+  }
   /* alpha.219: the bulk run （あけ approved 2026-12-11) — ×10,
      or 最大 until the seeds run out. Every step is the single
      improvement itself (directImproveStep), so prices, the
@@ -1460,27 +1555,49 @@
      not even one step runs, the refusal is the single tap's
      own wording.
      alpha.227: one press also stops at BULK_IMPROVE_STEP_LIMIT
-     steps. The alpha.219 note above claimed termination was
-     structural — each step banks a level, costs grow — but on
-     a save whose 改良効率 dwarfs the level cost, the seed price
-     stays pinned at 1 (the shortfall never reaches one seed's
-     worth of efficiency), so the stock drains one seed per
-     step and a 最大 press on a 3.4e11 stock would need ~3.4e11
-     steps: a hard freeze, measured on あけ's own save. The
-     limit is a runaway guard, not a balance cap: any run the
-     repeated taps would finish within the limit lands exactly
-     as before, and a run it cuts short has simply paused —
-     the telling says so, and the next press continues from
-     the same state. */
+     SEQUENTIAL steps. The alpha.219 note above claimed
+     termination was structural — each step banks a level,
+     costs grow — but on a save whose 改良効率 dwarfs the level
+     cost, the seed price stays pinned at 1 (the shortfall
+     never reaches one seed's worth of efficiency), so the
+     stock drains one seed per step and a 最大 press on a
+     3.4e11 stock would need ~3.4e11 steps: a hard freeze,
+     measured on あけ's own save. The limit is a runaway guard,
+     not a balance cap: any run the repeated taps would finish
+     within the limit lands exactly as before, and a run it
+     cuts short has simply paused — the telling says so, and
+     the next press continues from the same state.
+     alpha.228: a press that asks for more than the guard would
+     ever deliver (only 最大 does) first counts its pinned
+     stretch in closed form (pinnedImproveSteps above) and
+     lands it at once; the remaining steps — the general regime,
+     where the price feeds back through the banked points in a
+     rotation no closed form resolves — stay sequential under
+     the same guard. So every press alpha.227 completed still
+     completes through the same steps, and a press it would
+     have cut now finishes its pinned stretch by calculation
+     and pauses only if the general-regime tail alone outruns
+     the guard. A calculated run's telling omits the per-step
+     point-discount total (it has no closed form over a
+     stretch); the seed totals and the step count stay exact. */
   var BULK_IMPROVE_STEP_LIMIT = 10000;
   function directImproveBulk(id, n){
     if(!birdUnlocked() || !seedTypeKnown(id) || !varietyUnlocked()) return;
     var count = 0, payBase = 0, paySp = 0, discount = 0, failMsg = null;
-    var limit = Math.min(n, BULK_IMPROVE_STEP_LIMIT);
-    while(count < limit){
+    var seq = 0, calculated = false, seqCapped = false;
+    while(count < n){
+      if(n - count > BULK_IMPROVE_STEP_LIMIT){
+        var m = pinnedImproveSteps(id, n - count);
+        if(m > 0){
+          var mp = pinnedImproveApply(id, m);
+          count += m; payBase += mp.payBase; paySp += mp.paySp; calculated = true;
+          continue;
+        }
+      }
+      if(seq >= BULK_IMPROVE_STEP_LIMIT){ seqCapped = true; break; }
       var r = directImproveStep(id);
       if(!r || r.fail){ failMsg = r ? r.fail : null; break; }
-      count++;
+      seq++; count++;
       payBase += r.payBase; paySp += r.paySp; discount += r.discount;
     }
     if(!count){ if(failMsg) toast(failMsg, 'ntBirdOp', true); return; }
@@ -1488,8 +1605,8 @@
     var parts = [];
     if(payBase > 0) parts.push('通常の種 ×' + payBase);
     if(paySp > 0) parts.push('特化型の種 ×' + paySp);
-    if(discount > 0) parts.push('鳥の改良ポイント ×' + discount);
-    var more = count >= limit && n > limit && directImproveCanPay(id);
+    if(!calculated && discount > 0) parts.push('鳥の改良ポイント ×' + discount);
+    var more = seqCapped && count < n && directImproveCanPay(id);
     toast(seedDef(id).short + 'の品種レベルが <b>' + varietyLevel(id) + '</b> に上がったわ（まとめて ' + count + ' 回分・消費：' + (parts.length ? parts.join('・') : 'なし') + '）' + (more ? ' まだ種が残っているわ。一度に進めるのはここまで——もう一度押せば、続きから進むわ。' : ''), 'ntBirdOp');
     saveGame(true);
   }
