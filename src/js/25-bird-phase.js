@@ -129,12 +129,66 @@
     if(counted) p.impTotal = (Number(p.impTotal) || 0) + amt;
     var v = (Number(p.vprog[id]) || 0) + amt;
     var lv = varietyLevel(id);
+    /* The settle loop below is the definition — one level at a
+       time. A bank spanning a great many levels in a single
+       call (an astronomical 改良効率 on a legacy save landing
+       six thousand levels in one tap, or the load sanitize's
+       unreconciled bank) would keep that loop turning for
+       millions of levels inside one call, so a bank that
+       clearly spans thousands of levels is first jumped by the
+       cost curve's closed form (vprogSettleJump): the landing
+       is the same one the loop would reach, only the counting
+       differs, and the loop itself then finishes the last few
+       levels exactly as before. Below the jump threshold the
+       loop runs untouched, bit for bit. */
+    if(v >= vprogSettleSum(lv, VPROG_SETTLE_JUMP)){
+      if(!isFinite(v)) v = Number.MAX_VALUE;
+      var k = vprogSettleJump(v, lv);
+      v -= vprogSettleSum(lv, k);
+      lv += k;
+    }
+    var guard = 0;
     while(v >= varietyCostToNext(lv)){
       v -= varietyCostToNext(lv);
       lv++;
+      /* Paranoia bound only: after the closed-form jump, at
+         most a few levels remain for this loop in any state a
+         double can resolve. The guard keeps an unresolvable
+         residue (float noise at astronomical scale, where the
+         loop's own landing is not computable either) from
+         spinning — what it cannot settle simply stays banked,
+         which every reader of vprog already tolerates. */
+      if(++guard >= VPROG_SETTLE_TAIL_MAX) break;
     }
     p.levels[id] = lv;
     p.vprog[id] = v;
+  }
+  /* A bank spanning at least this many levels takes the
+     closed-form jump in addVProgress; anything smaller always
+     settles through the plain loop. */
+  var VPROG_SETTLE_JUMP = 1024;
+  var VPROG_SETTLE_TAIL_MAX = 100000;
+  /* Sum of the next k direct-improvement level costs starting
+     at level lv: k*BASE + PER*(k*lv + k(k-1)/2) — the level
+     curve's arithmetic series, in one expression. */
+  function vprogSettleSum(lv, k){
+    return k * BPHASE.DIRECT_COST_BASE + BPHASE.DIRECT_COST_PER_LEVEL * (k * lv + k * (k - 1) / 2);
+  }
+  /* The largest k whose summed cost the bank v covers, from
+     the quadratic's closed form, nudged to the exact landing
+     by the sum itself (a bounded number of O(1) checks, so
+     this helper is O(1) for any bank a double can hold). */
+  function vprogSettleJump(v, lv){
+    var a = BPHASE.DIRECT_COST_PER_LEVEL / 2;
+    var b = BPHASE.DIRECT_COST_BASE + BPHASE.DIRECT_COST_PER_LEVEL * lv - a;
+    var disc = b * b + 4 * a * v;
+    var k = (isFinite(disc) && disc > 0) ? Math.floor((-b + Math.sqrt(disc)) / (2 * a)) : Math.floor(Math.sqrt(v / a));
+    if(!(k >= 0)) k = 0;
+    var adj = 0;
+    while(adj++ < 64 && vprogSettleSum(lv, k + 1) <= v) k++;
+    adj = 0;
+    while(adj++ < 64 && k > 0 && vprogSettleSum(lv, k) > v) k--;
+    return k;
   }
   /* ---- specialized kinds （特化の種類）: the 32-kind model ----
      alpha.148 redesign (brief: seed-soil-redesign-brief-2026-12-06).
@@ -1404,13 +1458,26 @@
      land exactly as the taps would have landed them; the run
      stops at the first step the stock cannot cover, and when
      not even one step runs, the refusal is the single tap's
-     own wording. Termination is structural: each step banks
-     at least one level and the level cost grows by 6 a level,
-     so a finite stock (or a finite point bank) ends the run. */
+     own wording.
+     alpha.227: one press also stops at BULK_IMPROVE_STEP_LIMIT
+     steps. The alpha.219 note above claimed termination was
+     structural — each step banks a level, costs grow — but on
+     a save whose 改良効率 dwarfs the level cost, the seed price
+     stays pinned at 1 (the shortfall never reaches one seed's
+     worth of efficiency), so the stock drains one seed per
+     step and a 最大 press on a 3.4e11 stock would need ~3.4e11
+     steps: a hard freeze, measured on あけ's own save. The
+     limit is a runaway guard, not a balance cap: any run the
+     repeated taps would finish within the limit lands exactly
+     as before, and a run it cuts short has simply paused —
+     the telling says so, and the next press continues from
+     the same state. */
+  var BULK_IMPROVE_STEP_LIMIT = 10000;
   function directImproveBulk(id, n){
     if(!birdUnlocked() || !seedTypeKnown(id) || !varietyUnlocked()) return;
     var count = 0, payBase = 0, paySp = 0, discount = 0, failMsg = null;
-    while(count < n){
+    var limit = Math.min(n, BULK_IMPROVE_STEP_LIMIT);
+    while(count < limit){
       var r = directImproveStep(id);
       if(!r || r.fail){ failMsg = r ? r.fail : null; break; }
       count++;
@@ -1422,8 +1489,21 @@
     if(payBase > 0) parts.push('通常の種 ×' + payBase);
     if(paySp > 0) parts.push('特化型の種 ×' + paySp);
     if(discount > 0) parts.push('鳥の改良ポイント ×' + discount);
-    toast(seedDef(id).short + 'の品種レベルが <b>' + varietyLevel(id) + '</b> に上がったわ（まとめて ' + count + ' 回分・消費：' + (parts.length ? parts.join('・') : 'なし') + '）', 'ntBirdOp');
+    var more = count >= limit && n > limit && directImproveCanPay(id);
+    toast(seedDef(id).short + 'の品種レベルが <b>' + varietyLevel(id) + '</b> に上がったわ（まとめて ' + count + ' 回分・消費：' + (parts.length ? parts.join('・') : 'なし') + '）' + (more ? ' まだ種が残っているわ。一度に進めるのはここまで——もう一度押せば、続きから進むわ。' : ''), 'ntBirdOp');
     saveGame(true);
+  }
+  /* Could one more single improvement be paid for right now?
+     Mirrors directImproveStep's stock checks (without its
+     refusal wording) — the bulk run consults it only to phrase
+     its telling when the step limit, not the stock, is what
+     stopped the run. */
+  function directImproveCanPay(id){
+    var seeds = directImprovePrice(id).seeds;
+    var mode = state.settings.breedPay;
+    if(mode === 'sp') return spStockCount(id) >= seeds;
+    if(mode === 'mix') return seedStockCount(id) + spStockCount(id) >= seeds;
+    return seedStockCount(id) >= seeds;
   }
   /* ---- the individual list: one row per bird ----------------
      Structure is rebuilt only when its signature changes (flock

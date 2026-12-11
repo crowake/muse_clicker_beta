@@ -167,16 +167,28 @@
      taps themselves; only the telling is gathered into one
      toast with the levels gained and the jelly spent. The
      price doubles every level, so the loop is bounded by the
-     stock's own logarithm and always stops on its own. */
+     stock's own logarithm and always stops on its own.
+     alpha.227: one press also stops at JELLY_BULK_POUR_LIMIT
+     pours. The logarithm bound is real but not small: a jelly
+     stock of 1e300000 already means ~1e6 pours (measured
+     ~0.9s of pure pouring), and a stock amassed from an
+     astronomical honey offering would mean tens of millions.
+     The limit is a runaway guard, not a balance cap — 100,000
+     pours is a stock of 2^100000, far past any holding the
+     game can produce today — and a cut-short run has simply
+     paused: the telling says so, and the next press continues
+     from the same state. */
+  var JELLY_BULK_POUR_LIMIT = 100000;
   function buyJellyLevelMax(id){
     var b = state.bee;
     if(!b || !b.queen) return;
     var f = jellyFieldDef(id);
     if(!f || !jellyFieldOpen(f)) return;
     var total = BN_ZERO, n = 0, cost;
-    while((cost = pourJellyStep(id)) !== null){ total = bnAdd(total, cost); n++; }
+    while(n < JELLY_BULK_POUR_LIMIT && (cost = pourJellyStep(id)) !== null){ total = bnAdd(total, cost); n++; }
     if(!n) return;
-    toast('「' + f.name + '」に王乳をまとめて注いだわ <b>' + jellyLevel(id) + ' 段</b>（' + n + ' 段分・王乳 ' + fmt(total) + ' 個使ったわ）', 'ntBeeOp');
+    var more = n >= JELLY_BULK_POUR_LIMIT && bnCmp(b.jelly || BN_ZERO, jellyCostBN(id)) >= 0;
+    toast('「' + f.name + '」に王乳をまとめて注いだわ <b>' + jellyLevel(id) + ' 段</b>（' + n + ' 段分・王乳 ' + fmt(total) + ' 個使ったわ）' + (more ? ' まだ王乳が残っているわ。一度に注げるのはここまで——もう一度押せば、続きから注ぐわ。' : ''), 'ntBeeOp');
     chime();
     refresh();
     saveGame(true);
