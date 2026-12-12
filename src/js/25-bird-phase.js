@@ -2003,18 +2003,26 @@
        unrelated re-confirm. Holding the stock is enough; no
        deeper consistency is demanded of the state. */
     var fellBack = false;
+    var draftKindKey = (birdDraft && birdDraft.job === 'breed' && birdDraft.sp) ? spKindKeyOf(birdDraft.type, birdDraft.spk) : null;
     if(birdDraft && birdDraft.job === 'breed' && birdDraft.sp){
       var liveJob = bphase().jobs[birdModalIdx];
-      var comboNew = !liveJob || liveJob.job !== 'breed' || liveJob.type !== birdDraft.type || !liveJob.sp || spJobKindKey(liveJob) !== spKindKeyOf(birdDraft.type, birdDraft.spk);
+      var comboNew = !liveJob || liveJob.job !== 'breed' || liveJob.type !== birdDraft.type || !liveJob.sp || spJobKindKey(liveJob) !== draftKindKey;
       /* alpha.148: the gate is per KIND now — the job breeds
          seeds of one kind, so the kind's own stock is what
-         must be on hand */
-      if(comboNew && spKindStockCount(spKindKeyOf(birdDraft.type, birdDraft.spk)) <= 0){
+         must be on hand. alpha.230: 'all' has no kind (its key
+         resolves to null) — its specialized stock is the
+         per-type pool, so the gate measures spStockCount and
+         the toast names spSeedName for it, the same fallback
+         the garden / harvest readers use. Until now the gate
+         read the null kind's stock (always 0), so an 'all'
+         specialized breed fell back even with stock on hand,
+         and the toast named nothing. */
+      if(comboNew && (draftKindKey ? spKindStockCount(draftKindKey) <= 0 : spStockCount(birdDraft.type) <= 0)){
         birdDraft.sp = false;
         fellBack = true;
       }
     }
-    if(fellBack) toast(spKindSeedName(spKindKeyOf(birdDraft.type, birdDraft.spk)) + 'は持っていないから、基本型を増やす仕事にしたわ', 'ntBirdFallback');
+    if(fellBack) toast((draftKindKey ? spKindSeedName(draftKindKey) : spSeedName(birdDraft.type)) + 'は持っていないから、基本型を増やす仕事にしたわ', 'ntBirdFallback');
     var idx = birdModalIdx;
     var j = bphase().jobs[idx];
     /* alpha.212: there is no separate resume apply any more.
