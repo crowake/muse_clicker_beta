@@ -123,9 +123,9 @@
     /* passiveLog is the soft-capped effective log (beta.54),
        so the fallback displays the factor actually in force.
        alpha.101: the fallback is a multiplier, so it takes the
-       card-4 multiplier form (fmtMultCoreBN), not fmt() — a
-       factor's reading no longer changes with the notation
-       setting. */
+       multiplier form (fmtMultCoreBN). alpha.229: that form
+       itself follows the notation setting, like every other
+       multiplier in the game. */
     return fmtMultCoreBN(bnFromLog10(passiveLog(id)));
   }
   function seedCompositionKey(now){

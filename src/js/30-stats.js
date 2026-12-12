@@ -1,36 +1,35 @@
 "use strict";
   /* ================= stats ================= */
-  /* alpha.101: the value form is fmtMultCore (02-numbers.js) —
-     the card-4 rule (comma-grouped at or below 10^9, 10^N
-     above), independent of the notation setting. The old form
-     switched to fmt() at 10000, so a multiplier's reading
-     changed with the quantity notation; that leak is closed.
-     fmtMult remains the form for the OTHER screens that call
-     it (shop, bees). alpha.192: the stats table itself no
-     longer uses it — see statMult below. */
+  /* alpha.101: the value form is fmtMultCore (02-numbers.js).
+     fmtMult remains the form for the screens that call it
+     (shop, bees). alpha.192: the stats table itself no
+     longer uses it — see statMult below. alpha.229: fmtMultCore
+     itself now follows the notation setting (see 02-numbers.js),
+     so fmtMult's screens read the same way as this table. */
   function fmtMult(m){
     return '×' + fmtMultCore(m);
   }
-  /* alpha.192: inside the stats table — and only there —
-     every value follows the player's notation setting
-     （あけ決定）, multipliers included. The card-4 10^N axis
-     above stays the form on every other screen (fmtMultCore
-     itself is untouched, as are the Wiki graph axes and the
-     other classified exceptions); a table that mixes ×10^N
-     factors with setting-form quantities reads as two
-     languages side by side. The plain range keeps the bare
-     decimal it has always printed — below 10^4, and for
-     every sub-1 factor: plain decimals read the same in
-     every notation (fmt's own small branch prints plain
-     numbers too), and fmt floors its small branch, which a
-     factor like a 0.02 discount must never lose. Past the
-     plain range the value goes through fmt(), the setting's
-     own form — sci reads 5.01e26, ja the 和風 units (with
-     fmt's own fall back to the exponent form past 無量大数）,
-     trion / abc their suffixes (likewise falling back).
-     The exponent-itself row (the 生産指数ブースト's +N.NNN
-     log adds) is exempt by design: there the exponent IS
-     the value on show, so it keeps its bare decimals. */
+  /* alpha.192: inside the stats table every value follows
+     the player's notation setting （あけ決定）, multipliers
+     included; a table that mixes ×10^N factors with
+     setting-form quantities reads as two languages side by
+     side. The plain range keeps the bare decimal it has
+     always printed — below 10^4, and for every sub-1 factor:
+     plain decimals read the same in every notation (fmt's
+     own small branch prints plain numbers too), and fmt
+     floors its small branch, which a factor like a 0.02
+     discount must never lose. Past the plain range the value
+     goes through fmt(), the setting's own form — sci reads
+     5.01e26, ja the 和風 units (with fmt's own fall back to
+     the exponent form past 無量大数）, trion / abc their
+     suffixes (likewise falling back). The exponent-itself
+     row (the 生産指数ブースト's +N.NNN log adds) is exempt
+     by design: there the exponent IS the value on show, so
+     it keeps its bare decimals. alpha.229 （あけ決定
+     2026-12-12): this rule is now the game's single rule —
+     fmtMultCoreBN (02-numbers.js) implements the same plain /
+     fmt split, so statMultBN below is behaviour-identical to
+     it and is kept only as this table's local name. */
   function statMultBN(b){
     b = toBN(b);
     if(!b.m) return '0';

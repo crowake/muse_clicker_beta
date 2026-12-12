@@ -252,10 +252,11 @@
        fmtMult(m)     multipliers with × (30-stats.js), built on
                       fmtMultCore below.
        fmtMultCore(m) / fmtMultCoreBN(b)
-                      the multiplier VALUE form (card-4 rule,
-                      alpha.101): comma-grouped at or below 10^9,
-                      10^N above; independent of the notation
-                      setting by design.
+                      the multiplier VALUE form: the plain range
+                      (below 10^4) prints comma-grouped, past it
+                      the value follows the notation setting via
+                      fmt (alpha.229 — the card-4 independent 10^N
+                      axis of alpha.101 is retired).
        fmtPassiveMult(id)  harvest passive factors (21-fruit-harvest.js)
                       — deliberate 3-decimal rule so young passives do
                       not read as ×1; do NOT fold into fmt. Its large
@@ -367,24 +368,39 @@
      (30-stats.js) adds the ×; the BN form serves the log-space
      boosts (soil / bee / bird / vine, harvest passives), whose
      factors live past the double range. Decimals follow the old
-     fmtMult rule: rounded to 2 places, trailing zeros trimmed. */
-  function fmtMultCore(m){
-    if(typeof m !== 'number' || isNaN(m)) return String(m);
-    if(!isFinite(m)) return m > 0 ? '∞' : '-∞';
+     fmtMult rule: rounded to 2 places, trailing zeros trimmed.
+     alpha.229 （あけ決定 2026-12-12): the independence is
+     RETIRED. Every player-facing multiplier now follows the
+     notation setting, under exactly the rule the stats table
+     adopted in alpha.192 (statMultBN, 30-stats.js): the plain
+     range — below 10^4, sub-1 factors included — keeps the
+     bare comma form (fmtMultPlain below), which reads the same
+     in every notation (fmt's own small branch prints plain
+     numbers too, and fmt floors its small branch, which a
+     factor like a 0.02 discount must never lose); past the
+     plain range the value goes through fmt(), the setting's
+     own form, so the same multiplier reads the same way on
+     every screen. A 10^N reading now appears only when the
+     player's chosen notation itself produces one (the suffix
+     forms' fallback past their range). */
+  function fmtMultPlain(m){
     var a = Math.abs(m);
-    if(a > 1e9) return (m < 0 ? '-10^' : '10^') + expStr(Math.floor(Math.log10(a)));
     var s = (Math.round(a * 100) / 100).toFixed(2);
     var dot = s.indexOf('.');
     var fp = s.slice(dot + 1).replace(/0+$/, '');
     return (m < 0 ? '-' : '') + Number(s.slice(0, dot)).toLocaleString('ja-JP') + (fp ? '.' + fp : '');
   }
+  function fmtMultCore(m){
+    if(typeof m !== 'number' || isNaN(m)) return String(m);
+    if(!isFinite(m)) return m > 0 ? '∞' : '-∞';
+    return fmtMultCoreBN(bnFromNumber(m));
+  }
   function fmtMultCoreBN(b){
     b = toBN(b);
     if(!b.m) return '0';
     if(b.m < 0) return '-' + fmtMultCoreBN({ m: -b.m, e: b.e });
-    /* floor(log10(value)) is b.e itself (mantissa in [1, 10)) */
-    if(b.e > 9 || (b.e === 9 && b.m > 1)) return '10^' + expStr(b.e);
-    return fmtMultCore(bnNumCapped(b, 1e9));
+    if(b.e < 4) return fmtMultPlain(bnNumCapped(b, 1e9));
+    return fmt(b);
   }
   function fmtTime(sec){
     sec = Math.floor(sec);
